@@ -1,10 +1,12 @@
-import { isLosslessNumber, LosslessNumber, parse, stringify } from "lossless-json";
+import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
 import { jsonBodySerializer } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 
 const _U64_MAX = (1n << 64n) - 1n;
 const _I64_MIN = -(1n << 63n);
 const _I64_MAX = (1n << 63n) - 1n;
+const _INTEGER_TOKEN = /^-?(0|[1-9]\d*)$/;
+const _URL_FIELDS = ["path", "query"] as const;
 const _standardBodySerializerSource = Function.prototype.toString.call(jsonBodySerializer.bodySerializer);
 
 export type ExactInteger = string;
@@ -22,7 +24,7 @@ export interface ExactPlan {
   absent?: ExactPlan;
   present?: ExactPlan;
 }
-interface ExactOperation {
+export interface ExactOperation {
   responses: Record<string, ExactPlan>;
   jsonBody?: boolean;
   body?: ExactPlan;
@@ -30,23 +32,321 @@ interface ExactOperation {
   path?: ExactPlan;
 }
 
+// Single-pass decoding. parse() followed by walk() builds every response twice, and
+// lossless-json's parser grows each string one character at a time. The fast functions below
+// parse the text once and apply the plan as they go. They return a value only where
+// parse + walk would return an equal one. On anything else (a syntax error, a duplicate key,
+// a plan refusal, a non-string input) they throw, and the caller runs parse + walk, which then
+// produces the original value or error. Nothing here calls user code, so the module-level
+// cursor cannot be re-entered.
+const _BAIL = { bail: true };
+const _hasOwn = Object.prototype.hasOwnProperty;
+let _text = "";
+let _at = 0;
+
+function fastSkip(): number {
+  let c = _text.charCodeAt(_at);
+  while (c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09) c = _text.charCodeAt(++_at);
+  return c;
+}
+
+function fastString(key = false): string {
+  const text = _text;
+  const start = _at;
+  let escaped = false;
+  let c = text.charCodeAt(++_at);
+  while (c !== 0x22) {
+    if (c === 0x5c) { escaped = true; _at++; }
+    else if (!(c >= 0x20)) throw _BAIL; // control character, or NaN at the end of input
+    c = text.charCodeAt(++_at);
+  }
+  _at++;
+  // JSON.parse validates escapes exactly as lossless-json does. A long slice of a value would
+  // keep the whole response text alive as long as the value lives, so long values are copied
+  // (JSON.parse returns a fresh string). Short slices are copies anyway, and V8 interns
+  // property keys into their own strings, so keys are sliced.
+  if (escaped || (!key && _at - start > 14)) return JSON.parse(text.slice(start, _at));
+  return text.slice(start + 1, _at - 1);
+}
+
+// The key last seen at each position of an object, per parse. Arrays of records repeat their
+// keys, so the next key is usually the same text; comparing in place skips building and
+// hashing a new key string. Cleared after every parse so no response text is retained.
+const _KEY_SLOTS = 32;
+const _recentKeys: Array<string | undefined> = new Array(_KEY_SLOTS).fill(undefined);
+
+function fastKey(slot: number): string {
+  const text = _text;
+  const recent = slot < _KEY_SLOTS ? _recentKeys[slot] : undefined;
+  if (recent !== undefined && text.charCodeAt(_at + 1 + recent.length) === 0x22 && text.startsWith(recent, _at + 1)) {
+    _at += recent.length + 2;
+    return recent;
+  }
+  const start = _at;
+  const key = fastString(true);
+  // Only a key spelled without escapes can be compared to raw text later.
+  if (slot < _KEY_SLOTS && _at - start === key.length + 2) _recentKeys[slot] = key;
+  return key;
+}
+
+function fastDigits(c: number): number {
+  if (!(c >= 0x30 && c <= 0x39)) throw _BAIL;
+  do c = _text.charCodeAt(++_at); while (c >= 0x30 && c <= 0x39);
+  return c;
+}
+
+/** The JSON number token at the cursor, with lossless-json's grammar. */
+function fastNumber(c: number): string {
+  const start = _at;
+  if (c === 0x2d) c = _text.charCodeAt(++_at);
+  if (c === 0x30) c = _text.charCodeAt(++_at);
+  else if (c >= 0x31 && c <= 0x39) c = fastDigits(c);
+  else throw _BAIL;
+  if (c === 0x2e) c = fastDigits(_text.charCodeAt(++_at));
+  if (c === 0x65 || c === 0x45) {
+    c = _text.charCodeAt(++_at);
+    if (c === 0x2b || c === 0x2d) c = _text.charCodeAt(++_at);
+    fastDigits(c);
+  }
+  return _text.slice(start, _at);
+}
+
+function fastKeyword(c: number): boolean | null {
+  const text = _text;
+  if (c === 0x74 && text.startsWith("true", _at)) { _at += 4; return true; }
+  if (c === 0x66 && text.startsWith("false", _at)) { _at += 5; return false; }
+  if (c === 0x6e && text.startsWith("null", _at)) { _at += 4; return null; }
+  throw _BAIL;
+}
+
+/** Exactly lossless-json's parse() of the value at the cursor (duplicate keys bail). */
+function fastLossless(): unknown {
+  let c = fastSkip();
+  if (c === 0x22) return fastString();
+  if (c === 0x7b) {
+    const object: Record<string, unknown> = {};
+    let slot = 0;
+    _at++;
+    c = fastSkip();
+    if (c !== 0x7d) for (;;) {
+      if (c !== 0x22) throw _BAIL;
+      const key = fastKey(slot++);
+      if (fastSkip() !== 0x3a) throw _BAIL;
+      _at++;
+      const value = fastLossless();
+      // A duplicate bails, and so does an inherited key other than __proto__: lossless-json
+      // would assign it, which runs any setter added to Object.prototype. The fallback does
+      // that once; the fast path never runs user code.
+      if (key in object) {
+        if (key !== "__proto__" || _hasOwn.call(object, key)) throw _BAIL;
+        Object.defineProperty(object, key, { value, writable: true, enumerable: true, configurable: true });
+      } else object[key] = value;
+      c = fastSkip();
+      if (c === 0x7d) break;
+      if (c !== 0x2c) throw _BAIL;
+      _at++;
+      c = fastSkip();
+    }
+    _at++;
+    return object;
+  }
+  if (c === 0x5b) {
+    const array: unknown[] = [];
+    _at++;
+    if (fastSkip() !== 0x5d) for (;;) {
+      array.push(fastLossless());
+      c = fastSkip();
+      if (c === 0x5d) break;
+      if (c !== 0x2c) throw _BAIL;
+      _at++;
+    }
+    _at++;
+    return array;
+  }
+  if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return new LosslessNumber(fastNumber(c));
+  return fastKeyword(c);
+}
+
+// Declared field names per fields record, in declaration order. A name that could not be
+// compared to raw key text (it would need escaping) is null and never matches.
+const _fieldNames = new WeakMap<object, Array<string | null>>();
+function fieldNames(fields: Record<string, ExactPlan>): Array<string | null> {
+  let names = _fieldNames.get(fields);
+  if (names === undefined) {
+    names = Object.keys(fields).map(name => /^[^"\\\u0000-\u001f]+$/.test(name) ? name : null);
+    _fieldNames.set(fields, names);
+  }
+  return names;
+}
+
+/** walk(<lossless value at the cursor>, plan, "response"), case for case. */
+function fastValue(plan: ExactPlan | undefined): unknown {
+  const c = fastSkip();
+  if (plan !== undefined) {
+    if (plan.raw && !plan.fields && !plan.items && !plan.values && !plan.alternatives) return fastLossless();
+    if (c === 0x6e && plan.nullable) return fastKeyword(c);
+    if (plan.alternatives) return walk(fastLossless(), plan, "response");
+    if (plan.kind) {
+      let text: string;
+      if (c === 0x2d || (c >= 0x30 && c <= 0x39)) text = fastNumber(c);
+      else if (c === 0x22 && plan.allowString) text = fastString();
+      else throw _BAIL;
+      if (plan.kind === "count") countFromDecimal(text);
+      else integerFromDecimal(text, plan.format);
+      return text;
+    }
+  }
+  if (c === 0x22) return fastString();
+  if (c === 0x7b) {
+    const fields = plan?.fields;
+    const values = plan?.values;
+    const names = fields ? fieldNames(fields) : undefined;
+    let next = 0;
+    let slot = 0;
+    const result: Record<string, unknown> = {};
+    _at++;
+    let d = fastSkip();
+    if (d !== 0x7d) for (;;) {
+      if (d !== 0x22) throw _BAIL;
+      // The server writes declared fields in schema order, so the key is usually the next
+      // declared name (or a later one, when optional fields are omitted). Matching it in place
+      // avoids building and hashing a key string, and the declared name is already interned.
+      let key: string | undefined;
+      if (names !== undefined) for (let j = next; j < names.length; j++) {
+        const name = names[j];
+        if (name !== null && _text.charCodeAt(_at + 1 + name.length) === 0x22 && _text.startsWith(name, _at + 1)) {
+          key = name;
+          next = j + 1;
+          _at += name.length + 2;
+          break;
+        }
+      }
+      if (key === undefined) key = fastKey(slot);
+      slot++;
+      if (fastSkip() !== 0x3a) throw _BAIL;
+      _at++;
+      const value = fastValue(fields && _hasOwn.call(fields, key) ? fields[key] : values);
+      // walk() defines each key; plain assignment is the same unless the key is already
+      // present (a duplicate) or inherited. lossless-json defines __proto__ but assigns any other
+      // inherited key, so those (only possible after Object.prototype was extended) bail.
+      if (key in result) {
+        if (key !== "__proto__" || _hasOwn.call(result, key)) throw _BAIL;
+        Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true });
+      } else result[key] = value;
+      d = fastSkip();
+      if (d === 0x7d) break;
+      if (d !== 0x2c) throw _BAIL;
+      _at++;
+      d = fastSkip();
+    }
+    _at++;
+    return result;
+  }
+  if (c === 0x5b) {
+    const items = plan?.items;
+    const array: unknown[] = [];
+    _at++;
+    if (fastSkip() !== 0x5d) for (;;) {
+      array.push(fastValue(items));
+      const d = fastSkip();
+      if (d === 0x5d) break;
+      if (d !== 0x2c) throw _BAIL;
+      _at++;
+    }
+    _at++;
+    return array;
+  }
+  if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return Number(fastNumber(c));
+  return fastKeyword(c);
+}
+
+function fastParse(text: string, plan: ExactPlan | undefined, lossless: boolean): unknown {
+  if (typeof text !== "string") throw _BAIL;
+  _text = text;
+  _at = 0;
+  try {
+    const value = lossless ? fastLossless() : fastValue(plan);
+    fastSkip();
+    if (_at !== text.length) throw _BAIL;
+    return value;
+  } finally {
+    _text = "";
+    _recentKeys.fill(undefined);
+  }
+}
+
 /** Preserve original numeric tokens, including integer spelling required by settings forms. */
-export const parseExactJson = (text: string): unknown => parse(text);
+export function parseExactJson(text: string): unknown {
+  try { return fastParse(text, undefined, true); } catch { return parse(text); }
+}
+// lossless-json's stringify(value) with no replacer, space or number stringifiers, step for
+// step (the same property reads, toJSON calls and order), minus its per-value option checks.
+// Strings that need no escaping are quoted directly instead of through JSON.stringify.
+const _NEEDS_ESCAPE = /["\\\u0000-\u001f\ud800-\udfff]/;
+function quote(text: string): string {
+  return _NEEDS_ESCAPE.test(text) ? JSON.stringify(text) : `"${text}"`;
+}
+
+function stringifyLossless(value: unknown): string | undefined {
+  if (typeof value === "string") return quote(value);
+  if (typeof value === "number") return Number.isFinite(value) ? `${value}` : "null";
+  if (typeof value === "boolean") return value ? "true" : "false";
+  if (value === null) return "null";
+  if (value instanceof Date || value instanceof Boolean || value instanceof Number || value instanceof String) return JSON.stringify(value);
+  if (isLosslessNumber(value)) return value.toString();
+  if (typeof value === "bigint") return value.toString();
+  if (Array.isArray(value)) {
+    if (value.length === 0) return "[]";
+    let text = "[";
+    for (let i = 0; i < value.length; i++) {
+      const item = value[i];
+      if (typeof item !== "undefined" && typeof item !== "function") text += stringifyLossless(item) ?? "null";
+      else text += "null";
+      if (i < value.length - 1) text += ",";
+    }
+    return text + "]";
+  }
+  if (value && typeof value === "object") {
+    const object = value as Record<string, unknown>;
+    if (typeof object.toJSON === "function") return stringifyLossless((object.toJSON as () => unknown)());
+    const keys = Object.keys(object);
+    if (keys.length === 0) return "{}";
+    let text = "{";
+    let first = true;
+    for (const key of keys) {
+      const item = object[key];
+      if (typeof item === "undefined" || typeof item === "function" || typeof item === "symbol") continue;
+      const serialized = stringifyLossless(item);
+      if (serialized === undefined) continue;
+      if (first) first = false;
+      else text += ",";
+      text += quote(key) + ":" + serialized;
+    }
+    return text + "}";
+  }
+  return undefined;
+}
+
 export function stringifyExactJson(value: unknown): string {
-  const text = stringify(value);
+  const text = stringifyLossless(value);
   if (typeof text !== "string") throw new TypeError("Expected a JSON value");
   return text;
 }
 
 export function integerFromDecimal(text: string, format: ExactPlan["format"] = "uint64"): ExactInteger {
   if (typeof text !== "string") throw new TypeError("Exact integer requires decimal text");
-  if (!["uint64", "int64", "uint"].includes(format)) throw new TypeError("Unknown exact integer format");
-  if (!/^-?(0|[1-9]\d*)$/.test(text)) throw new TypeError("Exact integer requires an integer token, not a decimal or exponent");
-  if (format !== "uint" && text.replace(/^-/, "").length > 20) throw new RangeError("Integer exceeds declared 64-bit range");
-  const value = format === "uint" ? 0n : BigInt(text);
-  if (format !== "int64" && (value < 0n || text.startsWith("-"))) throw new RangeError("Unsigned integer cannot be negative");
-  if (format === "uint64" && value > _U64_MAX) throw new RangeError("Integer exceeds u64");
-  if (format === "int64" && (value < _I64_MIN || value > _I64_MAX)) throw new RangeError("Integer exceeds i64");
+  if (format !== "uint64" && format !== "int64" && format !== "uint") throw new TypeError("Unknown exact integer format");
+  if (!_INTEGER_TOKEN.test(text)) throw new TypeError("Exact integer requires an integer token, not a decimal or exponent");
+  const negative = text.charCodeAt(0) === 0x2d;
+  const digits = negative ? text.length - 1 : text.length;
+  if (format !== "uint" && digits > 20) throw new RangeError("Integer exceeds declared 64-bit range");
+  if (format !== "int64" && negative) throw new RangeError("Unsigned integer cannot be negative");
+  // Fewer than 20 digits always fit u64, and fewer than 19 always fit i64: skip the BigInt.
+  if (format === "uint64" && digits === 20 && BigInt(text) > _U64_MAX) throw new RangeError("Integer exceeds u64");
+  if (format === "int64" && digits >= 19) {
+    const value = BigInt(text);
+    if (value < _I64_MIN || value > _I64_MAX) throw new RangeError("Integer exceeds i64");
+  }
   return text;
 }
 
@@ -84,37 +384,47 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
   if (Array.isArray(value)) return value.map(item => walk(item, plan?.items, mode));
   if (value !== null && typeof value === "object") {
     const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) Object.defineProperty(result, key, {
-      value: walk(item, plan?.fields && Object.hasOwn(plan.fields, key) ? plan.fields[key] : plan?.values, mode),
-      enumerable: true, writable: true, configurable: true,
-    });
+    for (const [key, item] of Object.entries(value)) {
+      const walked = walk(item, plan?.fields && Object.hasOwn(plan.fields, key) ? plan.fields[key] : plan?.values, mode);
+      // Each key becomes an own data property. On a fresh object, assignment does exactly that
+      // unless the key is inherited (__proto__, or something added to Object.prototype), which
+      // is the only case that needs the much slower defineProperty.
+      if (key in result) Object.defineProperty(result, key, { value: walked, enumerable: true, writable: true, configurable: true });
+      else result[key] = walked;
+    }
     return result;
   }
   return value;
 }
 
-export const parseExactResponse = (text: string, plan: ExactPlan): unknown => walk(parse(text), plan, "response");
+export function parseExactResponse(text: string, plan: ExactPlan): unknown {
+  try { return fastParse(text, plan, false); } catch { return walk(parse(text), plan, "response"); }
+}
 
 export function mergeExactConfig(base: Record<string, any>, options: Record<string, any> = {}): Record<string, any> {
   const headers = new Headers();
-  for (const input of [base.headers, options.headers]) {
-    const entries: Array<[string, unknown]> = [];
-    if (input instanceof Headers || Array.isArray(input)) {
-      const values = input instanceof Headers ? input : new Headers(input);
-      values.forEach((value, name) => { entries.push([name, value]); });
-    } else entries.push(...Object.entries(input ?? {}));
-    for (const [name, value] of entries) {
-      if (value === null) headers.delete(name);
-      else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
-      else if (value !== undefined) headers.set(name, typeof value === "object" ? JSON.stringify(value) : String(value));
-    }
-  }
+  mergeHeaderInput(headers, base.headers);
+  mergeHeaderInput(headers, options.headers);
   return { ...base, ...options, fetch: options.fetch ?? base.fetch, headers };
+}
+
+function mergeHeaderInput(headers: Headers, input: unknown): void {
+  if (input instanceof Headers || Array.isArray(input)) {
+    // Headers entries are always strings, so each one is a plain set.
+    const values = input instanceof Headers ? input : new Headers(input);
+    values.forEach((value, name) => { headers.set(name, value); });
+    return;
+  }
+  for (const [name, value] of Object.entries(input ?? {})) {
+    if (value === null) headers.delete(name);
+    else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
+    else if (value !== undefined) headers.set(name, typeof value === "object" ? JSON.stringify(value) : String(value));
+  }
 }
 
 export function prepareExactRequest(config: Record<string, any>, operation: ExactOperation): Record<string, any> {
   const result: Record<string, any> = {};
-  for (const field of ["path", "query"] as const)
+  for (const field of _URL_FIELDS)
     if (config[field]) result[field] = walk(config[field], operation[field], "url");
   let body = operation.body;
   if (body?.selectHeader) body = new Headers(config.headers).has(body.selectHeader) ? body.present : body.absent;
@@ -141,10 +451,14 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
       const read = response.text.bind(response);
       Object.defineProperty(response, "text", { configurable: true, value: async () => {
         const text = await read();
-        let parsed: unknown;
-        try { parsed = parse(text); } catch { return text; }
+        let decoded: unknown;
+        try { decoded = fastParse(text, plan, false); } catch {
+          let parsed: unknown;
+          try { parsed = parse(text); } catch { return text; }
+          decoded = walk(parsed, plan, "response");
+        }
         // Lossless stringify keeps opaque numbers numeric; exact fields are already strings.
-        return stringifyExactJson(walk(parsed, plan, "response"));
+        return stringifyExactJson(decoded);
       } });
     }
     return response;

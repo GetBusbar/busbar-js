@@ -19,3 +19,5 @@ registerAdditiveTests(require("../"), await import("@hey-api/client-fetch"));
 await import("./generator-input.mjs");
 const { registerExactTests } = await import("./exact-runtime.mjs");
 registerExactTests(require("../"), await import("@hey-api/client-fetch"));
+const { registerFastPathTests } = await import("./fast-path-runtime.mjs");
+registerFastPathTests();
