@@ -7,6 +7,8 @@ const _MAX_I128 = (1n << 127n) - 1n;
 /** Validate scale 6 and the signed i128 mantissa without converting through a float. */
 export function countFromDecimal(text: string): Count {
   if (typeof text !== "string") throw new TypeError("Count requires decimal text before numeric conversion");
+  const plain = plainCount(text);
+  if (plain !== undefined) return plain;
   const match = /^(-?)(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(text);
   if (!match) throw new TypeError("Count must be decimal JSON number text");
   const digits = (match[2] + (match[3] ?? "")).replace(/^0+/, "");
@@ -24,11 +26,40 @@ export function countFromDecimal(text: string): Count {
   } else {
     if (digits.length + shift > 39)
       throw new RangeError("Count is outside the exact scale-6 range");
+    // Fewer than 39 digits is below 10^38 < 2^127, so it is in range without a BigInt.
+    if (digits.length + shift < 39) return text;
     scaled = digits + "0".repeat(shift);
   }
   if (scaled.length > 39) throw new RangeError("Count is outside the exact scale-6 range");
+  if (scaled.length < 39) return text;
   const mantissa = BigInt((match[1] || "") + scaled);
   if (mantissa < _MIN_I128 || mantissa > _MAX_I128)
     throw new RangeError("Count is outside the exact scale-6 range");
   return text;
+}
+
+/**
+ * The result for the common spelling: no exponent, at most six decimals, and fewer than 33
+ * integer digits, which is always in range. Anything else is undefined and takes the full
+ * check above, which also produces every refusal.
+ */
+function plainCount(text: string): Count | undefined {
+  const end = text.length;
+  let i = text.charCodeAt(0) === 0x2d ? 1 : 0;
+  const start = i;
+  let c = text.charCodeAt(i);
+  if (c === 0x30) c = text.charCodeAt(++i);
+  else if (c >= 0x31 && c <= 0x39) do c = text.charCodeAt(++i); while (c >= 0x30 && c <= 0x39);
+  else return undefined;
+  const integer = i - start;
+  let nonzeroFraction = false;
+  if (c === 0x2e) {
+    const fraction = ++i;
+    for (c = text.charCodeAt(i); c >= 0x30 && c <= 0x39; c = text.charCodeAt(++i)) if (c !== 0x30) nonzeroFraction = true;
+    if (i === fraction || i - fraction > 6) return undefined;
+  }
+  if (i !== end) return undefined;
+  // A zero integer part strips with the fraction's leading zeros: all zero digits is "0".
+  if (integer === 1 && text.charCodeAt(start) === 0x30) return nonzeroFraction ? text : "0";
+  return integer + 6 < 39 ? text : undefined;
 }

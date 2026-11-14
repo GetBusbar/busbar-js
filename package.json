@@ -21,7 +21,8 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json && node scripts/finalize-package.mjs",
     "prepack": "npm run build && npm run test:package",
-    "test:package": "node --test tests/package-smoke.mjs"
+    "test:package": "node --test tests/package-smoke.mjs",
+    "bench": "npm run build && node --expose-gc bench/hot-paths.mjs"
   },
   "dependencies": {
     "@hey-api/client-fetch": "0.8.4",
