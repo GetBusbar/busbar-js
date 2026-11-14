@@ -13,6 +13,38 @@ let text = readFileSync(sdkPath, "utf8");
 const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
 const edits = [];
 let operations = 0;
+// Exact plans are module constants, built once at load and shared by every call, instead of
+// object literals rebuilt on each call. Equal subtrees (the error envelope plan, `{}`, ...)
+// become one constant.
+const planTypes = { operation: "ExactOperation", plan: "ExactPlan", map: "Record<string, ExactPlan>", list: "ExactPlan[]" };
+const planChildren = { responses: "map", body: "plan", query: "plan", path: "plan", alternatives: "list", fields: "map", items: "plan", values: "plan", absent: "plan", present: "plan" };
+const planNames = new Map();
+const planDeclarations = [];
+function planConstant(value, role) {
+  let literal;
+  if (role === "list") {
+    assert(Array.isArray(value), "exact plan alternatives must be a list");
+    literal = `[${value.map(item => planConstant(item, "plan")).join(", ")}]`;
+  } else {
+    assert(value && typeof value === "object" && !Array.isArray(value), "exact plan node must be an object");
+    literal = `{${Object.entries(value).map(([key, child]) => {
+      assert.notEqual(key, "__proto__", "an object literal cannot carry a __proto__ key");
+      const childRole = role === "map" ? "plan" : planChildren[key];
+      if (childRole) return `${JSON.stringify(key)}: ${planConstant(child, childRole)}`;
+      assert(child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
+      return `${JSON.stringify(key)}: ${JSON.stringify(child)}`;
+    }).join(", ")}}`;
+  }
+  const type = planTypes[role];
+  const id = `${type} = ${literal}`;
+  let name = planNames.get(id);
+  if (!name) {
+    name = `_exact${planNames.size}`;
+    planNames.set(id, name);
+    planDeclarations.push(`const ${name}: ${id};`);
+  }
+  return name;
+}
 for (const statement of source.statements) {
   if (!ts.isVariableStatement(statement)) continue;
   for (const declaration of statement.declarationList.declarations) {
@@ -30,12 +62,14 @@ for (const statement of source.statements) {
     const exactOperation = exact.get(operationKey);
     assert(exactOperation, `missing exact plan for ${operationKey}`);
     const statuses = exactOperation.responses;
+    const operationPlan = planConstant(exactOperation, "operation");
+    const statusesPlan = planConstant(statuses, "map");
     const returnStatement = fn.body.statements.find(ts.isReturnStatement);
-    edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${JSON.stringify(exactOperation)});\n    ` });
+    edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
     edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,${Object.keys(statuses).length ? "\n        parseAs: 'text'," : ""}\n    ` });
     if (Object.keys(statuses).length) {
       edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: "withExactResponse(" });
-      edits.push({ start: returned.end, end: returned.end, text: `, ${JSON.stringify(statuses)}, exactOptions)` });
+      edits.push({ start: returned.end, end: returned.end, text: `, ${statusesPlan}, exactOptions)` });
     }
     const headers = options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === "headers");
     if (headers) {
@@ -54,12 +88,15 @@ for (const statement of source.statements) {
   }
 }
 assert(operations > 0, "SDK generator emitted no operations");
+const lastImport = source.statements.filter(ts.isImportDeclaration).at(-1);
+assert(lastImport, "SDK output must import its client");
+edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${planDeclarations.join("\n")}` });
 for (const edit of edits.sort((a, b) => b.start - a.start)) {
   text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
 }
 const firstLine = text.indexOf("\n") + 1;
 text = text.slice(0, firstLine) + "\nimport { normalizeHeaders } from './runtime-headers.gen';\n" +
-  "import { mergeExactConfig, prepareExactRequest, withExactResponse } from './runtime-exact.gen';\n" + text.slice(firstLine);
+  "import { mergeExactConfig, prepareExactRequest, withExactResponse, type ExactOperation, type ExactPlan } from './runtime-exact.gen';\n" + text.slice(firstLine);
 writeFileSync(sdkPath, text);
 writeFileSync(
   new URL("../src/runtime-headers.gen.ts", import.meta.url),
