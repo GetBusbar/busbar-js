@@ -17,7 +17,9 @@ export function exactScalar(schema) {
   return { kind: "integer", format, ...(nullable ? { nullable: true } : {}) };
 }
 
-function merge(left, right) {
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+export function merge(left, right) {
   if (!left) return right;
   if (!right) return left;
   if (Object.keys(left).length === 0) return right;
@@ -27,9 +29,10 @@ function merge(left, right) {
     return { alternatives: [...(left.alternatives ?? [left]), ...(right.alternatives ?? [right])] };
   const result = { ...left };
   for (const [key, value] of Object.entries(right)) {
+    if (UNSAFE_KEYS.has(key)) continue;
     if (key === "fields") {
       result.fields = { ...left.fields };
-      for (const [name, child] of Object.entries(value)) result.fields[name] = merge(result.fields[name], child);
+      for (const [name, child] of Object.entries(value)) if (!UNSAFE_KEYS.has(name)) result.fields[name] = merge(result.fields[name], child);
     } else result[key] = merge(result[key], value);
   }
   return result;
