@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { clientGeneratorInput } from "../scripts/schema-input.mjs";
-import { exactPlan } from "../scripts/exact.mjs";
+import { exactPlan, merge } from "../scripts/exact.mjs";
 
 const canonicalPath = new URL("../openapi.json", import.meta.url);
 
