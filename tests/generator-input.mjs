@@ -62,3 +62,15 @@ test("exact plans keep exact fields reached through applicators on property-less
   assert.deepEqual(plan.fields?.n, { kind: "integer", format: "uint64" });
   assert.deepEqual(exactPlan({ type: "object" }, specification), { raw: true });
 });
+
+test("plan merge ignores prototype-polluting keys", () => {
+  const hostile = JSON.parse('{"__proto__":{"polluted":true},"constructor":{"x":1},"prototype":{"y":1},"fields":{"__proto__":{"polluted":true},"ok":{"raw":true}}}');
+  const merged = merge({ fields: { a: { raw: true } } }, hostile);
+  assert.equal({}.polluted, undefined);
+  assert.equal(Object.getPrototypeOf(merged), Object.prototype);
+  assert.equal(Object.hasOwn(merged, "__proto__"), false);
+  assert.equal(Object.hasOwn(merged, "constructor"), false);
+  assert.equal(Object.hasOwn(merged, "prototype"), false);
+  assert.equal(Object.hasOwn(merged.fields, "__proto__"), false);
+  assert.deepEqual(Object.keys(merged.fields).sort(), ["a", "ok"]);
+});
