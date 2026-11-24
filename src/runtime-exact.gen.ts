@@ -449,7 +449,7 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
     const plan = operation.responses[response.status] ?? operation.responses.default;
     if (plan) {
       const read = response.text.bind(response);
-      Object.defineProperty(response, "text", { configurable: true, value: async () => {
+      const readExactText = async () => {
         const text = await read();
         let decoded: unknown;
         try { decoded = fastParse(text, plan, false); } catch {
@@ -459,7 +459,27 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
         }
         // Lossless stringify keeps opaque numbers numeric; exact fields are already strings.
         return stringifyExactJson(decoded);
-      } });
+      };
+      if (!Reflect.defineProperty(response, "text", { configurable: true, value: readExactText })) {
+        // Keep the caller's body and metadata when its response cannot be adapted in place.
+        // Native Response accessors and methods require the original response as receiver.
+        const methods = new WeakMap<Function, Function>();
+        return new Proxy(Object.create(response) as Response, {
+          set(_target, key, value) {
+            return Reflect.set(response, key, value, response);
+          },
+          get(_target, key) {
+            if (key === "text") return readExactText;
+            const value = Reflect.get(response, key, response);
+            if (typeof value !== "function" || key === "constructor") return value;
+            const cached = methods.get(value);
+            if (cached) return cached;
+            const bound: Function = value.bind(response);
+            methods.set(value, bound);
+            return bound;
+          },
+        });
+      }
     }
     return response;
   };
