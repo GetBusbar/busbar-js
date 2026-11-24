@@ -125,6 +125,45 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(result.response.headers.get("x-busbar-receipt-durable"), "false");
   });
 
+  for (const restriction of ["nonextensible", "frozen text"]) {
+    test(`exact-number error adaptation preserves a caller Response with ${restriction}`, async () => {
+      class CallerResponse extends Response {
+        metadata = { source: "caller" };
+        callerMethod() { return this.metadata; }
+      }
+      const response = new CallerResponse('{"retry":18446744073709551615}', {
+        status: 409, statusText: "Conflict", headers: { "content-type": "application/json", "x-context": "kept" },
+      });
+      if (restriction === "nonextensible") Object.preventExtensions(response);
+      else Object.defineProperty(response, "text", { value: response.text, writable: false, configurable: false });
+      const operation = { responses: { 409: { fields: { retry: { kind: "integer", format: "uint64" } } } } };
+      const config = createConfig({ baseUrl: "https://admin.example", fetch: async () => response });
+      const client = createClient(config);
+      let adapted;
+      client.interceptors.response.use(value => {
+        adapted = value;
+        assert.equal(value.bodyUsed, false);
+        assert.equal(value.body, response.body);
+        assert.equal(value.statusText, "Conflict");
+        assert.equal(value.headers, response.headers);
+        assert.equal(value.metadata, response.metadata);
+        assert.equal(value.callerMethod(), response.metadata);
+        assert.equal(value.callerMethod, value.callerMethod);
+        assert.equal(value.constructor, CallerResponse);
+        assert(value instanceof CallerResponse);
+        return value;
+      });
+      const result = await client.get({ url: "/error", ...prepareExactRequest(client.getConfig(), operation) });
+      assert.equal(result.response, adapted);
+      assert.equal(result.response.status, 409);
+      assert.equal(result.response.headers.get("x-context"), "kept");
+      assert.deepEqual(result.error, { retry: "18446744073709551615" });
+      assert.equal(response.bodyUsed, true);
+      assert.equal(result.response.bodyUsed, true);
+      await assert.rejects(result.response.text(), TypeError);
+    });
+  }
+
   test("exact-number empty successes and transport errors preserve HTTP behavior", async () => {
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => new Response(null, { status: 204, headers: { "x-context": "kept" } }) }));
     const removed = await sdk.deleteApiV1AdminKeysById({ client, fetch: undefined, path: { id: "key" }, throwOnError: true });
