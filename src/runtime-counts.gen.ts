@@ -2,8 +2,8 @@
 /** Exact decimal text in the SDK; the Admin API sends Count as a JSON number. */
 export type Count = string;
 
-const _MIN_I128 = -(1n << 127n);
-const _MAX_I128 = (1n << 127n) - 1n;
+const _I128_MIN_MAGNITUDE = "170141183460469231731687303715884105728";
+const _I128_MAX = "170141183460469231731687303715884105727";
 
 /** Validate scale 6 and the signed i128 mantissa without converting through a float. */
 export function countFromDecimal(text: string): Count {
@@ -27,14 +27,14 @@ export function countFromDecimal(text: string): Count {
   } else {
     if (digits.length + shift > 39)
       throw new RangeError("Count is outside the exact scale-6 range");
-    // Fewer than 39 digits is below 10^38 < 2^127, so it is in range without a BigInt.
+    // Fewer than 39 digits is below 10^38 < 2^127, so it is in range without padding.
     if (digits.length + shift < 39) return text;
     scaled = digits + "0".repeat(shift);
   }
   if (scaled.length > 39) throw new RangeError("Count is outside the exact scale-6 range");
   if (scaled.length < 39) return text;
-  const mantissa = BigInt((match[1] || "") + scaled);
-  if (mantissa < _MIN_I128 || mantissa > _MAX_I128)
+  // Both operands contain exactly 39 digits without leading zeros.
+  if (scaled > (match[1] ? _I128_MIN_MAGNITUDE : _I128_MAX))
     throw new RangeError("Count is outside the exact scale-6 range");
   return text;
 }

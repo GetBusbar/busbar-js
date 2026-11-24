@@ -9,7 +9,7 @@ const specification = JSON.parse(readFileSync(new URL("../openapi.json", import.
 const exact = exactOperations(specification);
 await createClient({ configFile: "./openapi-ts.config.ts", input: clientGeneratorInput(specification) });
 const sdkPath = new URL("../src/sdk.gen.ts", import.meta.url);
-let text = readFileSync(sdkPath, "utf8");
+const text = readFileSync(sdkPath, "utf8");
 const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
 const edits = [];
 let operations = 0;
@@ -51,7 +51,8 @@ for (const statement of source.statements) {
     const fn = declaration.initializer;
     if (!fn || !ts.isArrowFunction(fn)) continue;
     assert(ts.isBlock(fn.body), "SDK generator changed its operation body shape");
-    const returned = fn.body.statements.find(ts.isReturnStatement)?.expression;
+    const returnStatement = fn.body.statements.find(ts.isReturnStatement);
+    const returned = returnStatement?.expression;
     assert(returned && ts.isCallExpression(returned), "SDK operation must return a client call");
     const options = returned.arguments[0];
     assert(options && ts.isObjectLiteralExpression(options), "SDK request options must be an object");
@@ -64,10 +65,10 @@ for (const statement of source.statements) {
     const statuses = exactOperation.responses;
     const operationPlan = planConstant(exactOperation, "operation");
     const statusesPlan = planConstant(statuses, "map");
-    const returnStatement = fn.body.statements.find(ts.isReturnStatement);
+    const hasResponses = Object.keys(statuses).length > 0;
     edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
-    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,${Object.keys(statuses).length ? "\n        parseAs: 'text'," : ""}\n    ` });
-    if (Object.keys(statuses).length) {
+    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,${hasResponses ? "\n        parseAs: 'text'," : ""}\n    ` });
+    if (hasResponses) {
       edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: "withExactResponse(" });
       edits.push({ start: returned.end, end: returned.end, text: `, ${statusesPlan}, exactOptions)` });
     }
@@ -91,13 +92,19 @@ assert(operations > 0, "SDK generator emitted no operations");
 const lastImport = source.statements.filter(ts.isImportDeclaration).at(-1);
 assert(lastImport, "SDK output must import its client");
 edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${planDeclarations.join("\n")}` });
-for (const edit of edits.sort((a, b) => b.start - a.start)) {
-  text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
-}
 const firstLine = text.indexOf("\n") + 1;
-text = text.slice(0, firstLine) + "\nimport { normalizeHeaders } from './runtime-headers.gen';\n" +
-  "import { mergeExactConfig, prepareExactRequest, withExactResponse, type ExactOperation, type ExactPlan } from './runtime-exact.gen';\n" + text.slice(firstLine);
-writeFileSync(sdkPath, text);
+edits.push({ start: firstLine, end: firstLine, text: "\nimport { normalizeHeaders } from './runtime-headers.gen';\n" +
+  "import { mergeExactConfig, prepareExactRequest, withExactResponse, type ExactOperation, type ExactPlan } from './runtime-exact.gen';\n" });
+// Descending order preserves the precedence of insertions at the same offset.
+const chunks = [];
+let cursor = text.length;
+for (const edit of edits.sort((a, b) => b.start - a.start)) {
+  assert(edit.end <= cursor, "SDK generator edits overlap");
+  chunks.push(text.slice(edit.end, cursor), edit.text);
+  cursor = edit.start;
+}
+chunks.push(text.slice(0, cursor));
+writeFileSync(sdkPath, chunks.reverse().join(""));
 writeFileSync(
   new URL("../src/runtime-headers.gen.ts", import.meta.url),
   "// Generated from runtime/headers.ts by scripts/generate.mjs.\n" + readFileSync(new URL("../runtime/headers.ts", import.meta.url), "utf8"),

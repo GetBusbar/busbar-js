@@ -2,9 +2,9 @@ import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
 import { jsonBodySerializer } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 
-const _U64_MAX = (1n << 64n) - 1n;
-const _I64_MIN = -(1n << 63n);
-const _I64_MAX = (1n << 63n) - 1n;
+const _U64_MAX = "18446744073709551615";
+const _I64_MIN = "-9223372036854775808";
+const _I64_MAX = "9223372036854775807";
 const _INTEGER_TOKEN = /^-?(0|[1-9]\d*)$/;
 const _URL_FIELDS = ["path", "query"] as const;
 const _standardBodySerializerSource = Function.prototype.toString.call(jsonBodySerializer.bodySerializer);
@@ -120,8 +120,7 @@ function fastKeyword(c: number): boolean | null {
 }
 
 /** Exactly lossless-json's parse() of the value at the cursor (duplicate keys bail). */
-function fastLossless(): unknown {
-  let c = fastSkip();
+function fastLossless(c = fastSkip()): unknown {
   if (c === 0x22) return fastString();
   if (c === 0x7b) {
     const object: Record<string, unknown> = {};
@@ -183,9 +182,9 @@ function fieldNames(fields: Record<string, ExactPlan>): Array<string | null> {
 function fastValue(plan: ExactPlan | undefined): unknown {
   const c = fastSkip();
   if (plan !== undefined) {
-    if (plan.raw && !plan.fields && !plan.items && !plan.values && !plan.alternatives) return fastLossless();
+    if (plan.raw && !plan.fields && !plan.items && !plan.values && !plan.alternatives) return fastLossless(c);
     if (c === 0x6e && plan.nullable) return fastKeyword(c);
-    if (plan.alternatives) return walk(fastLossless(), plan, "response");
+    if (plan.alternatives) return walk(fastLossless(c), plan, "response");
     if (plan.kind) {
       let text: string;
       if (c === 0x2d || (c >= 0x30 && c <= 0x39)) text = fastNumber(c);
@@ -341,12 +340,10 @@ export function integerFromDecimal(text: string, format: ExactPlan["format"] = "
   const digits = negative ? text.length - 1 : text.length;
   if (format !== "uint" && digits > 20) throw new RangeError("Integer exceeds declared 64-bit range");
   if (format !== "int64" && negative) throw new RangeError("Unsigned integer cannot be negative");
-  // Fewer than 20 digits always fit u64, and fewer than 19 always fit i64: skip the BigInt.
-  if (format === "uint64" && digits === 20 && BigInt(text) > _U64_MAX) throw new RangeError("Integer exceeds u64");
-  if (format === "int64" && digits >= 19) {
-    const value = BigInt(text);
-    if (value < _I64_MIN || value > _I64_MAX) throw new RangeError("Integer exceeds i64");
-  }
+  // At equal width the ASCII digits compare in magnitude order, also after a common minus sign.
+  if (format === "uint64" && digits === 20 && text > _U64_MAX) throw new RangeError("Integer exceeds u64");
+  if (format === "int64" && (digits > 19 || (digits === 19 && text > (negative ? _I64_MIN : _I64_MAX))))
+    throw new RangeError("Integer exceeds i64");
   return text;
 }
 
@@ -409,13 +406,14 @@ export function mergeExactConfig(base: Record<string, any>, options: Record<stri
 }
 
 function mergeHeaderInput(headers: Headers, input: unknown): void {
+  if (input == null) return;
   if (input instanceof Headers || Array.isArray(input)) {
     // Headers entries are always strings, so each one is a plain set.
     const values = input instanceof Headers ? input : new Headers(input);
     values.forEach((value, name) => { headers.set(name, value); });
     return;
   }
-  for (const [name, value] of Object.entries(input ?? {})) {
+  for (const [name, value] of Object.entries(input)) {
     if (value === null) headers.delete(name);
     else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
     else if (value !== undefined) headers.set(name, typeof value === "object" ? JSON.stringify(value) : String(value));

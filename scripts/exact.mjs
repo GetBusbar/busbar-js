@@ -48,18 +48,17 @@ export function exactPlan(schema, specification, active = new Set()) {
     assert(!active.has(schema.$ref), "recursive exact schemas need explicit support");
     const target = decodeURIComponent(schema.$ref.slice(2)).split("/").reduce((value, key) => value?.[key.replace(/~1/g, "/").replace(/~0/g, "~")], specification);
     assert(target, `unresolved exact schema ${schema.$ref}`);
-    return exactPlan(target, specification, new Set([...active, schema.$ref]));
+    return exactPlan(target, specification, new Set(active).add(schema.$ref));
   }
   const descriptive = Object.keys(schema).every(key => ["description", "title", "default"].includes(key));
   const freeObject = schema.type === "object" && !schema.properties && !schema.allOf && !schema.anyOf && !schema.oneOf && (schema.additionalProperties === undefined || schema.additionalProperties === true || typeof schema.additionalProperties === "object" && Object.keys(schema.additionalProperties).length === 0);
   if (descriptive || freeObject) return { raw: true };
   let plan = {};
-  const fields = Object.fromEntries(Object.entries(schema.properties ?? {}).flatMap(([name, node]) => {
-    const child = exactPlan(node, specification, active);
-    return [[name, child ?? {}]];
-  }));
-  if (Object.keys(fields).length) {
-    plan.fields = fields;
+  const properties = schema.properties && Object.entries(schema.properties);
+  if (properties?.length) {
+    plan.fields = Object.fromEntries(properties.map(
+      ([name, node]) => [name, exactPlan(node, specification, active) ?? {}],
+    ));
     if (schema.type === "object" && schema.additionalProperties === undefined) plan.values = { raw: true };
   }
   for (const [field, keyword] of [["items", "items"], ["values", "additionalProperties"]]) {
@@ -68,8 +67,9 @@ export function exactPlan(schema, specification, active = new Set()) {
   }
   for (const keyword of ["allOf", "anyOf", "oneOf"])
     for (const variant of schema[keyword] ?? []) plan = merge(plan, exactPlan(variant, specification, active)) ?? {};
-  if ([...(schema.anyOf ?? []), ...(schema.oneOf ?? [])].some(node => node.type === "null") && Object.keys(plan).length) plan.nullable = true;
-  return Object.keys(plan).length ? plan : undefined;
+  if (!Object.keys(plan).length) return undefined;
+  if (schema.anyOf?.some(node => node.type === "null") || schema.oneOf?.some(node => node.type === "null")) plan.nullable = true;
+  return plan;
 }
 
 export function exactOperations(specification) {
