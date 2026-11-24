@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 
+const INTEGER_FORMATS = ["uint64", "int64", "uint"];
+const INTEGER_TOKEN_REPRESENTATION = "json-integer-token";
+const IDEMPOTENCY_HEADER = "Idempotency-Key";
+
 export function exactScalar(schema) {
   const integer = schema?.type === "integer" || Array.isArray(schema?.type) && schema.type.includes("integer");
-  const meta = schema?.["x-busbar-exact-number"] ?? (integer && ["uint64", "int64", "uint"].includes(schema.format) ? { representation: "json-integer-token", integer_format: schema.format } : undefined);
+  const meta = schema?.["x-busbar-exact-number"] ?? (integer && INTEGER_FORMATS.includes(schema.format) ? { representation: INTEGER_TOKEN_REPRESENTATION, integer_format: schema.format } : undefined);
   if (!meta) return undefined;
   const nullable = schema.type?.includes?.("null") || schema.anyOf?.some(value => value.type === "null") || false;
   const representations = Array.isArray(meta.representation) ? meta.representation : [meta.representation];
@@ -11,9 +15,9 @@ export function exactScalar(schema) {
     assert.equal(meta.mantissa_bits, 128, "unsupported exact decimal range");
     return { kind: "count", ...(representations.includes("decimal-string") ? { allowString: true } : {}), ...(nullable ? { nullable: true } : {}) };
   }
-  assert.equal(meta.representation, "json-integer-token", "unsupported exact number representation");
+  assert.equal(meta.representation, INTEGER_TOKEN_REPRESENTATION, "unsupported exact number representation");
   const format = meta.integer_format ?? (meta.bits === 64 && meta.signed === false ? "uint64" : undefined);
-  assert(["uint64", "int64", "uint"].includes(format), "unsupported exact integer format");
+  assert(INTEGER_FORMATS.includes(format), "unsupported exact integer format");
   return { kind: "integer", format, ...(nullable ? { nullable: true } : {}) };
 }
 
@@ -88,8 +92,8 @@ export function exactOperations(specification) {
     // This declared union is explicitly selected by its header, not by JSON shape.
     if (path === "/api/v1/admin/adjust" && method === "post") {
       assert.deepEqual(request?.anyOf?.map(node => node.$ref), ["#/components/schemas/AdjustReq", "#/components/schemas/ExactAdjustReq"]);
-      assert(operation.parameters.some(node => node.in === "header" && node.name === "Idempotency-Key"));
-      body = { selectHeader: "Idempotency-Key", absent: exactPlan(request.anyOf[0], specification), present: exactPlan(request.anyOf[1], specification) };
+      assert(operation.parameters.some(node => node.in === "header" && node.name === IDEMPOTENCY_HEADER));
+      body = { selectHeader: IDEMPOTENCY_HEADER, absent: exactPlan(request.anyOf[0], specification), present: exactPlan(request.anyOf[1], specification) };
     }
     const parameters = {};
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {

@@ -105,18 +105,11 @@ for (const edit of edits.sort((a, b) => b.start - a.start)) {
 }
 chunks.push(text.slice(0, cursor));
 writeFileSync(sdkPath, chunks.reverse().join(""));
-writeFileSync(
-  new URL("../src/runtime-headers.gen.ts", import.meta.url),
-  "// Generated from runtime/headers.ts by scripts/generate.mjs.\n" + readFileSync(new URL("../runtime/headers.ts", import.meta.url), "utf8"),
-);
-writeFileSync(
-  new URL("../src/runtime-counts.gen.ts", import.meta.url),
-  "// Generated from runtime/counts.ts by scripts/generate.mjs.\n" + readFileSync(new URL("../runtime/counts.ts", import.meta.url), "utf8"),
-);
-writeFileSync(
-  new URL("../src/runtime-exact.gen.ts", import.meta.url),
-  "// Generated from runtime/exact.ts by scripts/generate.mjs.\n" + readFileSync(new URL("../runtime/exact.ts", import.meta.url), "utf8"),
-);
+for (const name of ["headers", "counts", "exact"]) {
+  const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url), "utf8");
+  writeFileSync(new URL(`../src/runtime-${name}.gen.ts`, import.meta.url),
+    `// Generated from runtime/${name}.ts by scripts/generate.mjs.\n${template}`);
+}
 
 const indexPath = new URL("../src/index.ts", import.meta.url);
 writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");

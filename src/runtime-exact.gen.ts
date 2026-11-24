@@ -445,8 +445,9 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   const fetcher = config.fetch ?? globalThis.fetch;
   result.fetch = async (request: Request) => {
     const response: Response = await fetcher(request);
-    const plan = operation.responses[String(response.status)] ?? operation.responses.default;
-    if (!response.ok && plan) {
+    if (response.ok) return response;
+    const plan = operation.responses[response.status] ?? operation.responses.default;
+    if (plan) {
       const read = response.text.bind(response);
       Object.defineProperty(response, "text", { configurable: true, value: async () => {
         const text = await read();
@@ -468,8 +469,10 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
 export async function decodeExactResponse<T extends { data?: unknown; response: Response }>(
   result: T, statuses: Record<string, ExactPlan>, hooks: Record<string, any>,
 ): Promise<T> {
-  const plan = statuses[String(result.response.status)] ?? statuses.default;
-  if (!result.response.ok || !plan || result.data === undefined || result.response.status === 204 || result.response.headers.get("Content-Length") === "0") return result;
+  if (!result.response.ok) return result;
+  const status = result.response.status;
+  const plan = statuses[status] ?? statuses.default;
+  if (!plan || result.data === undefined || status === 204 || result.response.headers.get("Content-Length") === "0") return result;
   if (typeof result.data !== "string") throw new TypeError("Exact responses require the client's text decoder; rounded JSON cannot be repaired");
   let data = parseExactResponse(result.data, plan);
   if (hooks.responseValidator) await hooks.responseValidator(data);
