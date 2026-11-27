@@ -1,4 +1,4 @@
 include:
   - project: example-private/busbar-enterprise-ci
-    ref: 35ca125e7b459f907c24ca4cbc5bf6910d17b9e1
+    ref: 552edd0e4af0d5a7f9ef0e7daf72bf3d541dc641
     file: /pipelines/sdk.yml
