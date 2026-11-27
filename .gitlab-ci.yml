@@ -1,0 +1,4 @@
+include:
+  - project: example-private/busbar-enterprise-ci
+    ref: b7d9c11c6efbce578d009a4a16ba4145c6bc61e1
+    file: /pipelines/sdk.yml
