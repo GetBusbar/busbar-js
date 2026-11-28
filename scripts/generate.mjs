@@ -64,13 +64,16 @@ for (const statement of source.statements) {
     assert(exactOperation, `missing exact plan for ${operationKey}`);
     const statuses = exactOperation.responses;
     const operationPlan = planConstant(exactOperation, "operation");
-    const statusesPlan = planConstant(statuses, "map");
     const hasResponses = Object.keys(statuses).length > 0;
     edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
-    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,${hasResponses ? "\n        parseAs: 'text'," : ""}\n    ` });
+    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,${hasResponses ? "\n        ...exactTransport,\n        parseAs: 'text'," : ""}\n    ` });
     if (hasResponses) {
-      edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: "withExactResponse(" });
-      edits.push({ start: returned.end, end: returned.end, text: `, ${statusesPlan}, exactOptions)` });
+      // The call runs on the client withExactResponse chooses (a private client with the caller's
+      // configuration and interceptors) so error bodies are decoded before error interceptors.
+      const receiver = returned.expression.expression;
+      edits.push({ start: receiver.getStart(source), end: receiver.end, text: "exactClient" });
+      edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: `withExactResponse(${receiver.getText(source)}, (exactClient, exactTransport) => ` });
+      edits.push({ start: returned.end, end: returned.end, text: `, ${operationPlan}, exactOptions)` });
     }
     const headers = options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === "headers");
     if (headers) {

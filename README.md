@@ -77,6 +77,10 @@ For arbitrary configuration JSON, use `parseExactJson(text)` and
 `1.0` and `1e0`) for the server's `integer-token-v1` validation instead of
 normalizing invalid integer spellings into accepted integers. Opaque response
 JSON preserves lossless number objects; these helpers serialize them correctly.
+Error bodies are decoded the same way, before error interceptors run: a generated
+method sends its request through a private client with the caller client's
+configuration and request and response interceptors, then runs the caller's error
+interceptors and `throwOnError` on the exact error value, as the client would.
 Custom JSON body serializers must preserve numeric wire types for exact fields.
 
 ## Regenerating the client

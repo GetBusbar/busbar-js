@@ -201,6 +201,36 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     await assert.rejects(client.get({ url: "/error", ...prepareExactRequest(client.getConfig(), operation) }), /exceeds u64/);
   });
 
+  test("SDK error bodies keep opaque numeric tokens exact for error interceptors and callers", async () => {
+    const body = '{"error":{"code":"unavailable","message":"later","retry_after_ms":18446744073709551617,"ratio":1.0},"seq":9007199254740993,"scale":1e0}';
+    const expected = sdk.parseExactJson(body);
+    const calls = [];
+    const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => new Response(body, { status: 503, headers: { "content-type": "application/json" } }) }));
+    client.interceptors.request.use((request, options) => { calls.push(["request", options.url]); return request; });
+    client.interceptors.response.use(response => { calls.push(["response", response.status]); return response; });
+    let context;
+    client.interceptors.error.use((error, response, request, options) => {
+      calls.push(["error", sdk.stringifyExactJson(error)]);
+      context = { response, request, options };
+      return error;
+    });
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(result.response.status, 503);
+    assert.deepEqual(result.error, expected);
+    assert.equal(sdk.stringifyExactJson(result.error), body);
+    assert.deepEqual(calls, [["request", "/api/v1/admin/info"], ["response", 503], ["error", body]]);
+    assert.equal(context.response, result.response);
+    assert.equal(context.request, result.request);
+    assert.equal(context.options.url, "/api/v1/admin/info");
+    await assert.rejects(sdk.getApiV1AdminInfo({ client, throwOnError: true }), thrown => {
+      assert.deepEqual(thrown, expected);
+      return true;
+    });
+    // An error interceptor's return value is what the caller receives, as with the client.
+    client.interceptors.error.use(() => "replaced");
+    assert.equal((await sdk.getApiV1AdminInfo({ client })).error, "replaced");
+  });
+
   test("exact-number request bodies serialize toJSON values like JSON instead of dropping them", async () => {
     const sent = [];
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async request => { sent.push(await request.text()); return Response.json({}); } }));
