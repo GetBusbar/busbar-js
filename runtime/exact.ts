@@ -358,6 +358,13 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
     }
     throw failure ?? new TypeError("No matching alternative in exact plan");
   }
+  if (mode !== "response" && (value instanceof Number || value instanceof Boolean || value instanceof String)) {
+    if (typeof (value as { toJSON?: unknown }).toJSON === "function")
+      return walk((value as unknown as { toJSON: () => unknown }).toJSON(), plan, mode);
+    const scalar = value instanceof Number ? +(value as unknown as number)
+      : value instanceof String ? String(value) : Boolean.prototype.valueOf.call(value);
+    return walk(scalar, plan, mode);
+  }
   if (plan?.kind) {
     const token = isLosslessNumber(value);
     if (mode === "response" || mode === "wire") {
