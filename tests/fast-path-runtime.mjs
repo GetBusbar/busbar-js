@@ -206,7 +206,7 @@ const syntheticPlans = [
   { fields: { value: { alternatives: [{ fields: { a: { kind: "integer", format: "int64" } } }, { raw: true }], nullable: true } }, values: { raw: true } },
   { raw: true, items: { raw: true }, nullable: true },
   { fields: { id: { kind: "integer", format: "uint" }, name: {}, nested: { fields: { count: { kind: "count", nullable: true } }, values: { raw: true } } } },
-  { fields: { "__proto__": { kind: "integer", format: "uint64" }, constructor: { kind: "count" } } },
+  { fields: { ["__proto__"]: { kind: "integer", format: "uint64" }, constructor: { kind: "count" } } },
 ];
 
 export function registerFastPathTests() {

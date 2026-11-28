@@ -210,6 +210,14 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(sent[0], `{"settings":{"when":"${when.toISOString()}","nested":{"big":9007199254740993}}}`);
   });
 
+  test("exact-number request bodies serialize boxed scalars as JSON scalars, not as records", async () => {
+    const sent = [];
+    const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async request => { sent.push(await request.text()); return Response.json({}); } }));
+    await sdk.patchApiV1AdminExportByNameSettings({ client, path: { name: "metrics" }, body: { settings: { n: new Number(5), s: new String("ab"), b: new Boolean(false) } } });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0], '{"settings":{"n":5,"s":"ab","b":false}}');
+  });
+
   test("exact-number custom body serializers are validated on the wire they produce", async () => {
     let calls = 0;
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => { calls++; return Response.json({}); } }));
