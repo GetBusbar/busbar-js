@@ -554,7 +554,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const getApiV1AdminInfo = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminInfoData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact16);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminInfoResponse, GetApiV1AdminInfoError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminInfoResponse, GetApiV1AdminInfoError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -570,8 +570,9 @@ export const getApiV1AdminInfo = <ThrowOnError extends boolean = false>(options?
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact15, exactOptions);
+    }), _exact16, exactOptions);
 };
 
 /**
@@ -580,7 +581,7 @@ export const getApiV1AdminInfo = <ThrowOnError extends boolean = false>(options?
 export const getApiV1AdminPools = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminPoolsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact27);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminPoolsResponse, GetApiV1AdminPoolsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPoolsResponse, GetApiV1AdminPoolsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -596,8 +597,9 @@ export const getApiV1AdminPools = <ThrowOnError extends boolean = false>(options
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact26, exactOptions);
+    }), _exact27, exactOptions);
 };
 
 /**
@@ -606,7 +608,7 @@ export const getApiV1AdminPools = <ThrowOnError extends boolean = false>(options
 export const getApiV1AdminModels = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminModelsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact34);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminModelsResponse, GetApiV1AdminModelsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminModelsResponse, GetApiV1AdminModelsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -622,8 +624,9 @@ export const getApiV1AdminModels = <ThrowOnError extends boolean = false>(option
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact33, exactOptions);
+    }), _exact34, exactOptions);
 };
 
 /**
@@ -632,7 +635,7 @@ export const getApiV1AdminModels = <ThrowOnError extends boolean = false>(option
 export const getApiV1AdminProviders = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminProvidersData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact41);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminProvidersResponse, GetApiV1AdminProvidersError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminProvidersResponse, GetApiV1AdminProvidersError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -648,8 +651,9 @@ export const getApiV1AdminProviders = <ThrowOnError extends boolean = false>(opt
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact40, exactOptions);
+    }), _exact41, exactOptions);
 };
 
 /**
@@ -658,7 +662,7 @@ export const getApiV1AdminProviders = <ThrowOnError extends boolean = false>(opt
 export const getApiV1AdminHooks = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminHooksData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact50);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminHooksResponse, GetApiV1AdminHooksError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksResponse, GetApiV1AdminHooksError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -674,8 +678,9 @@ export const getApiV1AdminHooks = <ThrowOnError extends boolean = false>(options
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact49, exactOptions);
+    }), _exact50, exactOptions);
 };
 
 /**
@@ -684,7 +689,7 @@ export const getApiV1AdminHooks = <ThrowOnError extends boolean = false>(options
 export const postApiV1AdminHooks = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminHooksData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact56);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminHooksResponse, PostApiV1AdminHooksError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminHooksResponse, PostApiV1AdminHooksError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -703,8 +708,9 @@ export const postApiV1AdminHooks = <ThrowOnError extends boolean = false>(option
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact51, exactOptions);
+    }), _exact56, exactOptions);
 };
 
 /**
@@ -713,7 +719,7 @@ export const postApiV1AdminHooks = <ThrowOnError extends boolean = false>(option
 export const getApiV1AdminGroups = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminGroupsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact66);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminGroupsResponse, GetApiV1AdminGroupsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsResponse, GetApiV1AdminGroupsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -729,8 +735,9 @@ export const getApiV1AdminGroups = <ThrowOnError extends boolean = false>(option
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact65, exactOptions);
+    }), _exact66, exactOptions);
 };
 
 /**
@@ -739,7 +746,7 @@ export const getApiV1AdminGroups = <ThrowOnError extends boolean = false>(option
 export const postApiV1AdminGroups = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminGroupsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact77);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminGroupsResponse, PostApiV1AdminGroupsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminGroupsResponse, PostApiV1AdminGroupsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -758,8 +765,9 @@ export const postApiV1AdminGroups = <ThrowOnError extends boolean = false>(optio
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact67, exactOptions);
+    }), _exact77, exactOptions);
 };
 
 /**
@@ -768,7 +776,7 @@ export const postApiV1AdminGroups = <ThrowOnError extends boolean = false>(optio
 export const getApiV1AdminPlugins = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact89);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminPluginsResponse, GetApiV1AdminPluginsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsResponse, GetApiV1AdminPluginsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -784,8 +792,9 @@ export const getApiV1AdminPlugins = <ThrowOnError extends boolean = false>(optio
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact88, exactOptions);
+    }), _exact89, exactOptions);
 };
 
 /**
@@ -794,7 +803,7 @@ export const getApiV1AdminPlugins = <ThrowOnError extends boolean = false>(optio
 export const postApiV1AdminPlugins = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact95);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminPluginsResponse, PostApiV1AdminPluginsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsResponse, PostApiV1AdminPluginsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -813,8 +822,9 @@ export const postApiV1AdminPlugins = <ThrowOnError extends boolean = false>(opti
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact92, exactOptions);
+    }), _exact95, exactOptions);
 };
 
 /**
@@ -823,7 +833,7 @@ export const postApiV1AdminPlugins = <ThrowOnError extends boolean = false>(opti
 export const getApiV1AdminAuth = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuthData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact99);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminAuthResponse, GetApiV1AdminAuthError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuthResponse, GetApiV1AdminAuthError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -839,8 +849,9 @@ export const getApiV1AdminAuth = <ThrowOnError extends boolean = false>(options?
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact98, exactOptions);
+    }), _exact99, exactOptions);
 };
 
 /**
@@ -849,7 +860,7 @@ export const getApiV1AdminAuth = <ThrowOnError extends boolean = false>(options?
 export const getApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAdminAuthData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact103);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminAdminAuthResponse, GetApiV1AdminAdminAuthError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAdminAuthResponse, GetApiV1AdminAdminAuthError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -865,8 +876,9 @@ export const getApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(opt
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact102, exactOptions);
+    }), _exact103, exactOptions);
 };
 
 /**
@@ -875,7 +887,7 @@ export const getApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(opt
 export const putApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAdminAuthData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact109);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminAdminAuthResponse, PutApiV1AdminAdminAuthError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAdminAuthResponse, PutApiV1AdminAdminAuthError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -894,8 +906,9 @@ export const putApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(opt
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact106, exactOptions);
+    }), _exact109, exactOptions);
 };
 
 /**
@@ -904,7 +917,7 @@ export const putApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(opt
 export const getApiV1AdminUsage = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminUsageData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact131);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminUsageResponse, GetApiV1AdminUsageError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminUsageResponse, GetApiV1AdminUsageError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -920,8 +933,9 @@ export const getApiV1AdminUsage = <ThrowOnError extends boolean = false>(options
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact130, exactOptions);
+    }), _exact131, exactOptions);
 };
 
 /**
@@ -930,7 +944,7 @@ export const getApiV1AdminUsage = <ThrowOnError extends boolean = false>(options
 export const getApiV1AdminConfig = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact141);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminConfigResponse, GetApiV1AdminConfigError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigResponse, GetApiV1AdminConfigError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -946,8 +960,9 @@ export const getApiV1AdminConfig = <ThrowOnError extends boolean = false>(option
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact140, exactOptions);
+    }), _exact141, exactOptions);
 };
 
 /**
@@ -956,7 +971,7 @@ export const getApiV1AdminConfig = <ThrowOnError extends boolean = false>(option
 export const getApiV1AdminAudit = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact148);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminAuditResponse, GetApiV1AdminAuditError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditResponse, GetApiV1AdminAuditError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -972,8 +987,9 @@ export const getApiV1AdminAudit = <ThrowOnError extends boolean = false>(options
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact147, exactOptions);
+    }), _exact148, exactOptions);
 };
 
 /**
@@ -982,7 +998,7 @@ export const getApiV1AdminAudit = <ThrowOnError extends boolean = false>(options
 export const getApiV1AdminConfigVersions = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigVersionsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact155);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminConfigVersionsResponse, GetApiV1AdminConfigVersionsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsResponse, GetApiV1AdminConfigVersionsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -998,8 +1014,9 @@ export const getApiV1AdminConfigVersions = <ThrowOnError extends boolean = false
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact154, exactOptions);
+    }), _exact155, exactOptions);
 };
 
 /**
@@ -1008,7 +1025,7 @@ export const getApiV1AdminConfigVersions = <ThrowOnError extends boolean = false
 export const getApiV1AdminOpenapiJson = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminOpenapiJsonData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact157);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminOpenapiJsonResponse, GetApiV1AdminOpenapiJsonError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOpenapiJsonResponse, GetApiV1AdminOpenapiJsonError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1024,8 +1041,9 @@ export const getApiV1AdminOpenapiJson = <ThrowOnError extends boolean = false>(o
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact156, exactOptions);
+    }), _exact157, exactOptions);
 };
 
 /**
@@ -1034,7 +1052,7 @@ export const getApiV1AdminOpenapiJson = <ThrowOnError extends boolean = false>(o
 export const getApiV1AdminIdentityProviders = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminIdentityProvidersData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminIdentityProvidersResponse, GetApiV1AdminIdentityProvidersError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminIdentityProvidersResponse, GetApiV1AdminIdentityProvidersError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1050,8 +1068,9 @@ export const getApiV1AdminIdentityProviders = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact163, exactOptions);
+    }), _exact164, exactOptions);
 };
 
 /**
@@ -1060,7 +1079,7 @@ export const getApiV1AdminIdentityProviders = <ThrowOnError extends boolean = fa
 export const deleteApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminIdentityProvidersByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminIdentityProvidersByNameResponse, DeleteApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminIdentityProvidersByNameResponse, DeleteApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1076,8 +1095,9 @@ export const deleteApiV1AdminIdentityProvidersByName = <ThrowOnError extends boo
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact165, exactOptions);
+    }), _exact166, exactOptions);
 };
 
 /**
@@ -1086,7 +1106,7 @@ export const deleteApiV1AdminIdentityProvidersByName = <ThrowOnError extends boo
 export const getApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminIdentityProvidersByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminIdentityProvidersByNameResponse, GetApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminIdentityProvidersByNameResponse, GetApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1102,8 +1122,9 @@ export const getApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolea
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact171, exactOptions);
+    }), _exact172, exactOptions);
 };
 
 /**
@@ -1112,7 +1133,7 @@ export const getApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolea
 export const putApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminIdentityProvidersByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminIdentityProvidersByNameResponse, PutApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminIdentityProvidersByNameResponse, PutApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1131,8 +1152,9 @@ export const putApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolea
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact173, exactOptions);
+    }), _exact174, exactOptions);
 };
 
 /**
@@ -1141,7 +1163,7 @@ export const putApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolea
 export const patchApiV1AdminIdentityProvidersByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminIdentityProvidersByNameSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminIdentityProvidersByNameSettingsResponse, PatchApiV1AdminIdentityProvidersByNameSettingsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminIdentityProvidersByNameSettingsResponse, PatchApiV1AdminIdentityProvidersByNameSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1160,8 +1182,9 @@ export const patchApiV1AdminIdentityProvidersByNameSettings = <ThrowOnError exte
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact175, exactOptions);
+    }), _exact180, exactOptions);
 };
 
 /**
@@ -1170,7 +1193,7 @@ export const patchApiV1AdminIdentityProvidersByNameSettings = <ThrowOnError exte
 export const getApiV1AdminExport = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminExportData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminExportResponse, GetApiV1AdminExportError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminExportResponse, GetApiV1AdminExportError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1186,8 +1209,9 @@ export const getApiV1AdminExport = <ThrowOnError extends boolean = false>(option
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact163, exactOptions);
+    }), _exact164, exactOptions);
 };
 
 /**
@@ -1196,7 +1220,7 @@ export const getApiV1AdminExport = <ThrowOnError extends boolean = false>(option
 export const deleteApiV1AdminExportByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminExportByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact184);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminExportByNameResponse, DeleteApiV1AdminExportByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminExportByNameResponse, DeleteApiV1AdminExportByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1212,8 +1236,9 @@ export const deleteApiV1AdminExportByName = <ThrowOnError extends boolean = fals
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact183, exactOptions);
+    }), _exact184, exactOptions);
 };
 
 /**
@@ -1222,7 +1247,7 @@ export const deleteApiV1AdminExportByName = <ThrowOnError extends boolean = fals
 export const getApiV1AdminExportByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminExportByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminExportByNameResponse, GetApiV1AdminExportByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminExportByNameResponse, GetApiV1AdminExportByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1238,8 +1263,9 @@ export const getApiV1AdminExportByName = <ThrowOnError extends boolean = false>(
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact171, exactOptions);
+    }), _exact172, exactOptions);
 };
 
 /**
@@ -1248,7 +1274,7 @@ export const getApiV1AdminExportByName = <ThrowOnError extends boolean = false>(
 export const putApiV1AdminExportByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminExportByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminExportByNameResponse, PutApiV1AdminExportByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminExportByNameResponse, PutApiV1AdminExportByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1267,8 +1293,9 @@ export const putApiV1AdminExportByName = <ThrowOnError extends boolean = false>(
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact173, exactOptions);
+    }), _exact174, exactOptions);
 };
 
 /**
@@ -1277,7 +1304,7 @@ export const putApiV1AdminExportByName = <ThrowOnError extends boolean = false>(
 export const patchApiV1AdminExportByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminExportByNameSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminExportByNameSettingsResponse, PatchApiV1AdminExportByNameSettingsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminExportByNameSettingsResponse, PatchApiV1AdminExportByNameSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1296,8 +1323,9 @@ export const patchApiV1AdminExportByNameSettings = <ThrowOnError extends boolean
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact175, exactOptions);
+    }), _exact180, exactOptions);
 };
 
 /**
@@ -1306,7 +1334,7 @@ export const patchApiV1AdminExportByNameSettings = <ThrowOnError extends boolean
 export const getApiV1AdminTools = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminToolsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminToolsResponse, GetApiV1AdminToolsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsResponse, GetApiV1AdminToolsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1322,8 +1350,9 @@ export const getApiV1AdminTools = <ThrowOnError extends boolean = false>(options
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact163, exactOptions);
+    }), _exact164, exactOptions);
 };
 
 /**
@@ -1332,7 +1361,7 @@ export const getApiV1AdminTools = <ThrowOnError extends boolean = false>(options
 export const deleteApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminToolsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminToolsByNameResponse, DeleteApiV1AdminToolsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminToolsByNameResponse, DeleteApiV1AdminToolsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1348,8 +1377,9 @@ export const deleteApiV1AdminToolsByName = <ThrowOnError extends boolean = false
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact165, exactOptions);
+    }), _exact166, exactOptions);
 };
 
 /**
@@ -1358,7 +1388,7 @@ export const deleteApiV1AdminToolsByName = <ThrowOnError extends boolean = false
 export const getApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminToolsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminToolsByNameResponse, GetApiV1AdminToolsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsByNameResponse, GetApiV1AdminToolsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1374,8 +1404,9 @@ export const getApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(o
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact171, exactOptions);
+    }), _exact172, exactOptions);
 };
 
 /**
@@ -1384,7 +1415,7 @@ export const getApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(o
 export const putApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminToolsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminToolsByNameResponse, PutApiV1AdminToolsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminToolsByNameResponse, PutApiV1AdminToolsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1403,8 +1434,9 @@ export const putApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(o
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact173, exactOptions);
+    }), _exact174, exactOptions);
 };
 
 /**
@@ -1413,7 +1445,7 @@ export const putApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(o
 export const patchApiV1AdminToolsByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminToolsByNameSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminToolsByNameSettingsResponse, PatchApiV1AdminToolsByNameSettingsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminToolsByNameSettingsResponse, PatchApiV1AdminToolsByNameSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1432,8 +1464,9 @@ export const patchApiV1AdminToolsByNameSettings = <ThrowOnError extends boolean 
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact175, exactOptions);
+    }), _exact180, exactOptions);
 };
 
 /**
@@ -1442,7 +1475,7 @@ export const patchApiV1AdminToolsByNameSettings = <ThrowOnError extends boolean 
 export const getApiV1AdminAgents = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAgentsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminAgentsResponse, GetApiV1AdminAgentsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAgentsResponse, GetApiV1AdminAgentsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1458,8 +1491,9 @@ export const getApiV1AdminAgents = <ThrowOnError extends boolean = false>(option
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact163, exactOptions);
+    }), _exact164, exactOptions);
 };
 
 /**
@@ -1468,7 +1502,7 @@ export const getApiV1AdminAgents = <ThrowOnError extends boolean = false>(option
 export const deleteApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminAgentsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminAgentsByNameResponse, DeleteApiV1AdminAgentsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminAgentsByNameResponse, DeleteApiV1AdminAgentsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1484,8 +1518,9 @@ export const deleteApiV1AdminAgentsByName = <ThrowOnError extends boolean = fals
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact165, exactOptions);
+    }), _exact166, exactOptions);
 };
 
 /**
@@ -1494,7 +1529,7 @@ export const deleteApiV1AdminAgentsByName = <ThrowOnError extends boolean = fals
 export const getApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAgentsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminAgentsByNameResponse, GetApiV1AdminAgentsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAgentsByNameResponse, GetApiV1AdminAgentsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1510,8 +1545,9 @@ export const getApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact171, exactOptions);
+    }), _exact172, exactOptions);
 };
 
 /**
@@ -1520,7 +1556,7 @@ export const getApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(
 export const putApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAgentsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminAgentsByNameResponse, PutApiV1AdminAgentsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAgentsByNameResponse, PutApiV1AdminAgentsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1539,8 +1575,9 @@ export const putApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact173, exactOptions);
+    }), _exact174, exactOptions);
 };
 
 /**
@@ -1549,7 +1586,7 @@ export const putApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(
 export const patchApiV1AdminAgentsByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminAgentsByNameSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminAgentsByNameSettingsResponse, PatchApiV1AdminAgentsByNameSettingsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminAgentsByNameSettingsResponse, PatchApiV1AdminAgentsByNameSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1568,8 +1605,9 @@ export const patchApiV1AdminAgentsByNameSettings = <ThrowOnError extends boolean
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact175, exactOptions);
+    }), _exact180, exactOptions);
 };
 
 /**
@@ -1578,7 +1616,7 @@ export const patchApiV1AdminAgentsByNameSettings = <ThrowOnError extends boolean
 export const postApiV1AdminPluginsReload = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminPluginsReloadData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact188);
-    return withExactResponse((options?.client ?? _heyApiClient).post<PostApiV1AdminPluginsReloadResponse, PostApiV1AdminPluginsReloadError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsReloadResponse, PostApiV1AdminPluginsReloadError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1594,8 +1632,9 @@ export const postApiV1AdminPluginsReload = <ThrowOnError extends boolean = false
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact187, exactOptions);
+    }), _exact188, exactOptions);
 };
 
 /**
@@ -1604,7 +1643,7 @@ export const postApiV1AdminPluginsReload = <ThrowOnError extends boolean = false
 export const postApiV1AdminPluginsRollback = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsRollbackData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact194);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminPluginsRollbackResponse, PostApiV1AdminPluginsRollbackError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsRollbackResponse, PostApiV1AdminPluginsRollbackError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1623,8 +1662,9 @@ export const postApiV1AdminPluginsRollback = <ThrowOnError extends boolean = fal
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact191, exactOptions);
+    }), _exact194, exactOptions);
 };
 
 /**
@@ -1633,7 +1673,7 @@ export const postApiV1AdminPluginsRollback = <ThrowOnError extends boolean = fal
 export const deleteApiV1AdminPluginsByFile = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminPluginsByFileData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminPluginsByFileResponse, DeleteApiV1AdminPluginsByFileError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminPluginsByFileResponse, DeleteApiV1AdminPluginsByFileError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1649,8 +1689,9 @@ export const deleteApiV1AdminPluginsByFile = <ThrowOnError extends boolean = fal
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact165, exactOptions);
+    }), _exact166, exactOptions);
 };
 
 /**
@@ -1659,7 +1700,7 @@ export const deleteApiV1AdminPluginsByFile = <ThrowOnError extends boolean = fal
 export const getApiV1AdminPluginsByFileSchema = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsByFileSchemaData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact198);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminPluginsByFileSchemaResponse, GetApiV1AdminPluginsByFileSchemaError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsByFileSchemaResponse, GetApiV1AdminPluginsByFileSchemaError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1675,8 +1716,9 @@ export const getApiV1AdminPluginsByFileSchema = <ThrowOnError extends boolean = 
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact197, exactOptions);
+    }), _exact198, exactOptions);
 };
 
 /**
@@ -1685,7 +1727,7 @@ export const getApiV1AdminPluginsByFileSchema = <ThrowOnError extends boolean = 
 export const deleteApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminHooksByNameResponse, DeleteApiV1AdminHooksByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameResponse, DeleteApiV1AdminHooksByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1701,8 +1743,9 @@ export const deleteApiV1AdminHooksByName = <ThrowOnError extends boolean = false
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact165, exactOptions);
+    }), _exact166, exactOptions);
 };
 
 /**
@@ -1711,7 +1754,7 @@ export const deleteApiV1AdminHooksByName = <ThrowOnError extends boolean = false
 export const getApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact200);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminHooksByNameResponse, GetApiV1AdminHooksByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameResponse, GetApiV1AdminHooksByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1727,8 +1770,9 @@ export const getApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(o
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact199, exactOptions);
+    }), _exact200, exactOptions);
 };
 
 /**
@@ -1737,7 +1781,7 @@ export const getApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(o
 export const putApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact204);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminHooksByNameResponse, PutApiV1AdminHooksByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameResponse, PutApiV1AdminHooksByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1756,8 +1800,9 @@ export const putApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(o
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact201, exactOptions);
+    }), _exact204, exactOptions);
 };
 
 /**
@@ -1766,7 +1811,7 @@ export const putApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(o
 export const deleteApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminGroupsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminGroupsByNameResponse, DeleteApiV1AdminGroupsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminGroupsByNameResponse, DeleteApiV1AdminGroupsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1782,8 +1827,9 @@ export const deleteApiV1AdminGroupsByName = <ThrowOnError extends boolean = fals
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact165, exactOptions);
+    }), _exact166, exactOptions);
 };
 
 /**
@@ -1792,7 +1838,7 @@ export const deleteApiV1AdminGroupsByName = <ThrowOnError extends boolean = fals
 export const getApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact206);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminGroupsByNameResponse, GetApiV1AdminGroupsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameResponse, GetApiV1AdminGroupsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1808,8 +1854,9 @@ export const getApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact205, exactOptions);
+    }), _exact206, exactOptions);
 };
 
 /**
@@ -1818,7 +1865,7 @@ export const getApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(
 export const patchApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminGroupsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact211);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminGroupsByNameResponse, PatchApiV1AdminGroupsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminGroupsByNameResponse, PatchApiV1AdminGroupsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1837,8 +1884,9 @@ export const patchApiV1AdminGroupsByName = <ThrowOnError extends boolean = false
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact207, exactOptions);
+    }), _exact211, exactOptions);
 };
 
 /**
@@ -1847,7 +1895,7 @@ export const patchApiV1AdminGroupsByName = <ThrowOnError extends boolean = false
 export const putApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminGroupsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact214);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminGroupsByNameResponse, PutApiV1AdminGroupsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminGroupsByNameResponse, PutApiV1AdminGroupsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1866,8 +1914,9 @@ export const putApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact207, exactOptions);
+    }), _exact214, exactOptions);
 };
 
 /**
@@ -1876,7 +1925,7 @@ export const putApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(
 export const getApiV1AdminPoolsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPoolsByNameData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact216);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminPoolsByNameResponse, GetApiV1AdminPoolsByNameError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPoolsByNameResponse, GetApiV1AdminPoolsByNameError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1892,8 +1941,9 @@ export const getApiV1AdminPoolsByName = <ThrowOnError extends boolean = false>(o
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact215, exactOptions);
+    }), _exact216, exactOptions);
 };
 
 /**
@@ -1902,7 +1952,7 @@ export const getApiV1AdminPoolsByName = <ThrowOnError extends boolean = false>(o
 export const getApiV1AdminGroupsByNameUsage = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameUsageData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact224);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminGroupsByNameUsageResponse, GetApiV1AdminGroupsByNameUsageError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameUsageResponse, GetApiV1AdminGroupsByNameUsageError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1918,8 +1968,9 @@ export const getApiV1AdminGroupsByNameUsage = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact223, exactOptions);
+    }), _exact224, exactOptions);
 };
 
 /**
@@ -1928,7 +1979,7 @@ export const getApiV1AdminGroupsByNameUsage = <ThrowOnError extends boolean = fa
 export const postApiV1AdminToolsByNameConnect = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminToolsByNameConnectData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact231);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminToolsByNameConnectResponse, PostApiV1AdminToolsByNameConnectError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminToolsByNameConnectResponse, PostApiV1AdminToolsByNameConnectError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1944,8 +1995,9 @@ export const postApiV1AdminToolsByNameConnect = <ThrowOnError extends boolean = 
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact230, exactOptions);
+    }), _exact231, exactOptions);
 };
 
 /**
@@ -1954,7 +2006,7 @@ export const postApiV1AdminToolsByNameConnect = <ThrowOnError extends boolean = 
 export const getApiV1AdminToolsByNameChanges = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminToolsByNameChangesData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact233);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminToolsByNameChangesResponse, GetApiV1AdminToolsByNameChangesError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsByNameChangesResponse, GetApiV1AdminToolsByNameChangesError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1970,8 +2022,9 @@ export const getApiV1AdminToolsByNameChanges = <ThrowOnError extends boolean = f
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact232, exactOptions);
+    }), _exact233, exactOptions);
 };
 
 /**
@@ -1980,7 +2033,7 @@ export const getApiV1AdminToolsByNameChanges = <ThrowOnError extends boolean = f
 export const getApiV1AdminToolsByNameHealth = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminToolsByNameHealthData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact237);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminToolsByNameHealthResponse, GetApiV1AdminToolsByNameHealthError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsByNameHealthResponse, GetApiV1AdminToolsByNameHealthError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -1996,8 +2049,9 @@ export const getApiV1AdminToolsByNameHealth = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact236, exactOptions);
+    }), _exact237, exactOptions);
 };
 
 /**
@@ -2006,7 +2060,7 @@ export const getApiV1AdminToolsByNameHealth = <ThrowOnError extends boolean = fa
 export const postApiV1AdminAgentsByNameConnect = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAgentsByNameConnectData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact241);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminAgentsByNameConnectResponse, PostApiV1AdminAgentsByNameConnectError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAgentsByNameConnectResponse, PostApiV1AdminAgentsByNameConnectError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2022,8 +2076,9 @@ export const postApiV1AdminAgentsByNameConnect = <ThrowOnError extends boolean =
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact240, exactOptions);
+    }), _exact241, exactOptions);
 };
 
 /**
@@ -2032,7 +2087,7 @@ export const postApiV1AdminAgentsByNameConnect = <ThrowOnError extends boolean =
 export const postApiV1AdminAgentsByNameApprove = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAgentsByNameApproveData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact244);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminAgentsByNameApproveResponse, PostApiV1AdminAgentsByNameApproveError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAgentsByNameApproveResponse, PostApiV1AdminAgentsByNameApproveError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2051,8 +2106,9 @@ export const postApiV1AdminAgentsByNameApprove = <ThrowOnError extends boolean =
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact240, exactOptions);
+    }), _exact244, exactOptions);
 };
 
 /**
@@ -2061,7 +2117,7 @@ export const postApiV1AdminAgentsByNameApprove = <ThrowOnError extends boolean =
 export const getApiV1AdminHooksByNameHealth = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameHealthData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact248);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminHooksByNameHealthResponse, GetApiV1AdminHooksByNameHealthError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameHealthResponse, GetApiV1AdminHooksByNameHealthError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2077,8 +2133,9 @@ export const getApiV1AdminHooksByNameHealth = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact247, exactOptions);
+    }), _exact248, exactOptions);
 };
 
 /**
@@ -2087,7 +2144,7 @@ export const getApiV1AdminHooksByNameHealth = <ThrowOnError extends boolean = fa
 export const getApiV1AdminConfigDiff = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact256);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2103,8 +2160,9 @@ export const getApiV1AdminConfigDiff = <ThrowOnError extends boolean = false>(op
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact255, exactOptions);
+    }), _exact256, exactOptions);
 };
 
 /**
@@ -2113,7 +2171,7 @@ export const getApiV1AdminConfigDiff = <ThrowOnError extends boolean = false>(op
 export const getApiV1AdminConfigVersionsByV = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact261);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2129,8 +2187,9 @@ export const getApiV1AdminConfigVersionsByV = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact260, exactOptions);
+    }), _exact261, exactOptions);
 };
 
 /**
@@ -2139,7 +2198,7 @@ export const getApiV1AdminConfigVersionsByV = <ThrowOnError extends boolean = fa
 export const patchApiV1AdminHooksByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact263);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2158,8 +2217,9 @@ export const patchApiV1AdminHooksByNameSettings = <ThrowOnError extends boolean 
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact201, exactOptions);
+    }), _exact263, exactOptions);
 };
 
 /**
@@ -2168,7 +2228,7 @@ export const patchApiV1AdminHooksByNameSettings = <ThrowOnError extends boolean 
 export const getApiV1AdminHooksByNameSchema = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact267);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2184,8 +2244,9 @@ export const getApiV1AdminHooksByNameSchema = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact266, exactOptions);
+    }), _exact267, exactOptions);
 };
 
 /**
@@ -2194,7 +2255,7 @@ export const getApiV1AdminHooksByNameSchema = <ThrowOnError extends boolean = fa
 export const getApiV1AdminHooksByNameStatus = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact276);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2210,8 +2271,9 @@ export const getApiV1AdminHooksByNameStatus = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact275, exactOptions);
+    }), _exact276, exactOptions);
 };
 
 /**
@@ -2220,7 +2282,7 @@ export const getApiV1AdminHooksByNameStatus = <ThrowOnError extends boolean = fa
 export const postApiV1AdminConfigApply = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact282);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2239,8 +2301,9 @@ export const postApiV1AdminConfigApply = <ThrowOnError extends boolean = false>(
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact279, exactOptions);
+    }), _exact282, exactOptions);
 };
 
 /**
@@ -2249,7 +2312,7 @@ export const postApiV1AdminConfigApply = <ThrowOnError extends boolean = false>(
 export const postApiV1AdminConfigReload = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact286);
-    return withExactResponse((options?.client ?? _heyApiClient).post<PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2265,8 +2328,9 @@ export const postApiV1AdminConfigReload = <ThrowOnError extends boolean = false>
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact285, exactOptions);
+    }), _exact286, exactOptions);
 };
 
 /**
@@ -2275,7 +2339,7 @@ export const postApiV1AdminConfigReload = <ThrowOnError extends boolean = false>
 export const postApiV1AdminRestart = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminRestartData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact292);
-    return withExactResponse((options?.client ?? _heyApiClient).post<PostApiV1AdminRestartResponse, PostApiV1AdminRestartError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, PostApiV1AdminRestartError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2294,8 +2358,9 @@ export const postApiV1AdminRestart = <ThrowOnError extends boolean = false>(opti
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact289, exactOptions);
+    }), _exact292, exactOptions);
 };
 
 /**
@@ -2304,7 +2369,7 @@ export const postApiV1AdminRestart = <ThrowOnError extends boolean = false>(opti
 export const getApiV1AdminConfigSettings = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact296);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2320,8 +2385,9 @@ export const getApiV1AdminConfigSettings = <ThrowOnError extends boolean = false
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact295, exactOptions);
+    }), _exact296, exactOptions);
 };
 
 /**
@@ -2330,7 +2396,7 @@ export const getApiV1AdminConfigSettings = <ThrowOnError extends boolean = false
 export const putApiV1AdminConfigSettings = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact305);
-    return withExactResponse((options.client ?? _heyApiClient).put<PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2349,8 +2415,9 @@ export const putApiV1AdminConfigSettings = <ThrowOnError extends boolean = false
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact299, exactOptions);
+    }), _exact305, exactOptions);
 };
 
 /**
@@ -2359,7 +2426,7 @@ export const putApiV1AdminConfigSettings = <ThrowOnError extends boolean = false
 export const postApiV1AdminAuthCacheFlush = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact311);
-    return withExactResponse((options?.client ?? _heyApiClient).post<PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2378,8 +2445,9 @@ export const postApiV1AdminAuthCacheFlush = <ThrowOnError extends boolean = fals
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact308, exactOptions);
+    }), _exact311, exactOptions);
 };
 
 /**
@@ -2388,7 +2456,7 @@ export const postApiV1AdminAuthCacheFlush = <ThrowOnError extends boolean = fals
 export const postApiV1AdminConfigRollback = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact317);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2407,8 +2475,9 @@ export const postApiV1AdminConfigRollback = <ThrowOnError extends boolean = fals
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact314, exactOptions);
+    }), _exact317, exactOptions);
 };
 
 /**
@@ -2417,7 +2486,7 @@ export const postApiV1AdminConfigRollback = <ThrowOnError extends boolean = fals
 export const deleteApiV1AdminOverlayBySection = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact321);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2433,8 +2502,9 @@ export const deleteApiV1AdminOverlayBySection = <ThrowOnError extends boolean = 
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact320, exactOptions);
+    }), _exact321, exactOptions);
 };
 
 /**
@@ -2443,7 +2513,7 @@ export const deleteApiV1AdminOverlayBySection = <ThrowOnError extends boolean = 
 export const postApiV1AdminConfigValidate = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact325);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2462,8 +2532,9 @@ export const postApiV1AdminConfigValidate = <ThrowOnError extends boolean = fals
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact324, exactOptions);
+    }), _exact325, exactOptions);
 };
 
 /**
@@ -2472,7 +2543,7 @@ export const postApiV1AdminConfigValidate = <ThrowOnError extends boolean = fals
 export const postApiV1AdminPluginsInspect = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact327);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2491,8 +2562,9 @@ export const postApiV1AdminPluginsInspect = <ThrowOnError extends boolean = fals
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact326, exactOptions);
+    }), _exact327, exactOptions);
 };
 
 /**
@@ -2501,7 +2573,7 @@ export const postApiV1AdminPluginsInspect = <ThrowOnError extends boolean = fals
 export const getApiV1AdminKeys = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminKeysData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact334);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminKeysResponse, GetApiV1AdminKeysError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, GetApiV1AdminKeysError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2517,8 +2589,9 @@ export const getApiV1AdminKeys = <ThrowOnError extends boolean = false>(options?
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact333, exactOptions);
+    }), _exact334, exactOptions);
 };
 
 /**
@@ -2527,7 +2600,7 @@ export const getApiV1AdminKeys = <ThrowOnError extends boolean = false>(options?
 export const postApiV1AdminKeys = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact340);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminKeysResponse, PostApiV1AdminKeysError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, PostApiV1AdminKeysError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2546,8 +2619,9 @@ export const postApiV1AdminKeys = <ThrowOnError extends boolean = false>(options
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact337, exactOptions);
+    }), _exact340, exactOptions);
 };
 
 /**
@@ -2556,7 +2630,7 @@ export const postApiV1AdminKeys = <ThrowOnError extends boolean = false>(options
 export const deleteApiV1AdminKeysById = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact344);
-    return withExactResponse((options.client ?? _heyApiClient).delete<DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2572,8 +2646,9 @@ export const deleteApiV1AdminKeysById = <ThrowOnError extends boolean = false>(o
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact343, exactOptions);
+    }), _exact344, exactOptions);
 };
 
 /**
@@ -2582,7 +2657,7 @@ export const deleteApiV1AdminKeysById = <ThrowOnError extends boolean = false>(o
 export const getApiV1AdminKeysById = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact346);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2598,8 +2673,9 @@ export const getApiV1AdminKeysById = <ThrowOnError extends boolean = false>(opti
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact345, exactOptions);
+    }), _exact346, exactOptions);
 };
 
 /**
@@ -2608,7 +2684,7 @@ export const getApiV1AdminKeysById = <ThrowOnError extends boolean = false>(opti
 export const patchApiV1AdminKeysById = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact350);
-    return withExactResponse((options.client ?? _heyApiClient).patch<PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2627,8 +2703,9 @@ export const patchApiV1AdminKeysById = <ThrowOnError extends boolean = false>(op
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact347, exactOptions);
+    }), _exact350, exactOptions);
 };
 
 /**
@@ -2637,7 +2714,7 @@ export const patchApiV1AdminKeysById = <ThrowOnError extends boolean = false>(op
 export const getApiV1AdminKeysByIdUsage = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact354);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2653,8 +2730,9 @@ export const getApiV1AdminKeysByIdUsage = <ThrowOnError extends boolean = false>
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact353, exactOptions);
+    }), _exact354, exactOptions);
 };
 
 /**
@@ -2663,7 +2741,7 @@ export const getApiV1AdminKeysByIdUsage = <ThrowOnError extends boolean = false>
 export const postApiV1AdminKeysByIdRotate = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact358);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2679,8 +2757,9 @@ export const postApiV1AdminKeysByIdRotate = <ThrowOnError extends boolean = fals
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact357, exactOptions);
+    }), _exact358, exactOptions);
 };
 
 /**
@@ -2689,7 +2768,7 @@ export const postApiV1AdminKeysByIdRotate = <ThrowOnError extends boolean = fals
 export const postApiV1AdminKeysByIdRevoke = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact362);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2705,8 +2784,9 @@ export const postApiV1AdminKeysByIdRevoke = <ThrowOnError extends boolean = fals
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact361, exactOptions);
+    }), _exact362, exactOptions);
 };
 
 /**
@@ -2715,7 +2795,7 @@ export const postApiV1AdminKeysByIdRevoke = <ThrowOnError extends boolean = fals
 export const postApiV1AdminSigningKeyRotate = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminSigningKeyRotateData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact366);
-    return withExactResponse((options?.client ?? _heyApiClient).post<PostApiV1AdminSigningKeyRotateResponse, PostApiV1AdminSigningKeyRotateError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminSigningKeyRotateResponse, PostApiV1AdminSigningKeyRotateError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2731,8 +2811,9 @@ export const postApiV1AdminSigningKeyRotate = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact365, exactOptions);
+    }), _exact366, exactOptions);
 };
 
 /**
@@ -2742,7 +2823,7 @@ export const postApiV1AdminSigningKeyRotate = <ThrowOnError extends boolean = fa
 export const getApiV1AdminVerify = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminVerifyData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact372);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2758,8 +2839,9 @@ export const getApiV1AdminVerify = <ThrowOnError extends boolean = false>(option
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact371, exactOptions);
+    }), _exact372, exactOptions);
 };
 
 /**
@@ -2769,7 +2851,7 @@ export const getApiV1AdminVerify = <ThrowOnError extends boolean = false>(option
 export const getApiV1AdminPlaneFacts = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPlaneFactsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact385);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminPlaneFactsResponse, GetApiV1AdminPlaneFactsError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPlaneFactsResponse, GetApiV1AdminPlaneFactsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2785,8 +2867,9 @@ export const getApiV1AdminPlaneFacts = <ThrowOnError extends boolean = false>(op
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact384, exactOptions);
+    }), _exact385, exactOptions);
 };
 
 /**
@@ -2796,7 +2879,7 @@ export const getApiV1AdminPlaneFacts = <ThrowOnError extends boolean = false>(op
 export const postApiV1AdminPlaneRecordWrite = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact391);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2815,8 +2898,9 @@ export const postApiV1AdminPlaneRecordWrite = <ThrowOnError extends boolean = fa
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact388, exactOptions);
+    }), _exact391, exactOptions);
 };
 
 /**
@@ -2826,7 +2910,7 @@ export const postApiV1AdminPlaneRecordWrite = <ThrowOnError extends boolean = fa
 export const postApiV1AdminChainBreak = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact393);
-    return withExactResponse((options?.client ?? _heyApiClient).post<PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2842,8 +2926,9 @@ export const postApiV1AdminChainBreak = <ThrowOnError extends boolean = false>(o
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact392, exactOptions);
+    }), _exact393, exactOptions);
 };
 
 /**
@@ -2853,7 +2938,7 @@ export const postApiV1AdminChainBreak = <ThrowOnError extends boolean = false>(o
 export const postApiV1AdminStoreRestore = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminStoreRestoreData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact397);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminStoreRestoreResponse, PostApiV1AdminStoreRestoreError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminStoreRestoreResponse, PostApiV1AdminStoreRestoreError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2872,8 +2957,9 @@ export const postApiV1AdminStoreRestore = <ThrowOnError extends boolean = false>
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact394, exactOptions);
+    }), _exact397, exactOptions);
 };
 
 /**
@@ -2883,7 +2969,7 @@ export const postApiV1AdminStoreRestore = <ThrowOnError extends boolean = false>
 export const postApiV1AdminCommitUpgrade = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact403);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2902,8 +2988,9 @@ export const postApiV1AdminCommitUpgrade = <ThrowOnError extends boolean = false
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact400, exactOptions);
+    }), _exact403, exactOptions);
 };
 
 /**
@@ -2913,7 +3000,7 @@ export const postApiV1AdminCommitUpgrade = <ThrowOnError extends boolean = false
 export const postApiV1AdminAdjust = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAdjustData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact417);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminAdjustResponse, PostApiV1AdminAdjustError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAdjustResponse, PostApiV1AdminAdjustError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2932,8 +3019,9 @@ export const postApiV1AdminAdjust = <ThrowOnError extends boolean = false>(optio
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact409, exactOptions);
+    }), _exact417, exactOptions);
 };
 
 /**
@@ -2943,7 +3031,7 @@ export const postApiV1AdminAdjust = <ThrowOnError extends boolean = false>(optio
 export const postApiV1AdminLedgerAmendRateHistory = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact426);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2962,8 +3050,9 @@ export const postApiV1AdminLedgerAmendRateHistory = <ThrowOnError extends boolea
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact420, exactOptions);
+    }), _exact426, exactOptions);
 };
 
 /**
@@ -2973,7 +3062,7 @@ export const postApiV1AdminLedgerAmendRateHistory = <ThrowOnError extends boolea
 export const postApiV1AdminLedgerRecoveryList = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerRecoveryListData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact436);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminLedgerRecoveryListResponse, PostApiV1AdminLedgerRecoveryListError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerRecoveryListResponse, PostApiV1AdminLedgerRecoveryListError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -2992,8 +3081,9 @@ export const postApiV1AdminLedgerRecoveryList = <ThrowOnError extends boolean = 
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact432, exactOptions);
+    }), _exact436, exactOptions);
 };
 
 /**
@@ -3003,7 +3093,7 @@ export const postApiV1AdminLedgerRecoveryList = <ThrowOnError extends boolean = 
 export const postApiV1AdminLedgerRecoveryResolve = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerRecoveryResolveData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact440);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminLedgerRecoveryResolveResponse, PostApiV1AdminLedgerRecoveryResolveError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerRecoveryResolveResponse, PostApiV1AdminLedgerRecoveryResolveError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3022,8 +3112,9 @@ export const postApiV1AdminLedgerRecoveryResolve = <ThrowOnError extends boolean
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact437, exactOptions);
+    }), _exact440, exactOptions);
 };
 
 /**
@@ -3033,7 +3124,7 @@ export const postApiV1AdminLedgerRecoveryResolve = <ThrowOnError extends boolean
 export const getApiV1AdminTelemetry = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTelemetryData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact450);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminTelemetryResponse, GetApiV1AdminTelemetryError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTelemetryResponse, GetApiV1AdminTelemetryError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3049,8 +3140,9 @@ export const getApiV1AdminTelemetry = <ThrowOnError extends boolean = false>(opt
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact449, exactOptions);
+    }), _exact450, exactOptions);
 };
 
 /**
@@ -3060,7 +3152,7 @@ export const getApiV1AdminTelemetry = <ThrowOnError extends boolean = false>(opt
 export const getApiV1AdminTrust = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTrustData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact457);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminTrustResponse, GetApiV1AdminTrustError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, GetApiV1AdminTrustError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3076,8 +3168,9 @@ export const getApiV1AdminTrust = <ThrowOnError extends boolean = false>(options
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact456, exactOptions);
+    }), _exact457, exactOptions);
 };
 
 /**
@@ -3087,7 +3180,7 @@ export const getApiV1AdminTrust = <ThrowOnError extends boolean = false>(options
 export const postApiV1AdminTrustApprove = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact461);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3106,8 +3199,9 @@ export const postApiV1AdminTrustApprove = <ThrowOnError extends boolean = false>
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact458, exactOptions);
+    }), _exact461, exactOptions);
 };
 
 /**
@@ -3117,7 +3211,7 @@ export const postApiV1AdminTrustApprove = <ThrowOnError extends boolean = false>
 export const postApiV1AdminTrustRevoke = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact461);
-    return withExactResponse((options.client ?? _heyApiClient).post<PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3136,8 +3230,9 @@ export const postApiV1AdminTrustRevoke = <ThrowOnError extends boolean = false>(
         }
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact458, exactOptions);
+    }), _exact461, exactOptions);
 };
 
 /**
@@ -3147,7 +3242,7 @@ export const postApiV1AdminTrustRevoke = <ThrowOnError extends boolean = false>(
 export const getApiV1AdminLedgerTotals = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact471);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3163,8 +3258,9 @@ export const getApiV1AdminLedgerTotals = <ThrowOnError extends boolean = false>(
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact470, exactOptions);
+    }), _exact471, exactOptions);
 };
 
 /**
@@ -3174,7 +3270,7 @@ export const getApiV1AdminLedgerTotals = <ThrowOnError extends boolean = false>(
 export const getApiV1AdminLedgerCheckpoints = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact484);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3190,8 +3286,9 @@ export const getApiV1AdminLedgerCheckpoints = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact483, exactOptions);
+    }), _exact484, exactOptions);
 };
 
 /**
@@ -3201,7 +3298,7 @@ export const getApiV1AdminLedgerCheckpoints = <ThrowOnError extends boolean = fa
 export const getApiV1AdminLedgerReconciliation = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact493);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3217,8 +3314,9 @@ export const getApiV1AdminLedgerReconciliation = <ThrowOnError extends boolean =
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact492, exactOptions);
+    }), _exact493, exactOptions);
 };
 
 /**
@@ -3228,7 +3326,7 @@ export const getApiV1AdminLedgerReconciliation = <ThrowOnError extends boolean =
 export const getApiV1AdminLedgerMigration = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact499);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3244,8 +3342,9 @@ export const getApiV1AdminLedgerMigration = <ThrowOnError extends boolean = fals
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact498, exactOptions);
+    }), _exact499, exactOptions);
 };
 
 /**
@@ -3255,7 +3354,7 @@ export const getApiV1AdminLedgerMigration = <ThrowOnError extends boolean = fals
 export const getApiV1AdminLedgerOpenapiJson = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerOpenapiJsonData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact501);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminLedgerOpenapiJsonResponse, GetApiV1AdminLedgerOpenapiJsonError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerOpenapiJsonResponse, GetApiV1AdminLedgerOpenapiJsonError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3271,8 +3370,9 @@ export const getApiV1AdminLedgerOpenapiJson = <ThrowOnError extends boolean = fa
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact500, exactOptions);
+    }), _exact501, exactOptions);
 };
 
 /**
@@ -3282,7 +3382,7 @@ export const getApiV1AdminLedgerOpenapiJson = <ThrowOnError extends boolean = fa
 export const getApiV1AdminAuditHead = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact507);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3298,8 +3398,9 @@ export const getApiV1AdminAuditHead = <ThrowOnError extends boolean = false>(opt
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact506, exactOptions);
+    }), _exact507, exactOptions);
 };
 
 /**
@@ -3309,7 +3410,7 @@ export const getApiV1AdminAuditHead = <ThrowOnError extends boolean = false>(opt
 export const getApiV1AdminAuditRange = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact518);
-    return withExactResponse((options.client ?? _heyApiClient).get<GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError, ThrowOnError>({
+    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3325,8 +3426,9 @@ export const getApiV1AdminAuditRange = <ThrowOnError extends boolean = false>(op
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact517, exactOptions);
+    }), _exact518, exactOptions);
 };
 
 /**
@@ -3336,7 +3438,7 @@ export const getApiV1AdminAuditRange = <ThrowOnError extends boolean = false>(op
 export const getApiV1AdminAuditKeys = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact525);
-    return withExactResponse((options?.client ?? _heyApiClient).get<GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError, ThrowOnError>({
+    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError, ThrowOnError>({
         security: [
             {
                 name: 'x-admin-token',
@@ -3352,6 +3454,7 @@ export const getApiV1AdminAuditKeys = <ThrowOnError extends boolean = false>(opt
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
+        ...exactTransport,
         parseAs: 'text',
-    }), _exact524, exactOptions);
+    }), _exact525, exactOptions);
 };

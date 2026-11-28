@@ -1,6 +1,6 @@
 // Generated from runtime/exact.ts by scripts/generate.mjs.
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
-import { jsonBodySerializer } from "@hey-api/client-fetch";
+import { createClient, jsonBodySerializer } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 
 const _U64_MAX = "18446744073709551615";
@@ -507,9 +507,85 @@ export async function decodeExactResponse<T extends { data?: unknown; response: 
   return { ...result, data };
 }
 
-/** Preserve the transport's conditional throwOnError result type across decoding. */
-export function withExactResponse<P extends Promise<{ data?: unknown; response: Response }>>(
-  promise: P, statuses: Record<string, ExactPlan>, hooks: Record<string, any>,
+type Interceptor = (...args: any[]) => unknown;
+interface InterceptorLists { request: { _fns: Interceptor[] }; response: { _fns: Interceptor[] }; error: { _fns: Interceptor[] } }
+
+function interceptorLists(client: any): InterceptorLists | undefined {
+  const lists = client?.interceptors;
+  if (typeof client?.getConfig !== "function") return undefined;
+  for (const kind of ["request", "response", "error"] as const)
+    if (!Array.isArray(lists?.[kind]?._fns)) return undefined;
+  return lists;
+}
+
+/** The error value the pinned client hands its error interceptors, but decoded exactly. */
+function exactErrorValue(text: string, plan: ExactPlan | undefined): unknown {
+  if (!plan) {
+    try { return JSON.parse(text); } catch { return text; }
+  }
+  try { return fastParse(text, plan, false); } catch {
+    let parsed: unknown;
+    try { parsed = parse(text); } catch { return text; }
+    return walk(parsed, plan, "response");
+  }
+}
+
+/**
+ * The pinned fetch client JSON.parses an error body before its error interceptors run, which
+ * rounds opaque numbers and respells tokens such as 1.0. A hey-api client's request runs on a
+ * private client with the same configuration and the caller's request and response
+ * interceptors. That client has no error interceptors; the SDK decodes the error body exactly and
+ * then runs the caller's error interceptors and throwOnError as the client does. Any other
+ * client object is called directly, with error bodies adapted at fetch.
+ */
+export function withExactResponse<C, P extends Promise<{ data?: unknown; response: Response }>>(
+  client: C, call: (client: C, transport: Record<string, unknown>) => P, operation: ExactOperation, hooks: Record<string, any>,
 ): P {
-  return promise.then(result => decodeExactResponse(result, statuses, hooks)) as P;
+  const statuses = operation.responses;
+  const lists = interceptorLists(client);
+  if (!lists) {
+    return call(client, {})
+      .then(result => decodeExactResponse(result, statuses, hooks)) as P;
+  }
+  const config = (client as any).getConfig();
+  // createClient merges its default Content-Type into the given headers; keep the caller's set.
+  const configured = new Headers(config.headers ?? undefined);
+  // A null prototype keeps a header named __proto__ an own entry.
+  const headers: Record<string, string | null> = Object.create(null);
+  configured.forEach((value, name) => { headers[name] = value; });
+  if (!configured.has("Content-Type")) headers["Content-Type"] = null;
+  const transport = createClient({ ...config, headers });
+  let sent: { request: Request; options: Record<string, any> } | undefined;
+  let failure: { response: Response; decoded?: { value: unknown } } | undefined;
+  const capture = (request: Request, options: Record<string, any>) => { sent = { request, options }; return request; };
+  const decodeError = async (response: Response) => {
+    if (response.ok) return response;
+    // A response without clone() leaves the client's own parse; one whose body cannot be read
+    // again fails in the client as well.
+    if (typeof response.clone !== "function") { failure = { response }; return response; }
+    let text: string;
+    try { text = await response.clone().text(); } catch { return response; }
+    failure = { response, decoded: { value: exactErrorValue(text, statuses[response.status] ?? statuses.default) } };
+    return response;
+  };
+  Object.defineProperty(transport.interceptors.request, "_fns", { get: () => [...lists.request._fns, capture] });
+  Object.defineProperty(transport.interceptors.response, "_fns", { get: () => [...lists.response._fns, decodeError] });
+  // The private client reached its error path: the caller's error interceptors and throwOnError
+  // now run as the client runs them, on the exact value (or, when the body could not be read
+  // again, on the value the client parsed).
+  const fail = async (response: Response, parsed: unknown) => {
+    const error = failure?.decoded ? failure.decoded.value : parsed;
+    const { request, options } = sent!;
+    let finalError = error;
+    for (const fn of lists.error._fns) if (fn) finalError = await fn(error, response, request, options);
+    finalError = finalError || {};
+    if (options.throwOnError) throw finalError;
+    return { error: finalError, request, response };
+  };
+  return call(transport as unknown as C, { fetch: hooks.fetch }).then(
+    result => result.response.ok ? decodeExactResponse(result, statuses, hooks) : fail(result.response, (result as { error?: unknown }).error),
+    // With throwOnError the private client throws once its (empty) error loop ends; an error
+    // before the body was decoded is the request's own failure.
+    thrown => failure ? fail(failure.response, thrown) : Promise.reject(thrown),
+  ) as unknown as P;
 }
