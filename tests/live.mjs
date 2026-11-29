@@ -1,0 +1,149 @@
+// Live conformance of the SDK: a real busbar, the engine's published latest-green test-harness build, booted here
+// with the signed fixture plugins named in BUSBAR_FIXTURES (kind:name:alias:path, space separated), and the
+// generated client creating, reading, updating and deleting keys and hooks against it. Every step reads the
+// gateway's state back. Gated on BUSBAR_ACC (CI's sdk-live job); it never skips once the gate is set.
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync } from "node:fs";
+import { createRequire } from "node:module";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+
+const require = createRequire(import.meta.url);
+const live = process.env.BUSBAR_ACC === "1";
+
+function need(name) {
+  const value = process.env[name];
+  assert.ok(value, `${name} must be set for live conformance`);
+  return value;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+const host = { process: null, work: null, endpoint: null, token: null, hookModule: null };
+
+async function boot() {
+  const bin = need("BUSBAR_HOST_BIN");
+  const pack = need("BUSBAR_PLUGIN_PACK");
+  const fixtures = need("BUSBAR_FIXTURES").split(/\s+/).filter(Boolean).map((entry) => {
+    const [kind, name, alias, ...rest] = entry.split(":");
+    assert.ok(kind && name && alias && rest.length, `BUSBAR_FIXTURES entry ${entry} is not kind:name:alias:path`);
+    return { kind, name, alias, path: rest.join(":") };
+  });
+  host.work = mkdtempSync(join(tmpdir(), "busbar-js-live-"));
+  const plugins = join(host.work, "plugins");
+  mkdirSync(plugins);
+  const keys = execFileSync(pack, ["keygen"], { encoding: "utf8" });
+  const priv = /^private[^:]*: ([0-9a-f]{64})$/m.exec(keys)?.[1];
+  const pub = /^public[^:]*: ([0-9a-f]{64})$/m.exec(keys)?.[1];
+  assert.ok(priv && pub, "busbar-plugin-pack keygen printed no ed25519 keypair");
+  const pins = [];
+  for (const f of fixtures) {
+    const file = `${f.alias}.tar.gz`;
+    const out = join(plugins, file);
+    execFileSync(pack, ["pack", "--native", "--lib", f.path, "--name", f.name, "--alias", f.alias, "--kind", f.kind,
+      "--publisher", "busbar-acc", "--license", "Apache-2.0", "--out", out],
+    { env: { ...process.env, BUSBAR_SIGN_KEY: priv }, stdio: ["ignore", "ignore", "inherit"] });
+    pins.push({ url: `https://plugins.example/${file}`, sha256: createHash("sha256").update(readFileSync(out)).digest("hex") });
+    if (f.kind === "hook") host.hookModule = f.alias;
+  }
+  host.token = randomBytes(32).toString("hex");
+  const signing = execFileSync(bin, ["--generate-signing-key"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    .split("\n").map((l) => l.trim()).find((l) => /^[0-9a-f]{64}$/.test(l));
+  assert.ok(signing, "busbar --generate-signing-key printed no key");
+  const [dataPort, adminPort] = [await freePort(), await freePort()];
+  const config = {
+    config_version: 1,
+    listen: `127.0.0.1:${dataPort}`,
+    listen_insecure_transport: { accept: ["plaintext"], reason: "disposable conformance host on loopback" },
+    admin_listen: `127.0.0.1:${adminPort}`,
+    plugins: { enabled: true, dir: plugins, fetch: pins, trust: { publishers: [{ name: "busbar-acc", plugins: fixtures.map((f) => f.name), keys: [{ public_key: pub }] }] } },
+    "identity-providers": { "admin-tokens": { module: "admin-tokens", settings: { sha256: createHash("sha256").update(host.token).digest("hex") } } },
+    auth: { signing_key: { env: "BUSBAR_SIGNING_KEY" }, chain: ["keys"], admin_auth: ["admin-tokens"] },
+    store: { module: "memory" },
+  };
+  const configPath = join(host.work, "config.yaml");
+  writeFileSync(configPath, JSON.stringify(config, null, 2));
+  const log = openSync(join(host.work, "busbar.log"), "w");
+  host.process = spawn(bin, ["-c", configPath], {
+    cwd: host.work, stdio: ["ignore", log, log],
+    env: { ...process.env, BUSBAR_SIGNING_KEY: signing },
+  });
+  host.endpoint = `http://127.0.0.1:${adminPort}`;
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    if (host.process.exitCode !== null) break;
+    try {
+      const r = await fetch(`${host.endpoint}/api/v1/admin/info`, { headers: { authorization: `Bearer ${host.token}` } });
+      if (r.status === 200) return;
+    } catch { /* not listening yet */ }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`busbar not ready:\n${readFileSync(join(host.work, "busbar.log"), "utf8")}`);
+}
+
+if (live) {
+  const sdk = require("../");
+  const { createClient, createConfig } = await import("@hey-api/client-fetch");
+  let client;
+
+  before(async () => {
+    await boot();
+    client = createClient(createConfig({ baseUrl: host.endpoint, headers: { authorization: `Bearer ${host.token}` } }));
+  });
+  after(() => {
+    host.process?.kill("SIGTERM");
+    if (host.work) rmSync(host.work, { recursive: true, force: true });
+  });
+
+  test("info reports the running engine", async () => {
+    const { data } = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    assert.match(String(data.version), /^\d+\.\d+\.\d+/);
+  });
+
+  test("keys: create, read, list, update, revoke, delete", async () => {
+    const created = await sdk.postApiV1AdminKeys({ client, throwOnError: true, body: { name: "js-live-key", allowed_pools: ["*"] } });
+    const id = created.data.id;
+    assert.match(id, /^vk_[0-9a-f]+$/);
+    assert.ok(created.data.token, "the signed token is returned once at create");
+    const read = await sdk.getApiV1AdminKeysById({ client, throwOnError: true, path: { id } });
+    assert.equal(read.data.name, "js-live-key");
+    assert.equal(read.data.state, "active");
+    const listed = await sdk.getApiV1AdminKeys({ client, throwOnError: true });
+    assert.ok(JSON.stringify(listed.data).includes(id), "the new key is listed");
+    await sdk.patchApiV1AdminKeysById({ client, throwOnError: true, path: { id }, body: { enabled: false } });
+    assert.equal((await sdk.getApiV1AdminKeysById({ client, throwOnError: true, path: { id } })).data.state, "disabled");
+    await sdk.deleteApiV1AdminKeysById({ client, throwOnError: true, path: { id } });
+    const gone = await sdk.getApiV1AdminKeysById({ client, path: { id } });
+    assert.ok(gone.response.status === 404 || gone.data?.state === "tombstoned", `deleted key answers ${gone.response.status}`);
+  });
+
+  test("hooks: register, read, replace, delete", async () => {
+    const name = "js-live-hook";
+    const config = { kind: "gate", module: host.hookModule, timeout_ms: 50, priority: 3, settings: { url: "https://js-live.example.com/gate" } };
+    await sdk.postApiV1AdminHooks({ client, throwOnError: true, body: { name, config } });
+    const read = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
+    assert.equal(read.data.kind, "gate");
+    assert.equal(Number(read.data.timeout_ms), 50);
+    await sdk.putApiV1AdminHooksByName({ client, throwOnError: true, path: { name }, body: { config: { ...config, timeout_ms: 120, priority: 9 } } });
+    const replaced = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
+    assert.equal(Number(replaced.data.timeout_ms), 120);
+    assert.equal(Number(replaced.data.priority), 9);
+    await sdk.deleteApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
+    assert.equal((await sdk.getApiV1AdminHooksByName({ client, path: { name } })).response.status, 404);
+  });
+} else {
+  test("live conformance runs in CI's sdk-live job (BUSBAR_ACC=1)", { skip: true }, () => {});
+}
