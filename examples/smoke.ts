@@ -6,7 +6,7 @@ import type { InfoView, ExactInteger } from "../src";
 const client = createClient(
   createConfig({
     baseUrl: "http://localhost:8081",
-    headers: { "x-admin-token": "YOUR_ADMIN_TOKEN" },
+    headers: { Authorization: "Bearer YOUR_ADMIN_TOKEN" },
   }),
 );
 

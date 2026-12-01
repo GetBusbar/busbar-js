@@ -21,7 +21,8 @@ npm install @busbar/busbar-admin
 
 ## Usage
 
-The admin API authenticates with an `x-admin-token` header. Create a client with
+The admin API authenticates with `Authorization: Bearer <admin token>` (1.6.0 refuses the
+old `x-admin-token` header with a 401). Create a client with
 your endpoint and token, then call `GET /info` (see
 [`examples/smoke.ts`](./examples/smoke.ts)):
 
@@ -33,7 +34,7 @@ import type { InfoView } from "@busbar/busbar-admin";
 const client = createClient(
   createConfig({
     baseUrl: "http://localhost:8081",
-    headers: { "x-admin-token": "YOUR_ADMIN_TOKEN" },
+    headers: { Authorization: "Bearer YOUR_ADMIN_TOKEN" },
   }),
 );
 
@@ -46,9 +47,6 @@ console.log("busbar version:", info.version);          // -> "1.6.0"
 console.log("pools:", info.topology.pools);
 console.log("config version:", info.config_version);
 ```
-
-> Prefer `Authorization: Bearer`? Set `headers: { Authorization: "Bearer YOUR_ADMIN_TOKEN" }`
-> instead — the admin API accepts either.
 
 ## Exact numeric values
 
