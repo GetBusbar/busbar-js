@@ -604,9 +604,13 @@ function adaptErrorResponse(response: Response, operation: ExactOperation): Resp
   // Frozen Responses still expose their original body and metadata. Bind
   // methods to the original Response so native and subclass accessors work.
   const methods = new WeakMap<Function, Function>();
+  let adapted = false;
   return new Proxy(Object.create(response) as Response, {
     get(_target, key) {
-      if (key === "text") return () => errorForClient(response, operation);
+      if (key === "text" && !adapted) return () => {
+        adapted = true;
+        return errorForClient(response, operation);
+      };
       const value = Reflect.get(response, key, response);
       if (typeof value !== "function" || key === "constructor") return value;
       const cached = methods.get(value);
