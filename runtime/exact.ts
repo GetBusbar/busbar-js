@@ -483,19 +483,19 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   const selected = selector !== undefined && new Headers(config.headers).has(selector);
   const body = selector === undefined ? operation.body : selected ? operation.body?.present : operation.body?.absent;
   if (operation.jsonBody) result.bodySerializer = (value: unknown) => {
-    // Resolve JSON property hooks before trying any schema alternatives. A
-    // failed alternative must not cause a child hook to run again.
-    const prepared = walk(value, undefined, "json", "");
-    const encoded = walk(prepared, body, "body");
     const serializer = config.bodySerializer;
     // CJS and ESM copies of the pinned client have distinct function identities.
     const standard = serializer === jsonBodySerializer.bodySerializer || typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardBodySerializerSource;
     if (serializer && !standard && serializer !== stringifyExactJson) {
-      const text = serializer(prepared);
+      const text = serializer(value);
       if (typeof text !== "string") throw new TypeError("Exact JSON requires a text body serializer");
       walk(parseBounded(text), body, "wire");
       return text;
     }
+    // Resolve JSON property hooks before trying any schema alternatives. A
+    // failed alternative must not cause a child hook to run again.
+    const prepared = walk(value, undefined, "json", "");
+    const encoded = walk(prepared, body, "body");
     const text = stringifyLossless(encoded);
     if (text === undefined) throw new TypeError("Expected a JSON value");
     return text;
@@ -627,8 +627,45 @@ function adaptErrorResponse(response: Response, operation: ExactOperation): Resp
 type Fetcher = (request: Request) => Promise<Response>;
 type ResponseHook = (response: Response, request: Request, options: { fetch?: Fetcher }) => Response;
 interface ResponseInterceptors {
+  _fns?: ResponseHook[];
   use(hook: ResponseHook): void;
   eject(hook: ResponseHook): void;
+}
+
+interface DispatcherState {
+  requests: WeakMap<Request, ExactOperation>;
+  fetchers: WeakMap<Fetcher, ExactOperation>;
+  active: number;
+  hook: ResponseHook;
+}
+
+const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
+
+function getResponseDispatcher(interceptors: ResponseInterceptors): DispatcherState {
+  const existing = responseDispatchers.get(interceptors);
+  if (existing) return existing;
+  const requests = new WeakMap<Request, ExactOperation>();
+  const fetchers = new WeakMap<Fetcher, ExactOperation>();
+  const state: DispatcherState = {
+    requests,
+    fetchers,
+    active: 0,
+    hook(response, request, options) {
+      const operation = requests.get(request) ?? (options.fetch && fetchers.get(options.fetch));
+      requests.delete(request);
+      return operation && !response.ok ? adaptErrorResponse(response, operation) : response;
+    },
+  };
+  responseDispatchers.set(interceptors, state);
+  return state;
+}
+
+function keepDispatcherLast(interceptors: ResponseInterceptors, state: DispatcherState): void {
+  const hooks = interceptors._fns;
+  if (hooks && hooks[hooks.length - 1] !== state.hook) {
+    interceptors.eject(state.hook);
+    interceptors.use(state.hook);
+  }
 }
 
 export function withExactResponse<C, P extends Promise<{ data?: unknown; response: Response }>>(
@@ -637,21 +674,25 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
 ): P {
   const responseHooks = (client as { interceptors?: { response?: ResponseInterceptors } }).interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
-  const requests = new WeakSet<Request>();
-  const hook: ResponseHook = (response, request, options) =>
-    requests.has(request) || options.fetch === fetch ? adaptErrorResponse(response, operation) : response;
-  let installed = false;
+  let state: DispatcherState | undefined;
+  let registeredRequest: Request | undefined;
   const fetch: Fetcher = async request => {
-    const response = await fetcher(request);
-    if (!interceptors) return adaptErrorResponse(response, operation);
+    if (!interceptors) return adaptErrorResponse(await fetcher(request), operation);
 
     // Register at the transport boundary so hooks installed by the supplied
     // method or its request interceptors run before this response hook.
-    requests.add(request);
-    if (!installed) {
-      interceptors.use(hook);
-      installed = true;
+    const dispatcher = state ?? getResponseDispatcher(interceptors);
+    if (!state) {
+      if (dispatcher.active === 0) interceptors.use(dispatcher.hook);
+      dispatcher.active++;
+      dispatcher.fetchers.set(fetch, operation);
+      state = dispatcher;
     }
+    registeredRequest = request;
+    dispatcher.requests.set(request, operation);
+    keepDispatcherLast(interceptors, dispatcher);
+    const response = await fetcher(request);
+    keepDispatcherLast(interceptors, dispatcher);
     return response;
   };
   return (async () => {
@@ -659,7 +700,11 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       const result = await call(client, { fetch });
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } finally {
-      if (installed) interceptors?.eject(hook);
+      if (state && interceptors) {
+        if (registeredRequest) state.requests.delete(registeredRequest);
+        state.fetchers.delete(fetch);
+        if (--state.active === 0) interceptors.eject(state.hook);
+      }
     }
   })() as unknown as P;
 }

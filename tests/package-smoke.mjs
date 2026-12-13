@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { retryPortConflicts } from "./live-startup.mjs";
+import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 import { createRequire } from "node:module";
 import test from "node:test";
 
@@ -77,5 +78,30 @@ test("live startup retries only a confirmed bind conflict and bounds retries", a
     attempts = 0;
     await assert.rejects(retryPortConflicts(() => { attempts++; return failure; }), /busbar not ready/);
     assert.equal(attempts, limit);
+  }
+});
+
+test("live readiness stops at its deadline when a peer never sends HTTP headers", async () => {
+  const sockets = new Set();
+  let accepted = false;
+  const server = createServer(socket => {
+    accepted = true;
+    sockets.add(socket);
+    socket.once("close", () => sockets.delete(socket));
+    socket.setTimeout(3_000, () => socket.destroy());
+  });
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  try {
+    const deadline = Date.now() + 400;
+    const ready = await pollReadiness(`http://127.0.0.1:${server.address().port}/`, {}, deadline, () => false);
+    assert.equal(ready, false);
+    assert.ok(accepted, "the probe connected to the server");
+    assert.ok(Date.now() < deadline + 400, "the probe stopped near the startup deadline");
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    await new Promise(resolve => server.close(resolve));
   }
 });

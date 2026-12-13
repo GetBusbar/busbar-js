@@ -10,7 +10,7 @@ every response is a real interface (`InfoView`, `TopologyInfo`, ...) — not
 ## Versioning
 
 The SDK carries its **own** semantic version, independent of the busbar server /
-OpenAPI `info.version` (currently `1.6.0`). This first cut is **`0.1.0`**. It
+OpenAPI `info.version` (currently `1.6.0`). The current SDK version is **`0.5.0`**. It
 targets the frozen, additive-only `/api/v1/admin` surface.
 
 ## Install

@@ -5,13 +5,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync } from "node:fs";
+import { closeSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { retryPortConflicts } from "./live-startup.mjs";
+import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 
 const require = createRequire(import.meta.url);
 const live = process.env.BUSBAR_ACC === "1";
@@ -84,20 +84,19 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
   const configPath = join(host.work, "config.yaml");
   writeFileSync(configPath, JSON.stringify(config, null, 2));
   const log = openSync(join(host.work, "busbar.log"), "w");
-  host.process = spawn(bin, ["-c", configPath], {
-    cwd: host.work, stdio: ["ignore", log, log],
-    env: { ...process.env, BUSBAR_SIGNING_KEY: signing },
-  });
+  try {
+    host.process = spawn(bin, ["-c", configPath], {
+      cwd: host.work, stdio: ["ignore", log, log],
+      env: { ...process.env, BUSBAR_SIGNING_KEY: signing },
+    });
+  } finally {
+    closeSync(log);
+  }
   host.endpoint = `http://127.0.0.1:${adminPort}`;
   const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    if (host.process.exitCode !== null) break;
-    try {
-      const r = await fetch(`${host.endpoint}/api/v1/admin/info`, { headers: { authorization: `Bearer ${host.token}` } });
-      if (r.status === 200) return { ready: true };
-    } catch { /* not listening yet */ }
-    await new Promise((r) => setTimeout(r, 500));
-  }
+  const ready = await pollReadiness(`${host.endpoint}/api/v1/admin/info`,
+    { authorization: `Bearer ${host.token}` }, deadline, () => host.process.exitCode !== null);
+  if (ready) return { ready: true };
   return { exited: host.process.exitCode !== null, log: readFileSync(join(host.work, "busbar.log"), "utf8") };
 }
 

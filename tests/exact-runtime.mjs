@@ -120,6 +120,55 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.deepEqual(seen, ["18446744073709551615"]);
   });
 
+  test("concurrent exact requests share one response hook after caller hooks", async () => {
+    const count = 20;
+    let started = 0;
+    let markStarted;
+    const allStarted = new Promise(resolve => { markStarted = resolve; });
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => {
+        if (++started === count) markStarted();
+        await pending;
+        return Response.json({}, { status: 409 });
+      },
+    }));
+    const hooks = client.interceptors.response;
+    const caller = response => {
+      assert.ok(hooks._fns.length <= callerHooks + 1);
+      assert.equal(Object.hasOwn(response, "text"), false);
+      return new Response('{"retry":18446744073709551615}', { status: 409 });
+    };
+    let firstHookCalls = 0;
+    hooks.use(response => {
+      firstHookCalls++;
+      assert.equal(Object.hasOwn(response, "text"), false);
+      return response;
+    });
+    const callerHooks = hooks._fns.length + 1;
+    const operation = { responses: { 409: { fields: { retry: { kind: "integer", format: "uint64" } } } } };
+    const requests = Array.from({ length: count }, () => requestWithPlan(client, operation));
+    const calls = Promise.allSettled(requests);
+    try {
+      await Promise.race([allStarted, ...requests]);
+      assert.equal(started, count);
+      // Append another caller hook while the shared dispatcher is installed.
+      hooks.use(caller);
+      assert.ok(hooks._fns.length <= callerHooks + 1);
+    } finally {
+      release();
+      await calls;
+    }
+    for (const result of await calls) {
+      if (result.status === "rejected") throw result.reason;
+      assert.equal(result.value.error.retry, "18446744073709551615");
+    }
+    assert.equal(firstHookCalls, count);
+    assert.equal(hooks._fns.length, callerHooks);
+  });
+
   test("exact-number adjustment 503 preserves known not-applied effects and recovery headers", async () => {
     const receipt = { operation: "adjust", operation_id: "action-1", actor: "operator", target: "key-1", fingerprint: "request-hash", reason_hash: "reason-hash", effect: "not_applied", applied: false, recovery: "receipt", retry: "same_action_only", count_scale: 6 };
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => Response.json(receipt, { status: 503, headers: { "x-busbar-adjust-effect": "not_applied", "x-busbar-receipt-durable": "false" } }) }));
@@ -268,6 +317,23 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     client.setConfig({ bodySerializer: value => JSON.stringify(value).replace('"expires_at":"1"', '"expires_at":1') });
     await sdk.postApiV1AdminKeys({ client, body: { name: "key", expires_at: "1" }, throwOnError: true });
     assert.equal(calls, 1);
+  });
+
+  test("custom body serializers receive the original nested Date", async () => {
+    const when = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
+    const body = { settings: { when } };
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      bodySerializer: value => {
+        assert.equal(value, body);
+        return JSON.stringify({ settings: { when: value.settings.when.getTime() } });
+      },
+      fetch: async request => {
+        assert.deepEqual(await request.json(), { settings: { when: when.getTime() } });
+        return Response.json({});
+      },
+    }));
+    await sdk.patchApiV1AdminExportByNameSettings({ client, path: { name: "metrics" }, body, throwOnError: true });
   });
 
   test("exact-number responses keep prototype-named keys as own data", () => {
