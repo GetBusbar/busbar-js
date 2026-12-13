@@ -488,6 +488,7 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
     // CJS and ESM copies of the pinned client have distinct function identities.
     const standard = serializer === jsonBodySerializer.bodySerializer || typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardBodySerializerSource;
     if (serializer && !standard && serializer !== stringifyExactJson) {
+      walk(value, body, "body");
       const text = serializer(value);
       if (typeof text !== "string") throw new TypeError("Exact JSON requires a text body serializer");
       walk(parseBounded(text), body, "wire");
