@@ -424,7 +424,7 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
     } else if (typeof value === "number" && !Number.isSafeInteger(value)) {
       throw new TypeError("Use decimal text or parseExactJson before binary64 conversion");
     }
-    const text = token ? value.value : typeof value === "string" || typeof value === "number" || typeof value === "bigint" ? String(value) : undefined;
+    const text = isLosslessNumber(value) ? value.value : typeof value === "string" || typeof value === "number" || typeof value === "bigint" ? String(value) : undefined;
     if (text === undefined) throw new TypeError("Invalid exact numeric value");
     if (plan.kind === "count") countFromDecimal(text);
     else integerFromDecimal(text, plan.format);
