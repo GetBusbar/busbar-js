@@ -342,15 +342,17 @@ function jsonProperty(value: unknown, key: string): unknown {
 
 function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string | boolean } | undefined {
   if (typeof value !== "object" || value === null) return undefined;
+  // Probe the internal slots separately so errors from scalar coercion propagate.
+  let numberBox = false;
+  let stringBox = false;
+  try { Number.prototype.valueOf.call(value); numberBox = true; } catch { /* no Number slot */ }
+  // ToNumber (unary +) also rejects a BigInt returned by a coercion hook.
+  if (numberBox) return { ok: true, value: +(value as number) };
+  try { String.prototype.valueOf.call(value); stringBox = true; } catch { /* no String slot */ }
+  if (stringBox) return { ok: true, value: String(value) };
   try {
-    switch (Object.prototype.toString.call(value)) {
-      case "[object Number]": return { ok: true, value: Number.prototype.valueOf.call(value) };
-      case "[object String]": return { ok: true, value: String.prototype.valueOf.call(value) };
-      case "[object Boolean]": return { ok: true, value: Boolean.prototype.valueOf.call(value) };
-    }
-  } catch {
-    // A forged Symbol.toStringTag does not give an object the wrapper's internal slot.
-  }
+    return { ok: true, value: Boolean.prototype.valueOf.call(value) };
+  } catch { /* no Boolean slot */ }
 }
 
 function stringifyLossless(value: unknown, propertyKey?: string): string | undefined {
@@ -568,7 +570,7 @@ async function readErrorBody(response: Response): Promise<string> {
   }
 }
 
-async function errorForClient(response: Response, operation: ExactOperation): Promise<unknown> {
+async function errorForClient(response: Response, operation: ExactOperation, viaText = true): Promise<unknown> {
   try {
     const text = await readErrorBody(response);
     let parsed: unknown;
@@ -581,6 +583,7 @@ async function errorForClient(response: Response, operation: ExactOperation): Pr
     }
     const plan = operation.responses[response.status] ?? operation.responses.default;
     const value = plan && (!isLosslessNumber(parsed) || plan.kind || plan.alternatives) ? walk(parsed, plan, "response") : parsed;
+    if (!viaText) return value;
     // client-fetch 0.8.4 assigns the result of text() before trying JSON.parse.
     // Keep that value on the parser's plain-text fallback path. Remove the
     // temporary coercion hook before the client's error interceptor sees it.
@@ -646,46 +649,87 @@ interface ResponseInterceptors {
   eject(hook: ResponseHook): void;
 }
 
-interface DispatcherEntry {
-  request: Request;
-  fetch: Fetcher;
-  operation: ExactOperation;
-  settled: boolean;
-}
-
 interface DispatcherState {
-  requests: WeakMap<Request, DispatcherEntry>;
-  fetchers: WeakMap<Fetcher, DispatcherEntry>;
   pendingHooks: number;
-  hook: ResponseHook;
+  interceptors: ResponseInterceptors;
+  restoreUses: Map<ResponseInterceptors, () => void>;
+  configGetters: Set<Function>;
 }
 
+const requestOperations = new WeakMap<Request, ExactOperation>();
+const fetchOperations = new WeakMap<Fetcher, ExactOperation>();
+type DispatchCleanup = (response?: Response) => void;
+const activeDispatches = new WeakMap<Fetcher, DispatchCleanup>();
+const requestDispatches = new WeakMap<Request, DispatchCleanup>();
+const adaptedResponses = new WeakSet<Response>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
+const facadeDispatchers = new WeakMap<Function, DispatcherState>();
 
-function settleDispatcherEntry(interceptors: ResponseInterceptors, state: DispatcherState, entry: DispatcherEntry): void {
-  state.requests.delete(entry.request);
-  state.fetchers.delete(entry.fetch);
-  entry.settled = true;
-  if (--state.pendingHooks === 0) interceptors.eject(state.hook);
+function exactErrorDispatcher(response: Response, request: Request, options: { fetch?: Fetcher }): Response {
+  const fetch = options.fetch;
+  const operation = (fetch && fetchOperations.get(fetch)) ?? requestOperations.get(request);
+  if (!operation) return response;
+  ((fetch && activeDispatches.get(fetch)) ?? requestDispatches.get(request))?.(response);
+  if (response.ok || adaptedResponses.has(response)) return response;
+  const adapted = adaptErrorResponse(response, operation);
+  adaptedResponses.add(adapted);
+  return adapted;
 }
 
-function getResponseDispatcher(interceptors: ResponseInterceptors): DispatcherState {
-  const existing = responseDispatchers.get(interceptors);
-  if (existing) return existing;
-  const requests = new WeakMap<Request, DispatcherEntry>();
-  const fetchers = new WeakMap<Fetcher, DispatcherEntry>();
-  const state: DispatcherState = {
-    requests,
-    fetchers,
-    pendingHooks: 0,
-    hook(response, request, options) {
-      const entry = requests.get(request) ?? (options.fetch && fetchers.get(options.fetch));
-      if (!entry) return response;
-      settleDispatcherEntry(interceptors, state, entry);
-      return response.ok ? response : adaptErrorResponse(response, entry.operation);
-    },
+function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: DispatcherState): () => void {
+  const use = interceptors.use;
+  const descriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
+  const wrapped: ResponseInterceptors["use"] = function (this: ResponseInterceptors, hook) {
+    const fns = Array.isArray(this._fns) ? this._fns : undefined;
+    if (this === interceptors && !fns && hook !== exactErrorDispatcher) {
+      // A facade can reorder registrations made through its own public API.
+      state.interceptors.eject(exactErrorDispatcher);
+      try { return use.call(this, hook); }
+      finally { state.interceptors.use(exactErrorDispatcher); }
+    }
+    const tail = fns ? fns.length - 1 : -1;
+    const wasAtTail = tail >= 0 && fns?.[tail] === exactErrorDispatcher;
+    const result = use.call(this, hook);
+    if (fns && wasAtTail && this._fns === fns && fns.length === tail + 2) {
+      fns[tail] = fns[tail + 1];
+      fns[tail + 1] = exactErrorDispatcher;
+    }
+    return result;
   };
-  responseDispatchers.set(interceptors, state);
+  if (!Reflect.defineProperty(interceptors, "use", {
+    configurable: true, writable: true, enumerable: descriptor?.enumerable ?? false, value: wrapped,
+  })) return () => {};
+  return () => {
+    if (interceptors.use !== wrapped) return;
+    if (descriptor) Object.defineProperty(interceptors, "use", descriptor);
+    else Reflect.deleteProperty(interceptors, "use");
+  };
+}
+
+function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Function): DispatcherState {
+  const fns = Array.isArray(interceptors._fns) ? interceptors._fns : undefined;
+  const shared = getConfig && facadeDispatchers.get(getConfig);
+  let state = responseDispatchers.get(interceptors);
+  if (!state) {
+    // Native getConfig returns a fresh snapshot. Facades may forward its
+    // client-specific closure even when they hide the underlying interceptor array.
+    state = shared && (!fns || fns.includes(exactErrorDispatcher))
+      ? shared : { pendingHooks: 0, interceptors, restoreUses: new Map(), configGetters: new Set() };
+    responseDispatchers.set(interceptors, state);
+  }
+  if (getConfig && !shared) {
+    facadeDispatchers.set(getConfig, state);
+    state.configGetters.add(getConfig);
+  }
+  if (state.pendingHooks === 0) state.interceptors.use(exactErrorDispatcher);
+  if (!state.restoreUses.has(interceptors)) {
+    state.restoreUses.set(interceptors, keepDispatcherAtTail(interceptors, state));
+  }
+  if (fns && fns[fns.length - 1] !== exactErrorDispatcher) {
+    const index = fns.indexOf(exactErrorDispatcher);
+    if (index !== -1) fns.push(...fns.splice(index, 1));
+  }
+  state.pendingHooks++;
   return state;
 }
 
@@ -693,35 +737,57 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   client: C, call: (client: C, transport: { fetch: Fetcher }) => P,
   operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
 ): P {
-  const responseHooks = (client as { interceptors?: { response?: ResponseInterceptors } }).interceptors?.response;
+  const exactClient = client as { getConfig?: Function; interceptors?: { response?: ResponseInterceptors } };
+  const responseHooks = exactClient.interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
-  let state: DispatcherState | undefined;
-  let entry: DispatcherEntry | undefined;
+  const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
+  let release: DispatchCleanup | undefined;
+  let dispatchedResponse: Response | undefined;
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
     if (!interceptors) return adaptErrorResponse(response, operation);
 
-    // Install after fetch resolves so caller hooks added during fetch run first.
-    state = getResponseDispatcher(interceptors);
-    entry = { request, fetch, operation, settled: false };
-    state.requests.set(request, entry);
-    state.fetchers.set(fetch, entry);
-    const hooks = interceptors._fns;
-    if (state.pendingHooks === 0) {
-      interceptors.use(state.hook);
-    } else if (!hooks || hooks[hooks.length - 1] !== state.hook) {
-      interceptors.eject(state.hook);
-      interceptors.use(state.hook);
-    }
-    state.pendingHooks++;
+    const state = acquireDispatcher(interceptors, getConfig);
+    requestOperations.set(request, operation);
+    fetchOperations.set(fetch, operation);
+    release = response => {
+      release = undefined;
+      dispatchedResponse = response;
+      requestOperations.delete(request);
+      fetchOperations.delete(fetch);
+      activeDispatches.delete(fetch);
+      requestDispatches.delete(request);
+      if (--state.pendingHooks === 0) {
+        try { state.interceptors.eject(exactErrorDispatcher); }
+        finally {
+          for (const [owner, restore] of state.restoreUses) {
+            restore();
+            responseDispatchers.delete(owner);
+          }
+          for (const getter of state.configGetters) facadeDispatchers.delete(getter);
+        }
+      }
+    };
+    activeDispatches.set(fetch, release);
+    requestDispatches.set(request, release);
     return response;
   };
   return (async () => {
     try {
       const result = await call(client, { fetch });
+      if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
+        if (!result.response.bodyUsed) {
+          // Some clients return the final error response without reading its body.
+          const error = await errorForClient(result.response, operation, false);
+          return { ...result, error: error || {} };
+        }
+        if (dispatchedResponse && dispatchedResponse !== result.response) {
+          throw new TypeError(`${operationKey} consumed a replacement error response before exact decoding (HTTP ${result.response.status})`);
+        }
+      }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } finally {
-      if (state && entry && !entry.settled && interceptors) settleDispatcherEntry(interceptors, state, entry);
+      release?.();
     }
   })() as unknown as P;
 }

@@ -44,7 +44,8 @@ const cases = {
   "stringifyExactJson 40 KB config": [null, (() => { const v = sdk.parseExactJson(settingsText); return () => sdk.stringifyExactJson(v); })()],
 };
 
-const cpu = () => { const u = process.threadCpuUsage(); return (u.user + u.system) * 1000; };
+const cpuUsage = typeof process.threadCpuUsage === "function" ? process.threadCpuUsage : process.cpuUsage;
+const cpu = () => { const u = cpuUsage(); return (u.user + u.system) * 1000; };
 const allocated = () => {
   const stats = getHeapStatistics();
   return typeof stats.total_allocated_bytes === "number" ? stats.total_allocated_bytes : undefined;

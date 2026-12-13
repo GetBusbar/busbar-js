@@ -9,7 +9,7 @@ import { closeSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync,
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after, before, test } from "node:test";
 import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 
@@ -36,7 +36,7 @@ function freePort() {
 const host = { process: null, work: null, endpoint: null, token: null, hookModule: null };
 
 async function boot() {
-  const bin = need("BUSBAR_HOST_BIN");
+  const bin = resolve(need("BUSBAR_HOST_BIN"));
   const pack = need("BUSBAR_PLUGIN_PACK");
   const fixtures = need("BUSBAR_FIXTURES").split(/\s+/).filter(Boolean).map((entry) => {
     const [kind, name, alias, ...rest] = entry.split(":");
@@ -84,19 +84,22 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
   const configPath = join(host.work, "config.yaml");
   writeFileSync(configPath, JSON.stringify(config, null, 2));
   const log = openSync(join(host.work, "busbar.log"), "w");
+  let spawnError;
   try {
     host.process = spawn(bin, ["-c", configPath], {
       cwd: host.work, stdio: ["ignore", log, log],
       env: { ...process.env, BUSBAR_SIGNING_KEY: signing },
     });
+    host.process.once("error", error => { spawnError = error; });
   } finally {
     closeSync(log);
   }
   host.endpoint = `http://127.0.0.1:${adminPort}`;
   const deadline = Date.now() + 90_000;
-  const exited = () => host.process.exitCode !== null || host.process.signalCode !== null;
+  const exited = () => spawnError !== undefined || host.process.exitCode !== null || host.process.signalCode !== null;
   const ready = await pollReadiness(`${host.endpoint}/api/v1/admin/info`,
     { authorization: `Bearer ${host.token}` }, deadline, exited);
+  if (spawnError) throw new Error(`Could not spawn ${bin}: ${spawnError.message}`, { cause: spawnError });
   if (ready) return { ready: true };
   return { exited: exited(), log: readFileSync(join(host.work, "busbar.log"), "utf8") };
 }
@@ -128,8 +131,13 @@ if (live) {
     const read = await sdk.getApiV1AdminKeysById({ client, throwOnError: true, path: { id } });
     assert.equal(read.data.name, "js-live-key");
     assert.equal(read.data.state, "active");
+    assert.ok(read.data.token == null, "read must not return the one-time signed token");
     const listed = await sdk.getApiV1AdminKeys({ client, throwOnError: true });
     assert.ok(JSON.stringify(listed.data).includes(id), "the new key is listed");
+    const entries = Array.isArray(listed.data) ? listed.data : (listed.data?.items ?? listed.data?.keys ?? []);
+    assert.ok(entries.length > 0, "list must return at least one key entry");
+    assert.ok(entries.every((entry) => entry?.token == null), "list entries must omit the one-time signed token");
+    assert.ok(!JSON.stringify(listed.data).includes(created.data.token), "list must not expose the one-time signed token");
     await sdk.patchApiV1AdminKeysById({ client, throwOnError: true, path: { id }, body: { enabled: false } });
     assert.equal((await sdk.getApiV1AdminKeysById({ client, throwOnError: true, path: { id } })).data.state, "disabled");
     await sdk.deleteApiV1AdminKeysById({ client, throwOnError: true, path: { id } });

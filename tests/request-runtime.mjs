@@ -192,7 +192,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         [Symbol.iterator]() { return this.#inner[Symbol.iterator](); }
         get [Symbol.toStringTag]() { return "Headers"; }
       }
-      new Headers([["Authorization", "Bearer cross-realm-token"]]);
+      new Headers([["Authorization", "Bearer cross-realm-token"], ["Idempotency-Key", "cross-realm-idem"]]);
     `, { NativeHeaders: Headers });
     assert.equal(headers instanceof Headers, false);
     assert.equal(Object.prototype.toString.call(headers), "[object Headers]");
@@ -202,13 +202,25 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
       baseUrl: "https://admin.example",
       headers: { Authorization: "Bearer default-token" },
       fetch: async request => {
-        seen.push(request.headers.get("authorization"));
+        seen.push({
+          authorization: request.headers.get("authorization"),
+          idempotency: request.headers.get("Idempotency-Key"),
+          body: request.method === "POST" ? await request.json() : undefined,
+        });
         return Response.json({});
       },
     }));
     await sdk.getApiV1AdminInfo({ client, throwOnError: true });
     await sdk.getApiV1AdminInfo({ client, headers, throwOnError: true });
-    assert.deepEqual(seen, ["Bearer default-token", "Bearer cross-realm-token"]);
+    const body = { key: "key", lane: "model", entry: "a".repeat(40), card_epoch_ms: "0",
+      delta: { tokens_input: "0.5" }, reason: "correction" };
+    const result = await sdk.postApiV1AdminAdjust({ client, headers, body, throwOnError: true });
+    assert.equal(result.response.ok, true);
+    assert.deepEqual(seen, [
+      { authorization: "Bearer default-token", idempotency: null, body: undefined },
+      { authorization: "Bearer cross-realm-token", idempotency: "cross-realm-idem", body: undefined },
+      { authorization: "Bearer cross-realm-token", idempotency: "cross-realm-idem", body: { ...body, card_epoch_ms: 0 } },
+    ]);
   });
 
   test("object header deletion and multi-value semantics survive normalization", async () => {

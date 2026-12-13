@@ -207,8 +207,26 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       },
     }));
     const hooks = base.interceptors.response;
-    hooks.use(response => response);
+    const caller = response => response;
+    hooks.use(caller);
     const callerHooks = hooks._fns.length;
+    let dispatcherCalls = 0;
+    const use = hooks.use;
+    hooks.use = function (hook) {
+      use.call(this, hook);
+      assert.ok(this._fns.length <= callerHooks + 1);
+    };
+    // Count dispatcher calls without changing hook identity in the list used by eject().
+    hooks._fns[Symbol.iterator] = function* () {
+      for (let i = 0; i < this.length; i++) {
+        const hook = this[i];
+        if (!hook || hook === caller) yield hook;
+        else yield (...args) => {
+          dispatcherCalls++;
+          return hook(...args);
+        };
+      }
+    };
     const requests = Array.from({ length: count }, () =>
       sdk.getApiV1AdminInfo({ client: responseHookFacade(base), throwOnError: true }));
     const outcomes = Promise.allSettled(requests);
@@ -226,6 +244,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       await outcomes;
     }
     await Promise.all(requests);
+    assert.equal(dispatcherCalls, count);
     assert.equal(hooks._fns.length, callerHooks);
   });
 
@@ -367,13 +386,23 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   });
 
   test("exact JSON unwraps cross-realm boxed scalars in request bodies and direct serialization", async () => {
+    class CustomNum extends Number {
+      valueOf() { return 7; }
+    }
+    class CustomStr extends String {
+      toString() { return "custom"; }
+    }
     const settings = {
       n: runInNewContext("new Number(5)"),
       s: runInNewContext('new String("ok")'),
       b: runInNewContext("new Boolean(true)"),
       forged: { [Symbol.toStringTag]: "Number", kept: true },
+      tagged: Object.assign(new Number(5), { [Symbol.toStringTag]: "Custom" }),
+      customNum: new CustomNum(5),
+      customStr: new CustomStr("original"),
     };
-    assert.equal(sdk.stringifyExactJson(settings), '{"n":5,"s":"ok","b":true,"forged":{"kept":true}}');
+    const expected = '{"n":5,"s":"ok","b":true,"forged":{"kept":true},"tagged":5,"customNum":7,"customStr":"custom"}';
+    assert.equal(sdk.stringifyExactJson(settings), expected);
     const sent = [];
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
@@ -385,7 +414,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     await sdk.patchApiV1AdminExportByNameSettings({
       client, path: { name: "metrics" }, body: { settings }, throwOnError: true,
     });
-    assert.deepEqual(sent, ['{"settings":{"n":5,"s":"ok","b":true,"forged":{"kept":true}}}']);
+    assert.deepEqual(sent, [`{"settings":${expected}}`]);
   });
 
   test("exact-number custom body serializers are validated on the wire they produce", async () => {
@@ -607,6 +636,43 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(intercepted, 1);
     assert.equal(reads, 1);
   });
+
+  for (const kind of ["direct client", "facade"]) {
+    test(`a response hook queued between fetch resolution and traversal gets exact decoding on a ${kind}`, async () => {
+      const original = new Response('{"seq":9007199254740993}', { status: 503 });
+      const replacement = new Response('{"seq":9007199254740995}', { status: 502 });
+      const replace = response => {
+        assert.equal(response, original);
+        assert.equal(Object.hasOwn(response, "text"), false);
+        return replacement;
+      };
+      const base = clientFor(() => {
+        queueMicrotask(() => queueMicrotask(() => hooks.use(replace)));
+        return Promise.resolve(original);
+      });
+      const client = kind === "direct client" ? base : responseHookFacade(base);
+      const hooks = client.interceptors.response;
+      const originalUse = hooks.use;
+      const expected = sdk.parseExactJson('{"seq":9007199254740995}');
+      let intercepted = 0;
+      base.interceptors.error.use((error, response) => {
+        intercepted++;
+        assert.deepEqual(error, expected);
+        assert.equal(response, replacement);
+        return error;
+      });
+      try {
+        const result = await sdk.getApiV1AdminInfo({ client });
+        assert.equal(result.response, replacement);
+        assert.deepEqual(result.error, expected);
+        assert.equal(intercepted, 1);
+        assert.equal(original.bodyUsed, false);
+        assert.equal(hooks.use, originalUse);
+      } finally {
+        hooks.eject(replace);
+      }
+    });
+  }
 
   test("a late response hook on a facade without _fns still gets exact error decoding", async () => {
     const started = deferred();
