@@ -679,19 +679,20 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
   const use = interceptors.use;
   const descriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
   const wrapped: ResponseInterceptors["use"] = function (this: ResponseInterceptors, hook) {
-    const fns = Array.isArray(this._fns) ? this._fns : undefined;
-    if (this === interceptors && !fns && hook !== exactErrorDispatcher) {
+    const before = Array.isArray(this._fns) ? this._fns : undefined;
+    if (this === interceptors && !before && hook !== exactErrorDispatcher) {
       // A facade can reorder registrations made through its own public API.
       state.interceptors.eject(exactErrorDispatcher);
       try { return use.call(this, hook); }
       finally { state.interceptors.use(exactErrorDispatcher); }
     }
-    const tail = fns ? fns.length - 1 : -1;
-    const wasAtTail = tail >= 0 && fns?.[tail] === exactErrorDispatcher;
+    const tail = before ? before.length - 1 : -1;
+    const wasAtTail = tail >= 0 && before?.[tail] === exactErrorDispatcher;
     const result = use.call(this, hook);
-    if (fns && wasAtTail && this._fns === fns && fns.length === tail + 2) {
-      fns[tail] = fns[tail + 1];
-      fns[tail + 1] = exactErrorDispatcher;
+    const after = Array.isArray(this._fns) ? this._fns : undefined;
+    if (after && wasAtTail && after.length === tail + 2 && after[tail] === exactErrorDispatcher && after[tail + 1] === hook) {
+      after[tail] = hook;
+      after[tail + 1] = exactErrorDispatcher;
     }
     return result;
   };

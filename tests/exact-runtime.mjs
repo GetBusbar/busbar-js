@@ -211,22 +211,26 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     hooks.use(caller);
     const callerHooks = hooks._fns.length;
     let dispatcherCalls = 0;
+    // Count dispatcher calls without changing hook identity in the list used by eject().
+    const patchIterator = list => {
+      list[Symbol.iterator] = function* () {
+        for (let i = 0; i < this.length; i++) {
+          const hook = this[i];
+          if (!hook || hook === caller) yield hook;
+          else yield (...args) => {
+            dispatcherCalls++;
+            return hook(...args);
+          };
+        }
+      };
+    };
     const use = hooks.use;
     hooks.use = function (hook) {
       use.call(this, hook);
       assert.ok(this._fns.length <= callerHooks + 1);
+      patchIterator(this._fns);
     };
-    // Count dispatcher calls without changing hook identity in the list used by eject().
-    hooks._fns[Symbol.iterator] = function* () {
-      for (let i = 0; i < this.length; i++) {
-        const hook = this[i];
-        if (!hook || hook === caller) yield hook;
-        else yield (...args) => {
-          dispatcherCalls++;
-          return hook(...args);
-        };
-      }
-    };
+    patchIterator(hooks._fns);
     const requests = Array.from({ length: count }, () =>
       sdk.getApiV1AdminInfo({ client: responseHookFacade(base), throwOnError: true }));
     const outcomes = Promise.allSettled(requests);
