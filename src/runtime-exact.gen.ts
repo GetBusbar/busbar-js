@@ -628,10 +628,10 @@ interface ResponseInterceptors {
   eject(hook: ResponseHook): void;
 }
 
-export async function withExactResponse<C, T extends { data?: unknown; response: Response }>(
-  client: C, call: (client: C, transport: { fetch: Fetcher }) => Promise<T>,
+export function withExactResponse<C, P extends Promise<{ data?: unknown; response: Response }>>(
+  client: C, call: (client: C, transport: { fetch: Fetcher }) => P,
   operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
-): Promise<T> {
+): P {
   const responseHooks = (client as { interceptors?: { response?: ResponseInterceptors } }).interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   const requests = new WeakSet<Request>();
@@ -651,10 +651,12 @@ export async function withExactResponse<C, T extends { data?: unknown; response:
     }
     return response;
   };
-  try {
-    const result = await call(client, { fetch });
-    return await decodeExactResponse(result, operation, hooks, operationKey);
-  } finally {
-    if (installed) interceptors?.eject(hook);
-  }
+  return (async () => {
+    try {
+      const result = await call(client, { fetch });
+      return await decodeExactResponse(result, operation, hooks, operationKey);
+    } finally {
+      if (installed) interceptors?.eject(hook);
+    }
+  })() as unknown as P;
 }
