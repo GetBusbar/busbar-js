@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { exactOperations, exactPlan } from "../scripts/exact.mjs";
 const require = createRequire(import.meta.url);
 const { parseExactResponse, prepareExactRequest, withExactResponse } = require("../dist/runtime-exact.gen.js");
@@ -11,6 +12,21 @@ function requestWithPlan(client, operation) {
   const request = prepareExactRequest(config, operation);
   return withExactResponse(client, (custom, transport) => custom.get({ url: "/error", ...request, ...transport }),
     operation, config, request.fetch, "GET /error");
+}
+
+function responseHookFacade(base) {
+  const hooks = base.interceptors.response;
+  return {
+    getConfig: base.getConfig,
+    get: base.get,
+    interceptors: { response: { use: hooks.use.bind(hooks), eject: hooks.eject.bind(hooks) } },
+  };
+}
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return { promise, resolve };
 }
 
 export function registerExactTests(sdk, { createClient, createConfig }) {
@@ -154,7 +170,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     try {
       await Promise.race([allStarted, ...requests]);
       assert.equal(started, count);
-      // Append another caller hook while the shared dispatcher is installed.
+      // Append another caller hook while the fetches are pending.
       hooks.use(caller);
       assert.ok(hooks._fns.length <= callerHooks + 1);
     } finally {
@@ -166,6 +182,50 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       assert.equal(result.value.error.retry, "18446744073709551615");
     }
     assert.equal(firstHookCalls, count);
+    assert.equal(hooks._fns.length, callerHooks);
+  });
+
+  test("distinct facades release response hooks while fetches and validators are pending", async () => {
+    const count = 20;
+    let startedFetches = 0;
+    let startedValidators = 0;
+    const allFetching = deferred();
+    const allValidating = deferred();
+    const fetchGate = deferred();
+    const validatorGate = deferred();
+    const base = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => {
+        if (++startedFetches === count) allFetching.resolve();
+        await fetchGate.promise;
+        return Response.json({ version: "test" });
+      },
+      responseValidator: async data => {
+        assert.equal(data.version, "test");
+        if (++startedValidators === count) allValidating.resolve();
+        await validatorGate.promise;
+      },
+    }));
+    const hooks = base.interceptors.response;
+    hooks.use(response => response);
+    const callerHooks = hooks._fns.length;
+    const requests = Array.from({ length: count }, () =>
+      sdk.getApiV1AdminInfo({ client: responseHookFacade(base), throwOnError: true }));
+    const outcomes = Promise.allSettled(requests);
+    try {
+      await Promise.race([allFetching.promise, ...requests]);
+      assert.equal(startedFetches, count);
+      assert.equal(hooks._fns.length, callerHooks, "while fetches are pending");
+      fetchGate.resolve();
+      await Promise.race([allValidating.promise, ...requests]);
+      assert.equal(startedValidators, count);
+      assert.equal(hooks._fns.length, callerHooks, "while validators are pending");
+    } finally {
+      fetchGate.resolve();
+      validatorGate.resolve();
+      await outcomes;
+    }
+    await Promise.all(requests);
     assert.equal(hooks._fns.length, callerHooks);
   });
 
@@ -304,6 +364,28 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     await sdk.patchApiV1AdminExportByNameSettings({ client, path: { name: "metrics" }, body: { settings: { n: new Number(5), s: new String("ab"), b: new Boolean(false) } } });
     assert.equal(sent.length, 1);
     assert.equal(sent[0], '{"settings":{"n":5,"s":"ab","b":false}}');
+  });
+
+  test("exact JSON unwraps cross-realm boxed scalars in request bodies and direct serialization", async () => {
+    const settings = {
+      n: runInNewContext("new Number(5)"),
+      s: runInNewContext('new String("ok")'),
+      b: runInNewContext("new Boolean(true)"),
+      forged: { [Symbol.toStringTag]: "Number", kept: true },
+    };
+    assert.equal(sdk.stringifyExactJson(settings), '{"n":5,"s":"ok","b":true,"forged":{"kept":true}}');
+    const sent = [];
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async request => {
+        sent.push(await request.text());
+        return Response.json({});
+      },
+    }));
+    await sdk.patchApiV1AdminExportByNameSettings({
+      client, path: { name: "metrics" }, body: { settings }, throwOnError: true,
+    });
+    assert.deepEqual(sent, ['{"settings":{"n":5,"s":"ok","b":true,"forged":{"kept":true}}}']);
   });
 
   test("exact-number custom body serializers are validated on the wire they produce", async () => {
@@ -524,6 +606,40 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(replacement.bodyUsed, true);
     assert.equal(intercepted, 1);
     assert.equal(reads, 1);
+  });
+
+  test("a late response hook on a facade without _fns still gets exact error decoding", async () => {
+    const started = deferred();
+    const fetchGate = deferred();
+    const original = new Response('{"seq":9007199254740993}', { status: 503 });
+    const replacement = new Response('{"seq":9007199254740995}', { status: 502 });
+    const base = clientFor(async () => {
+      started.resolve();
+      await fetchGate.promise;
+      return original;
+    });
+    const hooks = base.interceptors.response;
+    const replace = response => {
+      assert.equal(response, original);
+      assert.equal(Object.hasOwn(response, "text"), false);
+      return replacement;
+    };
+    const request = sdk.getApiV1AdminInfo({ client: responseHookFacade(base) });
+    const outcome = Promise.allSettled([request]);
+    try {
+      await Promise.race([started.promise, request]);
+      hooks.use(replace);
+      fetchGate.resolve();
+      const result = await request;
+      assert.equal(result.response, replacement);
+      assert.deepEqual(result.error, sdk.parseExactJson('{"seq":9007199254740995}'));
+      assert.equal(original.bodyUsed, false);
+    } finally {
+      fetchGate.resolve();
+      await outcome;
+      hooks.eject(replace);
+    }
+    assert.equal(hooks._fns.length, 0);
   });
 
   test("error streams over the byte limit are cancelled before running error interceptors", async () => {

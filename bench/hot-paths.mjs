@@ -3,7 +3,8 @@
 //   npm run build && node --expose-gc bench/hot-paths.mjs [package-dir] [filter]
 //
 // For each case it prints thread CPU time per call (the least of several rounds, which is
-// stable on a loaded machine where wall time is not) and V8 heap bytes allocated per call.
+// stable on a loaded machine where wall time is not) and V8 heap bytes allocated per call
+// when the allocation counter is available.
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,13 +45,19 @@ const cases = {
 };
 
 const cpu = () => { const u = process.threadCpuUsage(); return (u.user + u.system) * 1000; };
-const allocated = () => getHeapStatistics().total_allocated_bytes;
+const allocated = () => {
+  const stats = getHeapStatistics();
+  return typeof stats.total_allocated_bytes === "number" ? stats.total_allocated_bytes : undefined;
+};
 
 async function measure(client, call, iterations) {
   const startCpu = cpu();
   const startBytes = allocated();
   for (let i = 0; i < iterations; i++) { const r = call(client); if (r && typeof r.then === "function") await r; }
-  return { ns: (cpu() - startCpu) / iterations, bytes: (allocated() - startBytes) / iterations };
+  const ns = (cpu() - startCpu) / iterations;
+  const endBytes = allocated();
+  const bytes = startBytes === undefined || endBytes === undefined ? undefined : (endBytes - startBytes) / iterations;
+  return { ns, bytes };
 }
 
 for (const [name, [client, call]] of Object.entries(cases)) {
@@ -65,7 +72,8 @@ for (const [name, [client, call]] of Object.entries(cases)) {
     globalThis.gc?.();
     const r = await measure(client, call, iterations);
     best = Math.min(best, r.ns);
-    bytes = Math.min(bytes, r.bytes);
+    if (r.bytes !== undefined && Number.isFinite(r.bytes)) bytes = Math.min(bytes, r.bytes);
   }
-  console.log(`${name.padEnd(36)} ${(best / 1000).toFixed(2).padStart(9)} us/call ${Math.round(bytes).toString().padStart(10)} B/call`);
+  const allocation = Number.isFinite(bytes) ? `${Math.round(bytes).toString().padStart(10)} B/call` : "n/a";
+  console.log(`${name.padEnd(36)} ${(best / 1000).toFixed(2).padStart(9)} us/call ${allocation}`);
 }

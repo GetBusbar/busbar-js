@@ -94,10 +94,11 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
   }
   host.endpoint = `http://127.0.0.1:${adminPort}`;
   const deadline = Date.now() + 90_000;
+  const exited = () => host.process.exitCode !== null || host.process.signalCode !== null;
   const ready = await pollReadiness(`${host.endpoint}/api/v1/admin/info`,
-    { authorization: `Bearer ${host.token}` }, deadline, () => host.process.exitCode !== null);
+    { authorization: `Bearer ${host.token}` }, deadline, exited);
   if (ready) return { ready: true };
-  return { exited: host.process.exitCode !== null, log: readFileSync(join(host.work, "busbar.log"), "utf8") };
+  return { exited: exited(), log: readFileSync(join(host.work, "busbar.log"), "utf8") };
 }
 
 if (live) {

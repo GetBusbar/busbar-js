@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
 export function registerRequestTests(sdk, { createClient, createConfig }) {
   test("default usage requests preserve Count decimals before JSON parsing, including custom clients", async () => {
@@ -175,6 +176,32 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         { proto: "required-value", token: "Bearer per-call-token", idempotency: "retry-key", contentType: null },
       ]);
     }
+  });
+
+  test("cross-realm Headers override the client's default bearer credential", async () => {
+    // VM contexts lack Fetch globals. Use the native constructor with a VM-owned prototype.
+    const headers = runInNewContext(`
+      function Headers(init) {
+        return Reflect.construct(NativeHeaders, [init], Headers);
+      }
+      Object.defineProperties(Headers.prototype, Object.getOwnPropertyDescriptors(NativeHeaders.prototype));
+      new Headers([["Authorization", "Bearer cross-realm-token"]]);
+    `, { NativeHeaders: Headers });
+    assert.equal(headers instanceof Headers, false);
+    assert.equal(Object.prototype.toString.call(headers), "[object Headers]");
+
+    const seen = [];
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      headers: { Authorization: "Bearer default-token" },
+      fetch: async request => {
+        seen.push(request.headers.get("authorization"));
+        return Response.json({});
+      },
+    }));
+    await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    await sdk.getApiV1AdminInfo({ client, headers, throwOnError: true });
+    assert.deepEqual(seen, ["Bearer default-token", "Bearer cross-realm-token"]);
   });
 
   test("object header deletion and multi-value semantics survive normalization", async () => {

@@ -1,6 +1,7 @@
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
 import { jsonBodySerializer } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
+import { isHeadersLike } from "./runtime-headers.gen";
 
 const _U64_MAX = "18446744073709551615";
 const _I64_MIN = "-9223372036854775808";
@@ -338,15 +339,27 @@ function jsonProperty(value: unknown, key: string): unknown {
   return value;
 }
 
+function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string | boolean } | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  try {
+    switch (Object.prototype.toString.call(value)) {
+      case "[object Number]": return { ok: true, value: Number.prototype.valueOf.call(value) };
+      case "[object String]": return { ok: true, value: String.prototype.valueOf.call(value) };
+      case "[object Boolean]": return { ok: true, value: Boolean.prototype.valueOf.call(value) };
+    }
+  } catch {
+    // A forged Symbol.toStringTag does not give an object the wrapper's internal slot.
+  }
+}
+
 function stringifyLossless(value: unknown, propertyKey?: string): string | undefined {
   if (propertyKey !== undefined) value = jsonProperty(value, propertyKey);
   if (typeof value === "string") return quote(value);
   if (typeof value === "number") return Number.isFinite(value) ? `${value}` : "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (value === null) return "null";
-  if (value instanceof Number) return stringifyLossless(+(value as unknown as number));
-  if (value instanceof String) return quote(String(value));
-  if (value instanceof Boolean) return Boolean.prototype.valueOf.call(value) ? "true" : "false";
+  const scalar = unwrapBoxedScalar(value);
+  if (scalar) return stringifyLossless(scalar.value);
   if (isLosslessNumber(value)) return value.toString();
   if (typeof value === "bigint") return value.toString();
   if (Array.isArray(value)) {
@@ -411,10 +424,9 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
     }
     throw failure ?? new TypeError("No matching alternative in exact plan");
   }
-  if (mode !== "response" && (value instanceof Number || value instanceof Boolean || value instanceof String)) {
-    const scalar = value instanceof Number ? +(value as unknown as number)
-      : value instanceof String ? String(value) : Boolean.prototype.valueOf.call(value);
-    return walk(scalar, plan, mode);
+  if (mode !== "response") {
+    const scalar = unwrapBoxedScalar(value);
+    if (scalar) return walk(scalar.value, plan, mode);
   }
   if (plan?.kind) {
     const token = isLosslessNumber(value);
@@ -462,9 +474,9 @@ export function mergeExactConfig(base: Record<string, any>, options: Record<stri
 
 function mergeHeaderInput(headers: Headers, input: unknown): void {
   if (input == null) return;
-  if (input instanceof Headers || Array.isArray(input)) {
+  const values = isHeadersLike(input) ? input : Array.isArray(input) ? new Headers(input) : undefined;
+  if (values) {
     // Headers entries are always strings, so each one is a plain set.
-    const values = input instanceof Headers ? input : new Headers(input);
     values.forEach((value, name) => { headers.set(name, value); });
     return;
   }
@@ -633,40 +645,47 @@ interface ResponseInterceptors {
   eject(hook: ResponseHook): void;
 }
 
+interface DispatcherEntry {
+  request: Request;
+  fetch: Fetcher;
+  operation: ExactOperation;
+  settled: boolean;
+}
+
 interface DispatcherState {
-  requests: WeakMap<Request, ExactOperation>;
-  fetchers: WeakMap<Fetcher, ExactOperation>;
-  active: number;
+  requests: WeakMap<Request, DispatcherEntry>;
+  fetchers: WeakMap<Fetcher, DispatcherEntry>;
+  pendingHooks: number;
   hook: ResponseHook;
 }
 
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
 
+function settleDispatcherEntry(interceptors: ResponseInterceptors, state: DispatcherState, entry: DispatcherEntry): void {
+  state.requests.delete(entry.request);
+  state.fetchers.delete(entry.fetch);
+  entry.settled = true;
+  if (--state.pendingHooks === 0) interceptors.eject(state.hook);
+}
+
 function getResponseDispatcher(interceptors: ResponseInterceptors): DispatcherState {
   const existing = responseDispatchers.get(interceptors);
   if (existing) return existing;
-  const requests = new WeakMap<Request, ExactOperation>();
-  const fetchers = new WeakMap<Fetcher, ExactOperation>();
+  const requests = new WeakMap<Request, DispatcherEntry>();
+  const fetchers = new WeakMap<Fetcher, DispatcherEntry>();
   const state: DispatcherState = {
     requests,
     fetchers,
-    active: 0,
+    pendingHooks: 0,
     hook(response, request, options) {
-      const operation = requests.get(request) ?? (options.fetch && fetchers.get(options.fetch));
-      requests.delete(request);
-      return operation && !response.ok ? adaptErrorResponse(response, operation) : response;
+      const entry = requests.get(request) ?? (options.fetch && fetchers.get(options.fetch));
+      if (!entry) return response;
+      settleDispatcherEntry(interceptors, state, entry);
+      return response.ok ? response : adaptErrorResponse(response, entry.operation);
     },
   };
   responseDispatchers.set(interceptors, state);
   return state;
-}
-
-function keepDispatcherLast(interceptors: ResponseInterceptors, state: DispatcherState): void {
-  const hooks = interceptors._fns;
-  if (hooks && hooks[hooks.length - 1] !== state.hook) {
-    interceptors.eject(state.hook);
-    interceptors.use(state.hook);
-  }
 }
 
 export function withExactResponse<C, P extends Promise<{ data?: unknown; response: Response }>>(
@@ -676,24 +695,24 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const responseHooks = (client as { interceptors?: { response?: ResponseInterceptors } }).interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   let state: DispatcherState | undefined;
-  let registeredRequest: Request | undefined;
+  let entry: DispatcherEntry | undefined;
   const fetch: Fetcher = async request => {
-    if (!interceptors) return adaptErrorResponse(await fetcher(request), operation);
-
-    // Register at the transport boundary so hooks installed by the supplied
-    // method or its request interceptors run before this response hook.
-    const dispatcher = state ?? getResponseDispatcher(interceptors);
-    if (!state) {
-      if (dispatcher.active === 0) interceptors.use(dispatcher.hook);
-      dispatcher.active++;
-      dispatcher.fetchers.set(fetch, operation);
-      state = dispatcher;
-    }
-    registeredRequest = request;
-    dispatcher.requests.set(request, operation);
-    keepDispatcherLast(interceptors, dispatcher);
     const response = await fetcher(request);
-    keepDispatcherLast(interceptors, dispatcher);
+    if (!interceptors) return adaptErrorResponse(response, operation);
+
+    // Install after fetch resolves so caller hooks added during fetch run first.
+    state = getResponseDispatcher(interceptors);
+    entry = { request, fetch, operation, settled: false };
+    state.requests.set(request, entry);
+    state.fetchers.set(fetch, entry);
+    const hooks = interceptors._fns;
+    if (state.pendingHooks === 0) {
+      interceptors.use(state.hook);
+    } else if (!hooks || hooks[hooks.length - 1] !== state.hook) {
+      interceptors.eject(state.hook);
+      interceptors.use(state.hook);
+    }
+    state.pendingHooks++;
     return response;
   };
   return (async () => {
@@ -701,11 +720,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       const result = await call(client, { fetch });
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } finally {
-      if (state && interceptors) {
-        if (registeredRequest) state.requests.delete(registeredRequest);
-        state.fetchers.delete(fetch);
-        if (--state.active === 0) interceptors.eject(state.hook);
-      }
+      if (state && entry && !entry.settled && interceptors) settleDispatcherEntry(interceptors, state, entry);
     }
   })() as unknown as P;
 }
