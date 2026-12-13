@@ -347,7 +347,7 @@ function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string |
   let stringBox = false;
   try { Number.prototype.valueOf.call(value); numberBox = true; } catch { /* no Number slot */ }
   // ToNumber (unary +) also rejects a BigInt returned by a coercion hook.
-  if (numberBox) return { ok: true, value: +(value as number) };
+  if (numberBox) return { ok: true, value: +(value as unknown as number) };
   try { String.prototype.valueOf.call(value); stringBox = true; } catch { /* no String slot */ }
   if (stringBox) return { ok: true, value: String(value) };
   try {
