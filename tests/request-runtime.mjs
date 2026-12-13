@@ -179,12 +179,19 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
   });
 
   test("cross-realm Headers override the client's default bearer credential", async () => {
-    // VM contexts lack Fetch globals. Use the native constructor with a VM-owned prototype.
+    // VM contexts lack Fetch globals. Model a foreign realm's Headers whose
+    // own methods accept its instances while failing this realm's instanceof.
     const headers = runInNewContext(`
-      function Headers(init) {
-        return Reflect.construct(NativeHeaders, [init], Headers);
+      class Headers {
+        #inner;
+        constructor(init) { this.#inner = new NativeHeaders(init); }
+        forEach(fn, thisArg) { return this.#inner.forEach(fn, thisArg); }
+        get(name) { return this.#inner.get(name); }
+        has(name) { return this.#inner.has(name); }
+        entries() { return this.#inner.entries(); }
+        [Symbol.iterator]() { return this.#inner[Symbol.iterator](); }
+        get [Symbol.toStringTag]() { return "Headers"; }
       }
-      Object.defineProperties(Headers.prototype, Object.getOwnPropertyDescriptors(NativeHeaders.prototype));
       new Headers([["Authorization", "Bearer cross-realm-token"]]);
     `, { NativeHeaders: Headers });
     assert.equal(headers instanceof Headers, false);
