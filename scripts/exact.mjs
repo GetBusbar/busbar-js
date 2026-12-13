@@ -83,9 +83,11 @@ export function exactOperations(specification) {
     const operation = item[method];
     if (!operation) continue;
     const responses = {};
+    const bodylessStatuses = [];
     for (const [status, response] of Object.entries(operation.responses ?? {})) {
-      const plan = exactPlan(response.content?.["application/json"]?.schema, specification);
-      if (plan) responses[status] = plan;
+      const json = response.content?.["application/json"];
+      if (json) responses[status] = exactPlan(json.schema, specification) ?? (/^2/.test(status) ? {} : { raw: true });
+      else if (/^2\d\d$/.test(status) && !Object.keys(response.content ?? {}).length) bodylessStatuses.push(Number(status));
     }
     const request = operation.requestBody?.content?.["application/json"]?.schema;
     let body = exactPlan(request, specification);
@@ -101,7 +103,7 @@ export function exactOperations(specification) {
       const plan = exactPlan(node.schema, specification);
       if (plan) (parameters[node.in] ??= { fields: {} }).fields[node.name] = plan;
     }
-    result.set(`${method.toUpperCase()} ${path}`, { responses, ...(request ? { jsonBody: true } : {}), ...(body ? { body } : {}), ...parameters });
+    result.set(`${method.toUpperCase()} ${path}`, { responses, ...(bodylessStatuses.length ? { bodylessStatuses } : {}), ...(request ? { jsonBody: true } : {}), ...(body ? { body } : {}), ...parameters });
   }
   return result;
 }

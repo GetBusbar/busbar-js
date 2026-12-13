@@ -74,3 +74,16 @@ test("plan merge ignores prototype-polluting keys", () => {
   assert.equal(Object.hasOwn(merged.fields, "__proto__"), false);
   assert.deepEqual(Object.keys(merged.fields).sort(), ["a", "ok"]);
 });
+
+test("generator strips the retired admin scheme from root and operation security", () => {
+  const canonical = JSON.parse(readFileSync(canonicalPath));
+  canonical.security = [{ adminToken: [] }, { bearerAuth: [] }];
+  const derived = clientGeneratorInput(canonical);
+  assert.deepEqual(derived.security, [{ bearerAuth: [] }]);
+  assert.deepEqual(Object.keys(derived.components.securitySchemes), ["bearerAuth"]);
+  assert.deepEqual(derived.paths["/api/v1/admin/info"].get.security, [{ bearerAuth: [] }]);
+  assert(canonical.components.securitySchemes.adminToken);
+  const sdk = readFileSync(new URL("../src/sdk.gen.ts", import.meta.url), "utf8");
+  assert.match(sdk, /scheme:\s*['"]bearer['"]/);
+  assert.doesNotMatch(sdk, /x-admin-token/);
+});

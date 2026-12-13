@@ -31,7 +31,7 @@ function planConstant(value, role) {
       assert.notEqual(key, "__proto__", "an object literal cannot carry a __proto__ key");
       const childRole = role === "map" ? "plan" : planChildren[key];
       if (childRole) return `${JSON.stringify(key)}: ${planConstant(child, childRole)}`;
-      assert(child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
+      assert((role === "operation" && key === "bodylessStatuses" && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
       return `${JSON.stringify(key)}: ${JSON.stringify(child)}`;
     }).join(", ")}}`;
   }
@@ -62,19 +62,13 @@ for (const statement of source.statements) {
     const operationKey = `${returned.expression.name.text.toUpperCase()} ${url.text}`;
     const exactOperation = exact.get(operationKey);
     assert(exactOperation, `missing exact plan for ${operationKey}`);
-    const statuses = exactOperation.responses;
     const operationPlan = planConstant(exactOperation, "operation");
-    const hasResponses = Object.keys(statuses).length > 0;
     edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
-    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,${hasResponses ? "\n        ...exactTransport,\n        parseAs: 'text'," : ""}\n    ` });
-    if (hasResponses) {
-      // The call runs on the client withExactResponse chooses (a private client with the caller's
-      // configuration and interceptors) so error bodies are decoded before error interceptors.
-      const receiver = returned.expression.expression;
-      edits.push({ start: receiver.getStart(source), end: receiver.end, text: "exactClient" });
-      edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: `withExactResponse(${receiver.getText(source)}, (exactClient, exactTransport) => ` });
-      edits.push({ start: returned.end, end: returned.end, text: `, ${operationPlan}, exactOptions)` });
-    }
+    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: 'text',\n    ` });
+    const receiver = returned.expression.expression;
+    edits.push({ start: receiver.getStart(source), end: receiver.end, text: "exactClient" });
+    edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: `withExactResponse(${receiver.getText(source)}, (exactClient, exactTransport) => ` });
+    edits.push({ start: returned.end, end: returned.end, text: `, ${operationPlan}, exactOptions, exactRequest.fetch, ${JSON.stringify(operationKey)})` });
     const headers = options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === "headers");
     if (headers) {
       assert(ts.isObjectLiteralExpression(headers.initializer), "SDK headers must be an object");

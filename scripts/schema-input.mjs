@@ -5,7 +5,7 @@ const FORM_EXTENSION = "x-busbar-config-schemas";
 
 /** The pinned bundler resolves every $ref against the OpenAPI root, even inside extensions.
  * Config forms are a separate JSON Schema document with its own local $defs scope.
- * Keep that document in canonical openapi.json; omit only this extension from codegen input.
+ * Keep that document in canonical openapi.json; omit this extension from codegen input.
  */
 export function clientGeneratorInput(specification) {
   const { [FORM_EXTENSION]: forms, ...retained } = specification;
@@ -25,6 +25,18 @@ export function clientGeneratorInput(specification) {
         "OpenAPI generation cannot omit config forms referenced by a retained schema");
     }
     for (const child of Object.values(value)) checkReferences(child);
+  }
+  if (input.components?.securitySchemes) delete input.components.securitySchemes.adminToken;
+  function stripRetiredAuth(node) {
+    if (Array.isArray(node?.security)) {
+      node.security = node.security.filter(requirement => !Object.hasOwn(requirement, "adminToken"));
+    }
+  }
+  stripRetiredAuth(input);
+  for (const item of Object.values(input.paths ?? {})) {
+    for (const method of ["get", "put", "post", "patch", "delete", "head", "options", "trace"]) {
+      stripRetiredAuth(item[method]);
+    }
   }
   if (input["x-busbar-exact-numbers"]) { browserExactSchemas(input.components); browserExactSchemas(input.paths); }
   return input;

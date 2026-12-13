@@ -75,10 +75,10 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     const expected = { version: "test", topology: { pools: 2 } };
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      headers: { "x-admin-token": "test-token" },
+      headers: { "Authorization": "Bearer test-token" },
       fetch: async (request) => {
         assert.equal(request.url, "https://admin.example/api/v1/admin/info");
-        assert.equal(request.headers.get("x-admin-token"), "test-token");
+        assert.equal(request.headers.get("Authorization"), "Bearer test-token");
         return Response.json(expected);
       },
     }));
@@ -149,7 +149,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
   test("per-call header forms preserve credentials, idempotency and caller content type", async () => {
     const { postApiV1AdminKeys, getApiV1AdminInfo } = sdk;
     const entries = [
-      ["x-admin-token", "per-call-token"],
+      ["Authorization", "Bearer per-call-token"],
       ["Idempotency-Key", "retry-key"],
       ["Content-Type", "application/json; charset=utf-8"],
       ["__proto__", "required-value"],
@@ -161,7 +161,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         fetch: async (request) => {
           seen.push({
             proto: request.headers.get("__proto__"),
-            token: request.headers.get("x-admin-token"),
+            token: request.headers.get("Authorization"),
             idempotency: request.headers.get("idempotency-key"),
             contentType: request.headers.get("content-type"),
           });
@@ -171,8 +171,8 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
       await postApiV1AdminKeys({ client, body: { name: "example" }, headers });
       await getApiV1AdminInfo({ client, headers });
       assert.deepEqual(seen, [
-        { proto: "required-value", token: "per-call-token", idempotency: "retry-key", contentType: "application/json; charset=utf-8" },
-        { proto: "required-value", token: "per-call-token", idempotency: "retry-key", contentType: null },
+        { proto: "required-value", token: "Bearer per-call-token", idempotency: "retry-key", contentType: "application/json; charset=utf-8" },
+        { proto: "required-value", token: "Bearer per-call-token", idempotency: "retry-key", contentType: null },
       ]);
     }
   });

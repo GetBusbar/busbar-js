@@ -1,6 +1,6 @@
 // Generated from runtime/exact.ts by scripts/generate.mjs.
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
-import { createClient, jsonBodySerializer } from "@hey-api/client-fetch";
+import { jsonBodySerializer } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 
 const _U64_MAX = "18446744073709551615";
@@ -27,6 +27,7 @@ export interface ExactPlan {
 }
 export interface ExactOperation {
   responses: Record<string, ExactPlan>;
+  bodylessStatuses?: number[];
   jsonBody?: boolean;
   body?: ExactPlan;
   query?: ExactPlan;
@@ -40,6 +41,7 @@ export interface ExactOperation {
 // a plan refusal, a non-string input) they throw, and the caller runs parse + walk, which then
 // produces the original value or error. Nothing here calls user code, so the module-level
 // cursor cannot be re-entered.
+const MAX_JSON_DEPTH = 1024;
 const _BAIL = { bail: true };
 const _hasOwn = Object.prototype.hasOwnProperty;
 let _text = "";
@@ -96,6 +98,48 @@ function fastDigits(c: number): number {
   return c;
 }
 
+function detachNumber(text: string): string {
+  // V8 copies short substrings. Parse long ASCII tokens as strings to allocate
+  // independent storage without requiring a Node-specific Buffer in the SDK.
+  return text.length <= 12 ? text : JSON.parse(`"${text}"`);
+}
+
+function losslessNumber(text: string): LosslessNumber {
+  return new LosslessNumber(detachNumber(text));
+}
+
+function checkDepth(depth: number, c: number): void {
+  if (depth >= MAX_JSON_DEPTH && (c === 0x7b || c === 0x5b)) throw new JsonNestingError();
+}
+
+class JsonNestingError extends SyntaxError {
+  constructor() {
+    super("JSON nesting depth exceeds limit");
+  }
+}
+
+function parseBounded(text: string, lastDuplicateWins = false): unknown {
+  if (typeof text !== "string") return parse(text);
+  // The slow parser also recurses. Scan nesting without treating brackets
+  // inside strings (including escaped quotes) as structural characters.
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (quoted && c === 0x5c) i++;
+    else if (c === 0x22) quoted = !quoted;
+    else if (!quoted) {
+      checkDepth(depth, c);
+      if (c === 0x7b || c === 0x5b) depth++;
+      else if (c === 0x7d || c === 0x5d) depth = Math.max(0, depth - 1);
+    }
+  }
+  return parse(text, null, {
+    parseNumber: losslessNumber,
+    ...(lastDuplicateWins ? { onDuplicateKey: ({ newValue }: { newValue: unknown }) => newValue } : {}),
+  });
+}
+
 /** The JSON number token at the cursor, with lossless-json's grammar. */
 function fastNumber(c: number): string {
   const start = _at;
@@ -121,7 +165,8 @@ function fastKeyword(c: number): boolean | null {
 }
 
 /** Exactly lossless-json's parse() of the value at the cursor (duplicate keys bail). */
-function fastLossless(c = fastSkip()): unknown {
+function fastLossless(depth = 0, c = fastSkip()): unknown {
+  checkDepth(depth, c);
   if (c === 0x22) return fastString();
   if (c === 0x7b) {
     const object: Record<string, unknown> = {};
@@ -133,7 +178,7 @@ function fastLossless(c = fastSkip()): unknown {
       const key = fastKey(slot++);
       if (fastSkip() !== 0x3a) throw _BAIL;
       _at++;
-      const value = fastLossless();
+      const value = fastLossless(depth + 1);
       // A duplicate bails, and so does an inherited key other than __proto__: lossless-json
       // would assign it, which runs any setter added to Object.prototype. The fallback does
       // that once; the fast path never runs user code.
@@ -154,7 +199,7 @@ function fastLossless(c = fastSkip()): unknown {
     const array: unknown[] = [];
     _at++;
     if (fastSkip() !== 0x5d) for (;;) {
-      array.push(fastLossless());
+      array.push(fastLossless(depth + 1));
       c = fastSkip();
       if (c === 0x5d) break;
       if (c !== 0x2c) throw _BAIL;
@@ -163,7 +208,7 @@ function fastLossless(c = fastSkip()): unknown {
     _at++;
     return array;
   }
-  if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return new LosslessNumber(fastNumber(c));
+  if (c === 0x2d || (c >= 0x30 && c <= 0x39)) return losslessNumber(fastNumber(c));
   return fastKeyword(c);
 }
 
@@ -180,12 +225,13 @@ function fieldNames(fields: Record<string, ExactPlan>): Array<string | null> {
 }
 
 /** walk(<lossless value at the cursor>, plan, "response"), case for case. */
-function fastValue(plan: ExactPlan | undefined): unknown {
+function fastValue(plan: ExactPlan | undefined, depth = 0): unknown {
   const c = fastSkip();
+  checkDepth(depth, c);
   if (plan !== undefined) {
-    if (plan.raw && !plan.fields && !plan.items && !plan.values && !plan.alternatives) return fastLossless(c);
+    if (plan.raw && !plan.fields && !plan.items && !plan.values && !plan.alternatives) return fastLossless(depth, c);
     if (c === 0x6e && plan.nullable) return fastKeyword(c);
-    if (plan.alternatives) return walk(fastLossless(c), plan, "response");
+    if (plan.alternatives) return walk(fastLossless(depth, c), plan, "response");
     if (plan.kind) {
       let text: string;
       if (c === 0x2d || (c >= 0x30 && c <= 0x39)) text = fastNumber(c);
@@ -193,7 +239,7 @@ function fastValue(plan: ExactPlan | undefined): unknown {
       else throw _BAIL;
       if (plan.kind === "count") countFromDecimal(text);
       else integerFromDecimal(text, plan.format);
-      return text;
+      return c === 0x22 ? text : detachNumber(text);
     }
   }
   if (c === 0x22) return fastString();
@@ -225,7 +271,7 @@ function fastValue(plan: ExactPlan | undefined): unknown {
       slot++;
       if (fastSkip() !== 0x3a) throw _BAIL;
       _at++;
-      const value = fastValue(fields && _hasOwn.call(fields, key) ? fields[key] : values);
+      const value = fastValue(fields && _hasOwn.call(fields, key) ? fields[key] : values, depth + 1);
       // walk() defines each key; plain assignment is the same unless the key is already
       // present (a duplicate) or inherited. lossless-json defines __proto__ but assigns any other
       // inherited key, so those (only possible after Object.prototype was extended) bail.
@@ -247,7 +293,7 @@ function fastValue(plan: ExactPlan | undefined): unknown {
     const array: unknown[] = [];
     _at++;
     if (fastSkip() !== 0x5d) for (;;) {
-      array.push(fastValue(items));
+      array.push(fastValue(items, depth + 1));
       const d = fastSkip();
       if (d === 0x5d) break;
       if (d !== 0x2c) throw _BAIL;
@@ -277,46 +323,51 @@ function fastParse(text: string, plan: ExactPlan | undefined, lossless: boolean)
 
 /** Preserve original numeric tokens, including integer spelling required by settings forms. */
 export function parseExactJson(text: string): unknown {
-  try { return fastParse(text, undefined, true); } catch { return parse(text); }
+  try { return fastParse(text, undefined, true); } catch { return parseBounded(text); }
 }
-// lossless-json's stringify(value) with no replacer, space or number stringifiers, step for
-// step (the same property reads, toJSON calls and order), minus its per-value option checks.
 // Strings that need no escaping are quoted directly instead of through JSON.stringify.
 const _NEEDS_ESCAPE = /["\\\u0000-\u001f\ud800-\udfff]/;
 function quote(text: string): string {
   return _NEEDS_ESCAPE.test(text) ? JSON.stringify(text) : `"${text}"`;
 }
 
-function stringifyLossless(value: unknown): string | undefined {
+function jsonProperty(value: unknown, key: string): unknown {
+  if (value !== null && (typeof value === "object" || typeof value === "function" || typeof value === "bigint")) {
+    const hook = (value as { toJSON?: unknown }).toJSON;
+    if (typeof hook === "function") return hook.call(value, key);
+  }
+  return value;
+}
+
+function stringifyLossless(value: unknown, propertyKey?: string): string | undefined {
+  if (propertyKey !== undefined) value = jsonProperty(value, propertyKey);
   if (typeof value === "string") return quote(value);
   if (typeof value === "number") return Number.isFinite(value) ? `${value}` : "null";
   if (typeof value === "boolean") return value ? "true" : "false";
   if (value === null) return "null";
-  if (value instanceof Date || value instanceof Boolean || value instanceof Number || value instanceof String) return JSON.stringify(value);
+  if (value instanceof Number) return stringifyLossless(+(value as unknown as number));
+  if (value instanceof String) return quote(String(value));
+  if (value instanceof Boolean) return Boolean.prototype.valueOf.call(value) ? "true" : "false";
   if (isLosslessNumber(value)) return value.toString();
   if (typeof value === "bigint") return value.toString();
   if (Array.isArray(value)) {
-    if (value.length === 0) return "[]";
+    const length = value.length;
+    if (length === 0) return "[]";
     let text = "[";
-    for (let i = 0; i < value.length; i++) {
-      const item = value[i];
-      if (typeof item !== "undefined" && typeof item !== "function") text += stringifyLossless(item) ?? "null";
-      else text += "null";
-      if (i < value.length - 1) text += ",";
+    for (let i = 0; i < length; i++) {
+      text += stringifyLossless(value[i], propertyKey === undefined ? undefined : String(i)) ?? "null";
+      if (i < length - 1) text += ",";
     }
     return text + "]";
   }
   if (value && typeof value === "object") {
     const object = value as Record<string, unknown>;
-    if (typeof object.toJSON === "function") return stringifyLossless((object.toJSON as () => unknown)());
     const keys = Object.keys(object);
     if (keys.length === 0) return "{}";
     let text = "{";
     let first = true;
     for (const key of keys) {
-      const item = object[key];
-      if (typeof item === "undefined" || typeof item === "function" || typeof item === "symbol") continue;
-      const serialized = stringifyLossless(item);
+      const serialized = stringifyLossless(object[key], propertyKey === undefined ? undefined : key);
       if (serialized === undefined) continue;
       if (first) first = false;
       else text += ",";
@@ -328,7 +379,7 @@ function stringifyLossless(value: unknown): string | undefined {
 }
 
 export function stringifyExactJson(value: unknown): string {
-  const text = stringifyLossless(value);
+  const text = stringifyLossless(value, "");
   if (typeof text !== "string") throw new TypeError("Expected a JSON value");
   return text;
 }
@@ -348,7 +399,9 @@ export function integerFromDecimal(text: string, format: ExactPlan["format"] = "
   return text;
 }
 
-function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "body" | "url" | "wire"): unknown {
+function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "body" | "url" | "wire" | "json", key?: string): unknown {
+  if (key !== undefined && (mode === "url" || mode === "json")) value = jsonProperty(value, key);
+  if (mode === "json" && typeof value === "function") return undefined;
   if (value === undefined && mode !== "response" && mode !== "wire") return undefined;
   if (plan?.raw && mode === "response" && !plan.fields && !plan.items && !plan.values && !plan.alternatives) return value;
   if (value === null && plan?.nullable) return null;
@@ -360,8 +413,6 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
     throw failure ?? new TypeError("No matching alternative in exact plan");
   }
   if (mode !== "response" && (value instanceof Number || value instanceof Boolean || value instanceof String)) {
-    if (typeof (value as { toJSON?: unknown }).toJSON === "function")
-      return walk((value as unknown as { toJSON: () => unknown }).toJSON(), plan, mode);
     const scalar = value instanceof Number ? +(value as unknown as number)
       : value instanceof String ? String(value) : Boolean.prototype.valueOf.call(value);
     return walk(scalar, plan, mode);
@@ -383,14 +434,11 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
   if (isLosslessNumber(value)) return mode === "response" ? Number(value.value) : mode === "url" ? value.value : value;
   if (typeof value === "bigint" && mode === "url") return value.toString();
   if (typeof value === "number" && (mode === "body" || mode === "url") && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new TypeError("Use parseExactJson for numeric tokens outside the safe binary64 integer range");
-  // Request values serialize as JSON would: Date and other toJSON objects are not records.
-  if (mode !== "response" && value !== null && typeof value === "object" && typeof (value as { toJSON?: unknown }).toJSON === "function")
-    return walk((value as { toJSON: () => unknown }).toJSON(), plan, mode);
-  if (Array.isArray(value)) return value.map(item => walk(item, plan?.items, mode));
+  if (Array.isArray(value)) return Array.from({ length: value.length }, (_, i) => walk(value[i], plan?.items, mode, String(i)));
   if (value !== null && typeof value === "object") {
     const result: Record<string, unknown> = {};
-    for (const [key, item] of Object.entries(value)) {
-      const walked = walk(item, plan?.fields && Object.hasOwn(plan.fields, key) ? plan.fields[key] : plan?.values, mode);
+    for (const key of Object.keys(value)) {
+      const walked = walk((value as Record<string, unknown>)[key], plan?.fields && Object.hasOwn(plan.fields, key) ? plan.fields[key] : plan?.values, mode, key);
       // Each key becomes an own data property. On a fresh object, assignment does exactly that
       // unless the key is inherited (__proto__, or something added to Object.prototype), which
       // is the only case that needs the much slower defineProperty.
@@ -403,7 +451,7 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
 }
 
 export function parseExactResponse(text: string, plan: ExactPlan): unknown {
-  try { return fastParse(text, plan, false); } catch { return walk(parse(text), plan, "response"); }
+  try { return fastParse(text, plan, false); } catch { return walk(parseBounded(text), plan, "response"); }
 }
 
 export function mergeExactConfig(base: Record<string, any>, options: Record<string, any> = {}): Record<string, any> {
@@ -431,75 +479,49 @@ function mergeHeaderInput(headers: Headers, input: unknown): void {
 export function prepareExactRequest(config: Record<string, any>, operation: ExactOperation): Record<string, any> {
   const result: Record<string, any> = {};
   for (const field of _URL_FIELDS)
-    if (config[field]) result[field] = walk(config[field], operation[field], "url");
-  let body = operation.body;
-  if (body?.selectHeader) body = new Headers(config.headers).has(body.selectHeader) ? body.present : body.absent;
+    if (config[field]) result[field] = walk(config[field], operation[field], "url", "");
+  const selector = operation.body?.selectHeader;
+  const selected = selector !== undefined && new Headers(config.headers).has(selector);
+  const body = selector === undefined ? operation.body : selected ? operation.body?.present : operation.body?.absent;
   if (operation.jsonBody) result.bodySerializer = (value: unknown) => {
-    const encoded = walk(value, body, "body");
+    // Resolve JSON property hooks before trying any schema alternatives. A
+    // failed alternative must not cause a child hook to run again.
+    const prepared = walk(value, undefined, "json", "");
+    const encoded = walk(prepared, body, "body");
     const serializer = config.bodySerializer;
     // CJS and ESM copies of the pinned client have distinct function identities.
     const standard = serializer === jsonBodySerializer.bodySerializer || typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardBodySerializerSource;
     if (serializer && !standard && serializer !== stringifyExactJson) {
-      const text = serializer(value);
+      const text = serializer(prepared);
       if (typeof text !== "string") throw new TypeError("Exact JSON requires a text body serializer");
-      walk(parse(text), body, "wire");
+      walk(parseBounded(text), body, "wire");
       return text;
     }
-    return stringifyExactJson(encoded);
+    const text = stringifyLossless(encoded);
+    if (text === undefined) throw new TypeError("Expected a JSON value");
+    return text;
   };
-  // The pinned fetch client parses error JSON independently of parseAs. Adapt its raw
-  // text before that JSON.parse so error interceptors also see exact browser strings.
   const fetcher = config.fetch ?? globalThis.fetch;
-  result.fetch = async (request: Request) => {
-    const response: Response = await fetcher(request);
-    if (response.ok) return response;
-    const plan = operation.responses[response.status] ?? operation.responses.default;
-    if (plan) {
-      const read = response.text.bind(response);
-      const readExactText = async () => {
-        const text = await read();
-        let decoded: unknown;
-        try { decoded = fastParse(text, plan, false); } catch {
-          let parsed: unknown;
-          try { parsed = parse(text); } catch { return text; }
-          decoded = walk(parsed, plan, "response");
-        }
-        // Lossless stringify keeps opaque numbers numeric; exact fields are already strings.
-        return stringifyExactJson(decoded);
-      };
-      if (!Reflect.defineProperty(response, "text", { configurable: true, value: readExactText })) {
-        // Keep the caller's body and metadata when its response cannot be adapted in place.
-        // Native Response accessors and methods require the original response as receiver.
-        const methods = new WeakMap<Function, Function>();
-        return new Proxy(Object.create(response) as Response, {
-          set(_target, key, value) {
-            return Reflect.set(response, key, value, response);
-          },
-          get(_target, key) {
-            if (key === "text") return readExactText;
-            const value = Reflect.get(response, key, response);
-            if (typeof value !== "function" || key === "constructor") return value;
-            const cached = methods.get(value);
-            if (cached) return cached;
-            const bound: Function = value.bind(response);
-            methods.set(value, bound);
-            return bound;
-          },
-        });
-      }
-    }
-    return response;
+  result.fetch = (request: Request) => {
+    if (selector !== undefined && request.headers.has(selector) !== selected)
+      throw new TypeError(`Request interceptor changed ${selector} presence after the JSON body was serialized`);
+    return fetcher(request);
   };
   return result;
 }
 
-export async function decodeExactResponse<T extends { data?: unknown; response: Response }>(
-  result: T, statuses: Record<string, ExactPlan>, hooks: Record<string, any>,
+async function decodeExactResponse<T extends { data?: unknown; response: Response }>(
+  result: T, operation: ExactOperation, hooks: Record<string, any>, operationKey: string,
 ): Promise<T> {
   if (!result.response.ok) return result;
   const status = result.response.status;
-  const plan = statuses[status] ?? statuses.default;
-  if (!plan || result.data === undefined || status === 204 || result.response.headers.get("Content-Length") === "0") return result;
+  if (status === 204 || operation.bodylessStatuses?.includes(status)) return { ...result, data: undefined };
+  const plan = operation.responses[status] ?? operation.responses.default;
+  if (!plan) return result;
+  if (result.data === undefined || result.response.headers.get("Content-Length") === "0" ||
+      (typeof result.data === "string" && result.data.trim() === "")) {
+    throw new SyntaxError(`${operationKey} returned an empty JSON body (HTTP ${status})`);
+  }
   if (typeof result.data !== "string") throw new TypeError("Exact responses require the client's text decoder; rounded JSON cannot be repaired");
   let data = parseExactResponse(result.data, plan);
   if (hooks.responseValidator) await hooks.responseValidator(data);
@@ -507,85 +529,132 @@ export async function decodeExactResponse<T extends { data?: unknown; response: 
   return { ...result, data };
 }
 
-type Interceptor = (...args: any[]) => unknown;
-interface InterceptorLists { request: { _fns: Interceptor[] }; response: { _fns: Interceptor[] }; error: { _fns: Interceptor[] } }
+const MAX_ERROR_RESPONSE_BYTES = 64 * 1024 * 1024;
 
-function interceptorLists(client: any): InterceptorLists | undefined {
-  const lists = client?.interceptors;
-  if (typeof client?.getConfig !== "function") return undefined;
-  for (const kind of ["request", "response", "error"] as const)
-    if (!Array.isArray(lists?.[kind]?._fns)) return undefined;
-  return lists;
+async function readErrorBody(response: Response): Promise<string> {
+  if (response.bodyUsed) throw new TypeError("Response body already consumed");
+  const reader = response.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = "";
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > MAX_ERROR_RESPONSE_BYTES) {
+        const error = new RangeError(`Error body exceeds ${MAX_ERROR_RESPONSE_BYTES} bytes`);
+        void reader.cancel(error).catch(() => {});
+        throw error;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
 }
 
-/** The error value the pinned client hands its error interceptors, but decoded exactly. */
-function exactErrorValue(text: string, plan: ExactPlan | undefined): unknown {
-  if (!plan) {
-    try { return JSON.parse(text); } catch { return text; }
-  }
-  try { return fastParse(text, plan, false); } catch {
+async function errorForClient(response: Response, operation: ExactOperation): Promise<unknown> {
+  try {
+    const text = await readErrorBody(response);
     let parsed: unknown;
-    try { parsed = parse(text); } catch { return text; }
-    return walk(parsed, plan, "response");
+    try {
+      parsed = parseBounded(text, true);
+    } catch (cause) {
+      // Match the client's plain-text error behavior for non-JSON responses.
+      if (cause instanceof SyntaxError && !(cause instanceof JsonNestingError)) return text;
+      throw cause;
+    }
+    const plan = operation.responses[response.status] ?? operation.responses.default;
+    const value = plan && (!isLosslessNumber(parsed) || plan.kind || plan.alternatives) ? walk(parsed, plan, "response") : parsed;
+    // client-fetch 0.8.4 assigns the result of text() before trying JSON.parse.
+    // Keep that value on the parser's plain-text fallback path. Remove the
+    // temporary coercion hook before the client's error interceptor sees it.
+    if (value !== null && typeof value === "object") {
+      Object.defineProperty(value, Symbol.toPrimitive, {
+        configurable: true,
+        value() {
+          Reflect.deleteProperty(value, Symbol.toPrimitive);
+          throw new TypeError("Error body has already been decoded");
+        },
+      });
+      return value;
+    }
+    // Primitive JSON values have no opaque numeric children. Keep the original
+    // spelling when a declared plan hasn't converted the primitive to a string.
+    return value === parsed || typeof value === "number" ? text : JSON.stringify(value);
+  } catch (cause) {
+    throw new Error(`Could not decode error body (HTTP ${response.status}): ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
 }
 
-/**
- * The pinned fetch client JSON.parses an error body before its error interceptors run, which
- * rounds opaque numbers and respells tokens such as 1.0. A hey-api client's request runs on a
- * private client with the same configuration and the caller's request and response
- * interceptors. That client has no error interceptors; the SDK decodes the error body exactly and
- * then runs the caller's error interceptors and throwOnError as the client does. Any other
- * client object is called directly, with error bodies adapted at fetch.
- */
-export function withExactResponse<C, P extends Promise<{ data?: unknown; response: Response }>>(
-  client: C, call: (client: C, transport: Record<string, unknown>) => P, operation: ExactOperation, hooks: Record<string, any>,
-): P {
-  const statuses = operation.responses;
-  const lists = interceptorLists(client);
-  if (!lists) {
-    return call(client, {})
-      .then(result => decodeExactResponse(result, statuses, hooks)) as P;
-  }
-  const config = (client as any).getConfig();
-  // createClient merges its default Content-Type into the given headers; keep the caller's set.
-  const configured = new Headers(config.headers ?? undefined);
-  // A null prototype keeps a header named __proto__ an own entry.
-  const headers: Record<string, string | null> = Object.create(null);
-  configured.forEach((value, name) => { headers[name] = value; });
-  if (!configured.has("Content-Type")) headers["Content-Type"] = null;
-  const transport = createClient({ ...config, headers });
-  let sent: { request: Request; options: Record<string, any> } | undefined;
-  let failure: { response: Response; decoded?: { value: unknown } } | undefined;
-  const capture = (request: Request, options: Record<string, any>) => { sent = { request, options }; return request; };
-  const decodeError = async (response: Response) => {
-    if (response.ok) return response;
-    // A response without clone() leaves the client's own parse; one whose body cannot be read
-    // again fails in the client as well.
-    if (typeof response.clone !== "function") { failure = { response }; return response; }
-    let text: string;
-    try { text = await response.clone().text(); } catch { return response; }
-    failure = { response, decoded: { value: exactErrorValue(text, statuses[response.status] ?? statuses.default) } };
+function adaptErrorResponse(response: Response, operation: ExactOperation): Response {
+  if (response.ok) return response;
+  // Install the adapter only after caller response hooks have selected the final
+  // response. Restore its original method as soon as the pinned client reads it.
+  const original = Object.getOwnPropertyDescriptor(response, "text");
+  const read = () => {
+    if (original) Object.defineProperty(response, "text", original);
+    else Reflect.deleteProperty(response, "text");
+    return errorForClient(response, operation);
+  };
+  if (Reflect.defineProperty(response, "text", { configurable: true, writable: true, value: read })) return response;
+
+  // Frozen Responses still expose their original body and metadata. Bind
+  // methods to the original Response so native and subclass accessors work.
+  const methods = new WeakMap<Function, Function>();
+  return new Proxy(Object.create(response) as Response, {
+    get(_target, key) {
+      if (key === "text") return () => errorForClient(response, operation);
+      const value = Reflect.get(response, key, response);
+      if (typeof value !== "function" || key === "constructor") return value;
+      const cached = methods.get(value);
+      if (cached) return cached;
+      const bound: Function = value.bind(response);
+      methods.set(value, bound);
+      return bound;
+    },
+    set(_target, key, value) {
+      return Reflect.set(response, key, value, response);
+    },
+  });
+}
+
+type Fetcher = (request: Request) => Promise<Response>;
+type ResponseHook = (response: Response, request: Request, options: { fetch?: Fetcher }) => Response;
+interface ResponseInterceptors {
+  use(hook: ResponseHook): void;
+  eject(hook: ResponseHook): void;
+}
+
+export async function withExactResponse<C, T extends { data?: unknown; response: Response }>(
+  client: C, call: (client: C, transport: { fetch: Fetcher }) => Promise<T>,
+  operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
+): Promise<T> {
+  const responseHooks = (client as { interceptors?: { response?: ResponseInterceptors } }).interceptors?.response;
+  const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
+  const requests = new WeakSet<Request>();
+  const hook: ResponseHook = (response, request, options) =>
+    requests.has(request) || options.fetch === fetch ? adaptErrorResponse(response, operation) : response;
+  let installed = false;
+  const fetch: Fetcher = async request => {
+    const response = await fetcher(request);
+    if (!interceptors) return adaptErrorResponse(response, operation);
+
+    // Register at the transport boundary so hooks installed by the supplied
+    // method or its request interceptors run before this response hook.
+    requests.add(request);
+    if (!installed) {
+      interceptors.use(hook);
+      installed = true;
+    }
     return response;
   };
-  Object.defineProperty(transport.interceptors.request, "_fns", { get: () => [...lists.request._fns, capture] });
-  Object.defineProperty(transport.interceptors.response, "_fns", { get: () => [...lists.response._fns, decodeError] });
-  // The private client reached its error path: the caller's error interceptors and throwOnError
-  // now run as the client runs them, on the exact value (or, when the body could not be read
-  // again, on the value the client parsed).
-  const fail = async (response: Response, parsed: unknown) => {
-    const error = failure?.decoded ? failure.decoded.value : parsed;
-    const { request, options } = sent!;
-    let finalError = error;
-    for (const fn of lists.error._fns) if (fn) finalError = await fn(error, response, request, options);
-    finalError = finalError || {};
-    if (options.throwOnError) throw finalError;
-    return { error: finalError, request, response };
-  };
-  return call(transport as unknown as C, { fetch: hooks.fetch }).then(
-    result => result.response.ok ? decodeExactResponse(result, statuses, hooks) : fail(result.response, (result as { error?: unknown }).error),
-    // With throwOnError the private client throws once its (empty) error loop ends; an error
-    // before the body was decoded is the request's own failure.
-    thrown => failure ? fail(failure.response, thrown) : Promise.reject(thrown),
-  ) as unknown as P;
+  try {
+    const result = await call(client, { fetch });
+    return await decodeExactResponse(result, operation, hooks, operationKey);
+  } finally {
+    if (installed) interceptors?.eject(hook);
+  }
 }

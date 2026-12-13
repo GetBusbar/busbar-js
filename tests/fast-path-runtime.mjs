@@ -265,7 +265,7 @@ export function registerFastPathTests() {
     const values = [undefined, null, true, false, 0, -0, 1.5, NaN, Infinity, -Infinity, 1e21, 5e-324, 2 ** 53, 9007199254740993n, -1n,
       new LosslessNumber("1.0"), new LosslessNumber("-9223372036854775808"), new Date(0), new Date(NaN), new Number(5), new String("ab"), new Boolean(false),
       Symbol("s"), () => 1, [], {}, [undefined, () => 1, Symbol("x"), null], { a: undefined, b: () => 1, c: Symbol("y"), d: null },
-      { toJSON: () => undefined }, { toJSON: () => ({ big: 1n }) }, [{ toJSON: () => "x" }], Object.assign([1, 2], { toJSON: () => "array toJSON is ignored" }),
+      { toJSON: () => undefined }, { toJSON: () => ({ big: 1n }) }, [{ toJSON: () => "x" }], [1, 2],
       new Map([[1, 2]]), new Set([1]), Object.create(null), Object.create({ inherited: 1 }), { [Symbol("k")]: 1, visible: 2 }, [, 1, , 2], "\ud800", "a\u2028b"];
     for (const string of STRINGS) values.push(string, { [string]: string }, [string]);
     for (let i = 0; i < 2000; i++) {

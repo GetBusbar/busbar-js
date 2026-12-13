@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { exactOperations, exactPlan } from "../scripts/exact.mjs";
 const require = createRequire(import.meta.url);
-const { parseExactResponse, prepareExactRequest } = require("../dist/runtime-exact.gen.js");
+const { parseExactResponse, prepareExactRequest, withExactResponse } = require("../dist/runtime-exact.gen.js");
+function requestWithPlan(client, operation) {
+  const config = client.getConfig();
+  const request = prepareExactRequest(config, operation);
+  return withExactResponse(client, (custom, transport) => custom.get({ url: "/error", ...request, ...transport }),
+    operation, config, request.fetch, "GET /error");
+}
 
 export function registerExactTests(sdk, { createClient, createConfig }) {
   test("usage observations preserve exact strings and remain optional", async () => {
@@ -38,6 +45,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(spec["x-busbar-settings-profile"], "integer-token-v1");
     const plans = exactOperations(spec);
     assert.equal(plans.size, 103);
+    assert.deepEqual(plans.get("DELETE /api/v1/admin/keys/{id}").bodylessStatuses, [204]);
     assert(plans.get("GET /api/v1/admin/info").responses[200].fields.config_version);
     assert.equal(spec.components.schemas.CreatedKeyView.properties.expires_at.type, "integer");
     assert.equal(spec.components.schemas.ClassUsage.properties.count.type, "number");
@@ -105,7 +113,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const config = createConfig({ baseUrl: "https://admin.example", fetch: async () => new Response('{"retry":18446744073709551615,"error":{"code":"future_code","message":"retry later"}}', { status: 409, headers: { "content-type": "application/json", "x-context": "kept" } }) });
     const client = createClient(config);
     client.interceptors.error.use(value => { seen.push(value.retry); return value; });
-    const result = await client.get({ url: "/error", ...prepareExactRequest(client.getConfig(), operation) });
+    const result = await requestWithPlan(client, operation);
     assert.equal(result.response.status, 409);
     assert.equal(result.response.headers.get("x-context"), "kept");
     assert.equal(result.error.retry, "18446744073709551615");
@@ -153,8 +161,9 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         assert(value instanceof CallerResponse);
         return value;
       });
-      const result = await client.get({ url: "/error", ...prepareExactRequest(client.getConfig(), operation) });
-      assert.equal(result.response, adapted);
+      const result = await requestWithPlan(client, operation);
+      assert.equal(adapted, response);
+      assert.equal(result.response.metadata, adapted.metadata);
       assert.equal(result.response.status, 409);
       assert.equal(result.response.headers.get("x-context"), "kept");
       assert.deepEqual(result.error, { retry: "18446744073709551615" });
@@ -169,7 +178,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const removed = await sdk.deleteApiV1AdminKeysById({ client, fetch: undefined, path: { id: "key" }, throwOnError: true });
     assert.equal(removed.response.status, 204);
     assert.equal(removed.response.headers.get("x-context"), "kept");
-    assert.deepEqual(removed.data, {});
+    assert.equal(removed.data, undefined);
     for (const body of ["", "<html>upstream unavailable</html>"]) {
       client.setConfig({ fetch: async () => new Response(body, { status: 503 }) });
       const failed = await sdk.postApiV1AdminKeys({ client, body: { name: "key" } });
@@ -194,11 +203,11 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   test("exact-number error bodies keep opaque numbers numeric and never round invalid exact fields", async () => {
     const operation = { responses: { 409: { fields: { retry: { kind: "integer", format: "uint64" } }, values: { raw: true } } } };
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => new Response('{"retry":18446744073709551615,"details":{"attempts":5,"ratio":0.5}}', { status: 409, headers: { "content-type": "application/json" } }) }));
-    const result = await client.get({ url: "/error", ...prepareExactRequest(client.getConfig(), operation) });
+    const result = await requestWithPlan(client, operation);
     assert.equal(result.response.status, 409);
-    assert.deepEqual(result.error, { retry: "18446744073709551615", details: { attempts: 5, ratio: 0.5 } });
+    assert.deepEqual(result.error, { retry: "18446744073709551615", details: sdk.parseExactJson('{"attempts":5,"ratio":0.5}') });
     client.setConfig({ fetch: async () => new Response('{"retry":18446744073709551616}', { status: 409 }) });
-    await assert.rejects(client.get({ url: "/error", ...prepareExactRequest(client.getConfig(), operation) }), /exceeds u64/);
+    await assert.rejects(requestWithPlan(client, operation), /exceeds u64/);
   });
 
   test("SDK error bodies keep opaque numeric tokens exact for error interceptors and callers", async () => {
@@ -280,3 +289,200 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   });
 }
 
+
+export function registerAuditRegressions(sdk, { createClient, createConfig }) {
+  const clientFor = fetch => createClient(createConfig({ baseUrl: "https://admin.example", fetch }));
+
+  test("generated mutations invoke an overridden client method with its original receiver", async () => {
+    const denied = new Error("config writes disabled");
+    let attempts = 0;
+    const client = clientFor(() => assert.fail("read-only client must never fetch"));
+    client.post = function (options) {
+      assert.equal(this, client);
+      assert.equal(options.url, "/api/v1/admin/config/apply");
+      attempts++;
+      return Promise.reject(denied);
+    };
+    await assert.rejects(sdk.postApiV1AdminConfigApply({ client, body: {} }), error => error === denied);
+    assert.equal(attempts, 1);
+  });
+
+  test("an explicit per-call fetch overrides the configured transport", async () => {
+    let configuredCalls = 0;
+    const client = clientFor(async () => {
+      configuredCalls++;
+      return Response.json({ version: "1.6.0" });
+    });
+    const result = await sdk.getApiV1AdminInfo({
+      client, fetch: async () => Response.json({ version: "1.6.1" }),
+    });
+    assert.equal(result.data.version, "1.6.1");
+    assert.equal(configuredCalls, 0);
+  });
+
+  test("adjustment fails before fetch if a request interceptor changes selector presence", async () => {
+    for (const present of [true, false]) {
+      const client = clientFor(() => assert.fail("mismatched adjustment must never reach fetch"));
+      client.interceptors.request.use(request => {
+        if (present) request.headers.delete("Idempotency-Key");
+        else request.headers.set("Idempotency-Key", "added-by-interceptor");
+        return request;
+      });
+      await assert.rejects(sdk.postApiV1AdminAdjust({
+        client,
+        headers: present ? { "Idempotency-Key": "original" } : {},
+        body: { key: "key", lane: "model", entry: "a".repeat(40), card_epoch_ms: "0",
+          delta: { tokens_input: present ? "0.5" : "1" }, reason: "correction" },
+      }), /changed Idempotency-Key presence/);
+    }
+  });
+
+  test("required JSON success rejects empty, whitespace-only and zero-length bodies", async () => {
+    for (const response of [
+      new Response(null, { headers: { "Content-Length": "0" } }),
+      new Response(""),
+      new Response(" \t\n"),
+    ]) {
+      const client = clientFor(async () => response);
+      await assert.rejects(sdk.getApiV1AdminInfo({
+        client, responseValidator: () => assert.fail("missing JSON cannot be validated"),
+      }), /GET \/api\/v1\/admin\/info.*empty JSON body.*HTTP 200/);
+    }
+  });
+
+  test("exact JSON limits nesting in the fast parser and the fallback", () => {
+    const nested = "[".repeat(50_000) + "1" + "]".repeat(50_000);
+    for (const text of [nested, `{"a":0,"a":0,"nested":${nested}}`]) {
+      for (const decode of [sdk.parseExactJson, value => parseExactResponse(value, {})]) {
+        assert.throws(() => decode(text), { name: "SyntaxError", message: "JSON nesting depth exceeds limit" });
+      }
+    }
+    const quoted = JSON.stringify("[".repeat(50_000) + '\\"' + "}".repeat(50_000));
+    assert.doesNotThrow(() => sdk.parseExactJson(`{"a":0,"a":0,"quoted":${quoted}}`));
+    assert.doesNotThrow(() => sdk.parseExactJson("[".repeat(1024) + "0" + "]".repeat(1024)));
+  });
+
+  test("long numeric tokens retain their spelling through typed, opaque and fallback decoding", () => {
+    const token = "9007199254740993";
+    for (const prefix of ["", '"duplicate":0,"duplicate":0,']) {
+      const text = `{${prefix}"typed":${token},"opaque":${token}e+2,"padding":"${"x".repeat(100_000)}"}`;
+      const { typed, opaque } = parseExactResponse(text, { fields: { typed: { kind: "integer" }, opaque: { raw: true } } });
+      assert.equal(typed, token);
+      assert.equal(opaque.value, `${token}e+2`);
+      assert.equal(sdk.parseExactJson(text).typed.value, token);
+    }
+  });
+
+  test("cached exact numeric strings do not retain large response texts in V8", () => {
+    execFileSync(process.execPath, ["--expose-gc", "-e", `
+      const assert = require("node:assert/strict");
+      const { parseExactResponse } = require(process.argv[1]);
+      const plan = { fields: { typed: { kind: "integer" }, opaque: { raw: true } } };
+      // Warm the parser before measuring. Each retained token comes from a different
+      // response so one shared backing string cannot hide the retention.
+      parseExactResponse('{"typed":9007199254740993}', plan);
+      gc();
+      const before = process.memoryUsage().heapUsed;
+      const kept = Array.from({ length: 10 }, (_, i) => {
+        const input = " ".repeat(4 * 1024 * 1024) + '{"typed":900719925474099' + i +
+          ',"opaque":900719925474099' + i + '}';
+        const decoded = parseExactResponse(input, plan);
+        return [decoded.typed, decoded.opaque.value];
+      });
+      gc();
+      const retained = process.memoryUsage().heapUsed - before;
+      assert.deepEqual(kept[3], ["9007199254740993", "9007199254740993"]);
+      assert(retained < 20 * 1024 * 1024, "Retained response text: " + retained + " bytes");
+    `, require.resolve("../dist/runtime-exact.gen.js")]);
+  });
+
+  test("toJSON runs once with the property key, even when returning itself or another hooked object", async () => {
+    const keys = [];
+    const child = { toJSON(key) { keys.push(key); return 9007199254740993n; } };
+    const same = { child, toJSON(key) { keys.push(key); return this; } };
+    const replacement = { child, toJSON() { assert.fail("replacement hook must not run"); } };
+    const body = { toJSON(key) {
+      keys.push(key);
+      return { settings: { same, items: [{ toJSON(index) { keys.push(index); return replacement; } }] } };
+    } };
+    const expected = '{"settings":{"same":{"child":9007199254740993},"items":[{"child":9007199254740993}]}}';
+    assert.equal(sdk.stringifyExactJson(body), expected);
+    assert.deepEqual(keys.splice(0), ["", "same", "child", "0", "child"]);
+    const client = clientFor(async request => {
+      assert.equal(await request.text(), expected);
+      return Response.json({});
+    });
+    await sdk.patchApiV1AdminExportByNameSettings({ client, body, path: { name: "metrics" } });
+    assert.deepEqual(keys, ["", "same", "child", "0", "child"]);
+    assert.equal(sdk.stringifyExactJson({ array: Object.assign([], { toJSON: key => key }) }), '{"array":"array"}');
+  });
+
+  test("facade response replacement reaches native error interceptors with exact tokens and identity", async () => {
+    const original = new Response('{"seq":9007199254740993}', { status: 503 });
+    let reads = 0;
+    const chunks = [new TextEncoder().encode('{"seq":9007199254740995,"scale":1.0}')];
+    const replacement = new Response(new ReadableStream({
+      pull(controller) {
+        if (chunks.length) { reads++; controller.enqueue(chunks.shift()); }
+        else controller.close();
+      },
+    }), { status: 502, headers: { "X-Replaced": "yes" } });
+    replacement.clone = () => assert.fail("error response must never be cloned");
+    const base = clientFor(async () => original);
+    const replace = response => {
+      assert.equal(response, original);
+      return replacement;
+    };
+    const expected = sdk.parseExactJson('{"seq":9007199254740995,"scale":1.0}');
+    let intercepted = 0;
+    base.interceptors.error.use((error, response) => {
+      intercepted++;
+      assert.deepEqual(error, expected);
+      assert.equal(response, replacement);
+      return error;
+    });
+    const { use, eject } = base.interceptors.response;
+    const facade = {
+      getConfig: base.getConfig,
+      async get(options) {
+        use.call(base.interceptors.response, replace);
+        try { return await base.get(options); } finally { eject.call(base.interceptors.response, replace); }
+      },
+      interceptors: { response: { use: use.bind(base.interceptors.response), eject: eject.bind(base.interceptors.response) } },
+    };
+    const result = await sdk.getApiV1AdminInfo({ client: facade });
+    assert.deepEqual(result.error, expected);
+    assert.equal(result.response, replacement);
+    assert.equal(result.response.headers.get("X-Replaced"), "yes");
+    assert.equal(original.bodyUsed, false);
+    assert.equal(replacement.bodyUsed, true);
+    assert.equal(intercepted, 1);
+    assert.equal(reads, 1);
+  });
+
+  test("error streams over the byte limit are cancelled before running error interceptors", async () => {
+    let cancelled;
+    const chunk = new Uint8Array(8 * 1024 * 1024);
+    const response = new Response(new ReadableStream({
+      pull(controller) { controller.enqueue(chunk); },
+      cancel(reason) { cancelled = reason; },
+    }), { status: 502 });
+    response.clone = () => assert.fail("error response must never be cloned");
+    const client = clientFor(async () => response);
+    client.interceptors.error.use(() => assert.fail("oversized body was not decoded"));
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), /HTTP 502.*exceeds.*bytes/);
+    assert.match(cancelled.message, /exceeds.*bytes/);
+  });
+
+  test("an unreadable error body reports its HTTP status and preserves the read failure", async () => {
+    const broken = new Error("stream disconnected");
+    const client = clientFor(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(broken); },
+    }), { status: 503 }));
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => {
+      assert.match(error.message, /HTTP 503/);
+      assert.equal(error.cause, broken);
+      return true;
+    });
+  });
+}

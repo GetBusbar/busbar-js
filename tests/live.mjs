@@ -11,6 +11,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
+import { retryPortConflicts } from "./live-startup.mjs";
 
 const require = createRequire(import.meta.url);
 const live = process.env.BUSBAR_ACC === "1";
@@ -63,7 +64,13 @@ async function boot() {
   const signing = execFileSync(bin, ["--generate-signing-key"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
     .split("\n").map((l) => l.trim()).find((l) => /^[0-9a-f]{64}$/.test(l));
   assert.ok(signing, "busbar --generate-signing-key printed no key");
-  const [dataPort, adminPort] = [await freePort(), await freePort()];
+  await retryPortConflicts(() => bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }));
+}
+
+async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
+  const dataPort = await freePort();
+  let adminPort = await freePort();
+  while (adminPort === dataPort) adminPort = await freePort();
   const config = {
     config_version: 1,
     listen: `127.0.0.1:${dataPort}`,
@@ -87,11 +94,11 @@ async function boot() {
     if (host.process.exitCode !== null) break;
     try {
       const r = await fetch(`${host.endpoint}/api/v1/admin/info`, { headers: { authorization: `Bearer ${host.token}` } });
-      if (r.status === 200) return;
+      if (r.status === 200) return { ready: true };
     } catch { /* not listening yet */ }
     await new Promise((r) => setTimeout(r, 500));
   }
-  throw new Error(`busbar not ready:\n${readFileSync(join(host.work, "busbar.log"), "utf8")}`);
+  return { exited: host.process.exitCode !== null, log: readFileSync(join(host.work, "busbar.log"), "utf8") };
 }
 
 if (live) {
@@ -136,10 +143,10 @@ if (live) {
     await sdk.postApiV1AdminHooks({ client, throwOnError: true, body: { name, config } });
     const read = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
     assert.equal(read.data.kind, "gate");
-    assert.equal(Number(read.data.timeout_ms), 50);
+    assert.equal(read.data.timeout_ms, "50");
     await sdk.putApiV1AdminHooksByName({ client, throwOnError: true, path: { name }, body: { config: { ...config, timeout_ms: 120, priority: 9 } } });
     const replaced = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
-    assert.equal(Number(replaced.data.timeout_ms), 120);
+    assert.equal(replaced.data.timeout_ms, "120");
     assert.equal(Number(replaced.data.priority), 9);
     await sdk.deleteApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
     assert.equal((await sdk.getApiV1AdminHooksByName({ client, path: { name } })).response.status, 404);

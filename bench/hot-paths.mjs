@@ -6,9 +6,10 @@
 // stable on a loaded machine where wall time is not) and V8 heap bytes allocated per call.
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { getHeapStatistics } from "node:v8";
 
-const dir = resolve(process.argv[2] ?? new URL("..", import.meta.url).pathname);
+const dir = resolve(process.argv[2] ?? fileURLToPath(new URL("..", import.meta.url)));
 const filter = process.argv[3];
 const require = createRequire(resolve(dir, "package.json"));
 const sdk = require(dir);

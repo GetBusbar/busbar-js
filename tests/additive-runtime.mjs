@@ -98,6 +98,7 @@ export function registerAdditiveTests(sdk, { createClient, createConfig }) {
       } }));
       const result = await sdk.getApiV1AdminHooks({ client, throwOnError: true });
       const hook = result.data.items[0];
+      assert.equal(hook.timeout_ms, "1000");
       for (const key of ["on_empty", "signals", "default", "phase", "fires_at"]) assert.deepEqual(hook[key], expected[key]);
     }
   });

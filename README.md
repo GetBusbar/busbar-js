@@ -21,9 +21,13 @@ npm install @busbar/busbar-admin
 
 ## Usage
 
-The admin API authenticates with `Authorization: Bearer <admin token>` (1.6.0 refuses the
-old `x-admin-token` header with a 401). Create a client with
-your endpoint and token, then call `GET /info` (see
+Authenticate with `Authorization: Bearer <admin token>`. The generated SDK advertises
+only `bearerAuth`. The canonical `openapi.json` snapshot pinned to engine revision
+`fba67082` retains that revision's legacy `adminToken` fallback. Newer 1.6.0 gateway
+builds, including the live-conformance build, reject requests that use only the
+legacy `x-admin-token` header with HTTP 401.
+
+Create a client with your endpoint and token, then call `GET /info` (see
 [`examples/smoke.ts`](./examples/smoke.ts)):
 
 ```ts
@@ -75,10 +79,11 @@ For arbitrary configuration JSON, use `parseExactJson(text)` and
 `1.0` and `1e0`) for the server's `integer-token-v1` validation instead of
 normalizing invalid integer spellings into accepted integers. Opaque response
 JSON preserves lossless number objects; these helpers serialize them correctly.
-Error bodies are decoded the same way, before error interceptors run: a generated
-method sends its request through a private client with the caller client's
-configuration and request and response interceptors, then runs the caller's error
-interceptors and `throwOnError` on the exact error value, as the client would.
+Generated operations call the supplied client's HTTP methods. The SDK reads the
+final error response after response interceptors, up to 64 MiB, and passes exact
+values to the client's error interceptors and `throwOnError` handling. JSON
+decoding allows up to 1,024 nested objects or arrays. A success status that
+declares JSON must return a body, and HTTP 204 returns `data: undefined`.
 Custom JSON body serializers must preserve numeric wire types for exact fields.
 
 ## Regenerating the client
@@ -95,10 +100,11 @@ exact-number profile (`x-busbar-exact-numbers`, required) drives `scripts/exact.
 The pinned `@hey-api/openapi-ts` 0.64.15 bundler resolves local references inside
 extensions against the OpenAPI root. The `x-busbar-config-schemas` extension is
 instead a standalone JSON Schema with its own `$defs`. `scripts/schema-input.mjs`
-omits only that extension from an isolated generator input after checking that no
-retained OpenAPI reference depends on it. The canonical `openapi.json` shipped in
+omits the extension from an isolated generator input after checking that no
+retained OpenAPI reference depends on it, and filters the retired admin-token
+scheme and its security requirements. The canonical `openapi.json` shipped in
 the package retains the complete extension byte-for-byte; all operations,
-components and exact-number metadata remain represented in the generator input;
+schemas and exact-number metadata remain represented in the generator input;
 only declared exact quantities receive browser string types and extensible error
 enums remain open. Extract the
 extension's `schema` object before using its local references for configuration
