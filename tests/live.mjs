@@ -4,7 +4,7 @@
 // gateway's state back. Gated on BUSBAR_ACC (CI's sdk-live job); it never skips once the gate is set.
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { once } from "node:events";
 import { closeSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -50,6 +50,14 @@ async function signalAndWait(child, signal) {
   }
 }
 
+function hostTargetTriple() {
+  if (process.platform === "darwin" && process.arch === "arm64") return "aarch64-apple-darwin";
+  if (process.platform === "darwin" && process.arch === "x64") return "x86_64-apple-darwin";
+  if (process.platform === "linux" && process.arch === "arm64") return "aarch64-unknown-linux-gnu";
+  if (process.platform === "linux" && process.arch === "x64") return "x86_64-unknown-linux-gnu";
+  throw new Error(`unsupported live-conformance target ${process.platform}/${process.arch}`);
+}
+
 async function boot() {
   const bin = resolve(need("BUSBAR_HOST_BIN"));
   const pack = need("BUSBAR_PLUGIN_PACK");
@@ -60,18 +68,46 @@ async function boot() {
   });
   host.work = mkdtempSync(join(tmpdir(), "busbar-js-live-"));
   const plugins = join(host.work, "plugins");
+  const rawDir = join(host.work, "raw");
   mkdirSync(plugins);
-  const keys = execFileSync(pack, ["keygen"], { encoding: "utf8" });
-  const priv = /^private[^:]*: ([0-9a-f]{64})$/m.exec(keys)?.[1];
-  const pub = /^public[^:]*: ([0-9a-f]{64})$/m.exec(keys)?.[1];
-  assert.ok(priv && pub, "busbar-plugin-pack keygen printed no ed25519 keypair");
-  const pins = [];
+  mkdirSync(rawDir);
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pub = publicKey.export({ format: "der", type: "spki" }).subarray(-32).toString("hex");
+  const target = hostTargetTriple();
+  const expires = new Date(Date.now() + 86_400_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+  const rawEntries = [];
   for (const f of fixtures) {
+    const rawOut = join(rawDir, `${f.alias}.tar.gz`);
+    execFileSync(pack, ["pack", "--native", "--allow-unsigned", "--lib", f.path, "--name", f.name, "--alias", f.alias,
+      "--kind", f.kind, "--publisher", "busbar", "--license", "Apache-2.0", "--out", rawOut],
+    { stdio: ["ignore", "ignore", "inherit"] });
+    rawEntries.push({ ...f, rawOut });
+  }
+  const keysSpec = join(host.work, "keys-spec.json");
+  const keysSigned = join(host.work, "keys-signed.json");
+  const keysSig = join(host.work, "keys.sig");
+  const keysEnv = join(host.work, "keys-env.json");
+  const relSigned = join(host.work, "rel-signed.json");
+  const relSig = join(host.work, "rel.sig");
+  const relEnv = join(host.work, "rel-env.json");
+  writeFileSync(keysSpec, JSON.stringify({ version: 1, expires, signers: [`ed25519:${pub}`] }));
+  execFileSync(pack, ["keys-doc", "--spec", keysSpec, "--out", keysSigned], { stdio: ["ignore", "ignore", "inherit"] });
+  writeFileSync(keysSig, sign(null, readFileSync(keysSigned), privateKey));
+  execFileSync(pack, ["envelope", "--signed", keysSigned, "--key", `ed25519:${pub}`, "--signature", keysSig, "--out", keysEnv],
+    { stdio: ["ignore", "ignore", "inherit"] });
+  execFileSync(pack, ["release-manifest", "--version", "1", "--expires", expires, "--out", relSigned,
+    ...rawEntries.map((e) => `${e.rawOut}=${target}`)],
+  { stdio: ["ignore", "ignore", "inherit"] });
+  writeFileSync(relSig, sign(null, readFileSync(relSigned), privateKey));
+  execFileSync(pack, ["envelope", "--signed", relSigned, "--key", `ed25519:${pub}`, "--signature", relSig, "--out", relEnv],
+    { stdio: ["ignore", "ignore", "inherit"] });
+  const pins = [];
+  for (const f of rawEntries) {
     const file = `${f.alias}.tar.gz`;
     const out = join(plugins, file);
-    execFileSync(pack, ["pack", "--native", "--lib", f.path, "--name", f.name, "--alias", f.alias, "--kind", f.kind,
-      "--publisher", "busbar", "--license", "Apache-2.0", "--out", out],
-    { env: { ...process.env, BUSBAR_SIGN_KEY: priv }, stdio: ["ignore", "ignore", "inherit"] });
+    execFileSync(pack, ["seal", f.rawOut, "--keys-doc", keysEnv, "--release", relEnv, "--target", target,
+      "--keys", `harness:ed25519:${pub}`, "--out", out],
+    { stdio: ["ignore", "ignore", "inherit"] });
     pins.push({ url: `https://plugins.example/${file}`, sha256: createHash("sha256").update(readFileSync(out)).digest("hex") });
     if (f.kind === "hook") host.hookModule = f.alias;
   }
