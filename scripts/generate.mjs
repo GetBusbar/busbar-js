@@ -12,6 +12,7 @@ const sdkPath = new URL("../src/sdk.gen.ts", import.meta.url);
 const text = readFileSync(sdkPath, "utf8");
 const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
 const edits = [];
+const streamResponses = new Map();
 const sdkOptions = source.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "Options");
 assert(sdkOptions && ts.isIntersectionTypeNode(sdkOptions.type), "SDK options type shape changed");
 const clientOptions = sdkOptions.type.types[0];
@@ -39,7 +40,8 @@ function planConstant(value, role) {
       assert.notEqual(key, "__proto__", "an object literal cannot carry a __proto__ key");
       const childRole = role === "map" ? "plan" : planChildren[key];
       if (childRole) return `${JSON.stringify(key)}: ${planConstant(child, childRole)}`;
-      assert((role === "operation" && key === "bodylessStatuses" && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
+      const statusList = role === "operation" && ["bodylessStatuses", "jsonOrTextStatuses", "streamStatuses"].includes(key);
+      assert((statusList && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
       return `${JSON.stringify(key)}: ${JSON.stringify(child)}`;
     }).join(", ")}}`;
   }
@@ -71,12 +73,24 @@ for (const statement of source.statements) {
     const exactOperation = exact.get(operationKey);
     assert(exactOperation, `missing exact plan for ${operationKey}`);
     const operationPlan = planConstant(exactOperation, "operation");
+    const streaming = Boolean(exactOperation.streamStatuses?.length);
+    if (streaming) {
+      const responseType = returned.typeArguments?.[0]?.getText(source);
+      assert(responseType?.endsWith("Response"), "SDK stream call must declare a response type");
+      streamResponses.set(`${responseType}s`, exactOperation.streamStatuses);
+      const parameterType = fn.parameters[0]?.type;
+      assert(parameterType && ts.isTypeReferenceNode(parameterType), "SDK stream call must declare options");
+      edits.push({
+        start: parameterType.getStart(source), end: parameterType.end,
+        text: `Omit<${parameterType.getText(source)}, "parseAs"> & { parseAs?: "auto" | "json" | "text" | "stream" }`,
+      });
+    }
     edits.push({ start: fn.getStart(source), end: fn.getStart(source), text: "async " });
     const errorType = returned.typeArguments?.[1];
     assert(errorType && returned.typeArguments.length === 3, "SDK client call must declare an error type");
     edits.push({ start: errorType.end, end: errorType.end, text: " | string | Record<string, never>" });
     edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
-    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: 'text',\n    ` });
+    edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: '${streaming ? "stream" : "text"}',\n    ` });
     const receiver = returned.expression.expression;
     edits.push({ start: receiver.getStart(source), end: receiver.end, text: "exactClient" });
     edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: `withExactResponse(${receiver.getText(source)}, (exactClient, exactTransport) => ` });
@@ -104,16 +118,46 @@ edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${planDeclar
 const firstLine = text.indexOf("\n") + 1;
 edits.push({ start: firstLine, end: firstLine, text: "\nimport { normalizeHeaders } from './runtime-headers.gen';\n" +
   "import { mergeExactConfig, prepareExactRequest, withExactResponse, type ExactOperation, type ExactPlan } from './runtime-exact.gen';\n" });
-// Descending order preserves the precedence of insertions at the same offset.
-const chunks = [];
-let cursor = text.length;
-for (const edit of edits.sort((a, b) => b.start - a.start)) {
-  assert(edit.end <= cursor, "SDK generator edits overlap");
-  chunks.push(text.slice(edit.end, cursor), edit.text);
-  cursor = edit.start;
+function applyEdits(text, edits) {
+  // Descending order preserves the precedence of insertions at the same offset.
+  const chunks = [];
+  let cursor = text.length;
+  for (const edit of edits.sort((a, b) => b.start - a.start)) {
+    assert(edit.end <= cursor, "SDK generator edits overlap");
+    chunks.push(text.slice(edit.end, cursor), edit.text);
+    cursor = edit.start;
+  }
+  chunks.push(text.slice(0, cursor));
+  return chunks.reverse().join("");
 }
-chunks.push(text.slice(0, cursor));
-writeFileSync(sdkPath, chunks.reverse().join(""));
+writeFileSync(sdkPath, applyEdits(text, edits));
+
+const typesPath = new URL("../src/types.gen.ts", import.meta.url);
+const typesText = readFileSync(typesPath, "utf8");
+const typesSource = ts.createSourceFile("types.gen.ts", typesText, ts.ScriptTarget.Latest, true);
+const aliases = new Map(typesSource.statements.filter(ts.isTypeAliasDeclaration).map(alias => [alias.name.text, alias.type]));
+const typeEdits = [];
+for (const [name, statuses] of streamResponses) {
+  const type = aliases.get(name);
+  assert(type && ts.isTypeLiteralNode(type), `missing response status map ${name}`);
+  for (const status of statuses) {
+    const member = type.members.find(member => member.name?.getText(typesSource) === String(status));
+    assert(member && ts.isPropertySignature(member) && member.type, `missing HTTP ${status} in ${name}`);
+    typeEdits.push({ start: member.type.getStart(typesSource), end: member.type.end, text: "ReadableStream<Uint8Array>" });
+  }
+}
+for (const [name, schema] of Object.entries(specification.components.schemas)) {
+  const grant = schema.patternProperties?.["^allowed_[a-z][a-z0-9_]*$"];
+  if (!grant) continue;
+  assert.deepEqual(grant.type, ["array", "null"], `unexpected plane grant type in ${name}`);
+  assert.equal(grant.items?.type, "string", `unexpected plane grant items in ${name}`);
+  const type = aliases.get(name);
+  assert(type && ts.isTypeLiteralNode(type), `missing object type for plane grants in ${name}`);
+  const start = type.getStart(typesSource) + 1;
+  // TypeScript can express the prefix; the server validates the loaded plane name.
+  typeEdits.push({ start, end: start, text: "\n    [key: `allowed_${string}`]: Array<string> | null | undefined;" });
+}
+writeFileSync(typesPath, applyEdits(typesText, typeEdits));
 for (const name of ["headers", "counts", "exact"]) {
   const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url), "utf8");
   writeFileSync(new URL(`../src/runtime-${name}.gen.ts`, import.meta.url),

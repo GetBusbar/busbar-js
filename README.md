@@ -21,11 +21,9 @@ npm install @busbar/busbar-admin
 
 ## Usage
 
-Authenticate with `Authorization: Bearer <admin token>`. The generated SDK advertises
-only `bearerAuth`. The canonical `openapi.json` snapshot pinned to engine revision
-`fba67082` retains that revision's legacy `adminToken` fallback. Newer 1.6.0 gateway
-builds, including the live-conformance build, reject requests that use only the
-legacy `x-admin-token` header with HTTP 401.
+Authenticate with `Authorization: Bearer <admin token>`. The canonical
+`openapi.json` snapshot pinned to engine revision `9e99db22` and the generated
+SDK both declare `bearerAuth` as the sole authentication scheme.
 
 Create a client with your endpoint and token, then call `GET /info` (see
 [`examples/info.ts`](./examples/info.ts)):

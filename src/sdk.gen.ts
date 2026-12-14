@@ -72,7 +72,7 @@ const _exact61: Record<string, ExactPlan> = {"from": _exact10, "to": _exact10};
 const _exact62: ExactPlan = {"fields": _exact61};
 const _exact63: ExactOperation = {"responses": _exact60, "query": _exact62};
 const _exact64: Record<string, ExactPlan> = {"400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "410": _exact7, "413": _exact7, "500": _exact7, "default": _exact7};
-const _exact65: ExactOperation = {"responses": _exact64};
+const _exact65: ExactOperation = {"responses": _exact64, "streamStatuses": [200]};
 const _exact66: Record<string, ExactPlan> = {"chain": _exact0, "open": _exact0, "upstream_credentials": _exact0};
 const _exact67: ExactPlan = {"fields": _exact66, "values": _exact2};
 const _exact68: Record<string, ExactPlan> = {"200": _exact67, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
@@ -585,7 +585,7 @@ const _exact574: Record<string, ExactPlan> = {"200": _exact573, "400": _exact7, 
 const _exact575: Record<string, ExactPlan> = {"from_ms": _exact10, "to_ms": _exact10};
 const _exact576: ExactPlan = {"fields": _exact575};
 const _exact577: ExactOperation = {"responses": _exact574, "query": _exact576};
-const _exact578: ExactOperation = {"responses": _exact64, "query": _exact576};
+const _exact578: ExactOperation = {"responses": _exact64, "streamStatuses": [200], "query": _exact576};
 const _exact579: Record<string, ExactPlan> = {"incarnation_before": _exact0, "note": _exact0, "operation_key": _exact0, "restarting": _exact0};
 const _exact580: ExactPlan = {"fields": _exact579, "values": _exact2};
 const _exact581: Record<string, ExactPlan> = {"202": _exact580, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
@@ -660,7 +660,7 @@ const _exact649: ExactPlan = {"items": _exact648};
 const _exact650: Record<string, ExactPlan> = {"cursor": _exact0, "families": _exact649};
 const _exact651: ExactPlan = {"fields": _exact650, "values": _exact2};
 const _exact652: Record<string, ExactPlan> = {"200": _exact651, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
-const _exact653: ExactOperation = {"responses": _exact652};
+const _exact653: ExactOperation = {"responses": _exact652, "jsonOrTextStatuses": [200]};
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Omit<ClientOptions<TData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" } & {
     /**
@@ -824,7 +824,7 @@ export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = fal
  * The admin audit log as a live event stream
  * Every row `GET /audit` serves, of one chain, in `seq` order, as each is appended: event `audit`, `data` an `AuditEntry`, `id` the row's position. With no `Last-Event-ID` the stream starts at the oldest retained row. The grant that admits `GET /audit` admits it, and no other. Each event is `id`, `event` and one `data` line of compact JSON. With nothing to send for 30 seconds the stream writes a `:` comment line. At most one page is queued ahead of the reader; a reader that takes no event for 30 seconds while that page is full is sent a `close` event (`reason` `slow_reader`) and the stream ends. A stream also ends with a `close` event when the node drains (`draining`), when the chain does not answer (`unavailable`) or when its position is no longer retained (`cursor_expired`). Reconnect with `Last-Event-ID` to read on.
  */
-export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditStreamData, ThrowOnError>) => {
+export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = false>(options?: Omit<Options<GetApiV1AdminAuditStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" | "stream" }) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact65);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditStreamResponse, GetApiV1AdminAuditStreamError | string | Record<string, never>, ThrowOnError>({
@@ -840,7 +840,7 @@ export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = fa
     ,
         ...exactRequest,
         ...exactTransport,
-        parseAs: 'text',
+        parseAs: 'stream',
     }), _exact65, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/stream");
 };
 
@@ -2422,7 +2422,7 @@ export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>
  * Per-unit records as a live event stream
  * Every record `GET /records` serves, in chain order, as each unit is sealed: event `record`, `data` a `UnitRecord` priced as `GET /records` prices it, `id` the cursor that resumes after it. With no `Last-Event-ID`, no cursor and no `from_ms` the stream starts at the oldest retained record. The grant that admits `GET /records` admits it, and no other. Each event is `id`, `event` and one `data` line of compact JSON. With nothing to send for 30 seconds the stream writes a `:` comment line. At most one page is queued ahead of the reader; a reader that takes no event for 30 seconds while that page is full is sent a `close` event (`reason` `slow_reader`) and the stream ends. A stream also ends with a `close` event when the node drains (`draining`), when the chain does not answer (`unavailable`) or when its position is no longer retained (`cursor_expired`). Reconnect with `Last-Event-ID` to read on.
  */
-export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminRecordsStreamData, ThrowOnError>) => {
+export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = false>(options?: Omit<Options<GetApiV1AdminRecordsStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" | "stream" }) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact578);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsStreamResponse, GetApiV1AdminRecordsStreamError | string | Record<string, never>, ThrowOnError>({
@@ -2438,7 +2438,7 @@ export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = 
     ,
         ...exactRequest,
         ...exactTransport,
-        parseAs: 'text',
+        parseAs: 'stream',
     }), _exact578, exactOptions, exactRequest.fetch, "GET /api/v1/admin/records/stream");
 };
 

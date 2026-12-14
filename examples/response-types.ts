@@ -1,5 +1,8 @@
-import { getApiV1AdminInfo, getApiV1AdminKinds } from "../src";
-import type { InfoView, KindsPage, ExactInteger } from "../src";
+import {
+  getApiV1AdminAuditStream, getApiV1AdminInfo, getApiV1AdminKinds, getApiV1AdminRecordsStream,
+  getMetrics, getMetricsHooks,
+} from "../src";
+import type { InfoView, KindsPage, ExactInteger, MetricsDocument } from "../src";
 import { getApiV1AdminPlugins, getApiV1AdminPluginsByFileSchema } from "../src";
 import type { PluginConfiguration, PluginConfigurationSection } from "../src";
 
@@ -27,6 +30,20 @@ export async function responseTypes(): Promise<void> {
 
 type Assert<T extends true> = T;
 type IsAny<T> = 0 extends (1 & T) ? true : false;
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+export type MetricsResponseIsNegotiated = Assert<
+  Equal<Awaited<ReturnType<typeof getMetrics<true>>>["data"], MetricsDocument | string>
+>;
+export type HookMetricsResponseIsNegotiated = Assert<
+  Equal<Awaited<ReturnType<typeof getMetricsHooks<true>>>["data"], MetricsDocument | string>
+>;
+
+export async function eventStreamResponseTypes(): Promise<void> {
+  const audit = await getApiV1AdminAuditStream({ parseAs: "stream", throwOnError: true });
+  const records = await getApiV1AdminRecordsStream({ parseAs: "stream", throwOnError: true });
+  const streams: Array<ReadableStream<Uint8Array>> = [audit.data, records.data];
+  void streams;
+}
 type InfoData = Awaited<ReturnType<typeof getApiV1AdminInfo>>["data"];
 type InfoError = NonNullable<Awaited<ReturnType<typeof getApiV1AdminInfo<false>>>["error"]>;
 type InfoParseAs = NonNullable<Parameters<typeof getApiV1AdminInfo>[0]>["parseAs"];
@@ -55,7 +72,12 @@ import {
   postApiV1AdminKeysByIdRotate,
   getApiV1AdminHooksByNameStatus,
 } from "../src";
-import type { CreatedKeyView, HookDesiredStatus } from "../src";
+import type { CreatedKeyView, HookDesiredStatus, KeyView, RotatedKeyView } from "../src";
+
+type PlaneGrant = Array<string> | null | undefined;
+export type KeyGrantReadback = Assert<Equal<KeyView["allowed_model"], PlaneGrant>>;
+export type CreatedKeyGrantReadback = Assert<Equal<CreatedKeyView["allowed_model"], PlaneGrant>>;
+export type RotatedKeyGrantReadback = Assert<Equal<RotatedKeyView["allowed_model"], PlaneGrant>>;
 
 export async function currentResponseTypes(): Promise<void> {
   const created = await postApiV1AdminKeys({ body: { name: "example" }, throwOnError: true });

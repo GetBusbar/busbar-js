@@ -35,7 +35,20 @@ export function clientGeneratorInput(specification) {
   stripRetiredAuth(input);
   for (const item of Object.values(input.paths ?? {})) {
     for (const method of ["get", "put", "post", "patch", "delete", "head", "options", "trace"]) {
-      stripRetiredAuth(item[method]);
+      const operation = item[method];
+      stripRetiredAuth(operation);
+      for (const [status, response] of Object.entries(operation?.responses ?? {})) {
+        const content = response.content;
+        const json = content?.["application/json"];
+        if (!/^2\d\d$/.test(status) || !json?.schema) continue;
+        const alternatives = Object.entries(content).filter(([type]) => type !== "application/json");
+        if (!alternatives.length || !alternatives.every(([, media]) => media.schema?.type === "string")) continue;
+        // The pinned generator picks one media type per status. Represent the
+        // JSON and text alternatives together in its derived input.
+        response.content = {
+          "application/json": { ...json, schema: { anyOf: [json.schema, { type: "string" }] } },
+        };
+      }
     }
   }
   if (input["x-busbar-exact-numbers"]) {

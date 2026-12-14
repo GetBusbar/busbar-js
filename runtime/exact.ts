@@ -28,6 +28,8 @@ export interface ExactPlan {
 export interface ExactOperation {
   responses: Record<string, ExactPlan>;
   bodylessStatuses?: number[];
+  jsonOrTextStatuses?: number[];
+  streamStatuses?: number[];
   jsonBody?: boolean;
   body?: ExactPlan;
   query?: ExactPlan;
@@ -491,8 +493,9 @@ function mergeHeaderInput(headers: Headers, input: unknown): void {
 
 export function prepareExactRequest(config: Record<string, any>, operation: ExactOperation): Record<string, any> {
   const { parseAs } = config;
-  if (parseAs !== undefined && parseAs !== "auto" && parseAs !== "json" && parseAs !== "text") {
-    throw new TypeError('Exact SDK responses support only parseAs "auto", "json", or "text"');
+  if (parseAs !== undefined && parseAs !== "auto" && parseAs !== "json" && parseAs !== "text" &&
+      !(parseAs === "stream" && operation.streamStatuses?.length)) {
+    throw new TypeError('Exact SDK responses support parseAs "auto", "json", or "text", and "stream" on streaming operations');
   }
   const result: Record<string, any> = {};
   for (const field of _URL_FIELDS)
@@ -539,6 +542,15 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
 ): Promise<T> {
   if (!result.response.ok) return result;
   const status = result.response.status;
+  if (operation.streamStatuses?.includes(status)) return result;
+  if (operation.jsonOrTextStatuses?.includes(status)) {
+    const mediaType = result.response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+    if (!mediaType || !/^application\/(?:json|[^/\s]+\+json)$/.test(mediaType)) {
+      if (typeof result.data === "string") return result;
+      // client-fetch skips parsing when Content-Length is zero.
+      return { ...result, data: await result.response.text() };
+    }
+  }
   if (status === 204 || operation.bodylessStatuses?.includes(status)) return { ...result, data: undefined };
   const plan = operation.responses[status] ?? operation.responses.default;
   if (!plan) return result;
@@ -889,11 +901,21 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const responseHooks = exactClient.interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
-  let release: (() => void) | undefined;
+  const releases: Array<() => void> = [];
   let latestResponse: Response | undefined;
   let hookFailed = false;
   let clientDone = false;
   const observedResponses = new Set<Response>();
+  const cancelDiscardedResponses = (selected?: Response) => {
+    const selectedBody = selected?.body;
+    for (const response of observedResponses) {
+      const body = response.body;
+      if (response !== selected && body && body !== selectedBody && !response.bodyUsed && !body.locked) {
+        // A cloned response can defer cancellation until its other branch finishes.
+        void body.cancel().catch(() => {});
+      }
+    }
+  };
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
     latestResponse = response;
@@ -901,10 +923,12 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     if (!interceptors) return adaptErrorResponse(response, operation);
 
     const state = acquireDispatcher(interceptors, getConfig);
-    release = () => {
-      release = undefined;
-      activeDispatches.delete(fetch);
-      requestDispatches.delete(request);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      if (activeDispatches.get(fetch) === dispatch) activeDispatches.delete(fetch);
+      if (requestDispatches.get(request) === dispatch) requestDispatches.delete(request);
       if (--state.pendingHooks === 0) {
         try { state.interceptors.eject(exactErrorDispatcher); }
         finally {
@@ -922,6 +946,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       fail() { hookFailed = true; },
       release,
     };
+    releases.push(release);
     activeDispatches.set(fetch, dispatch);
     requestDispatches.set(request, dispatch);
     return response;
@@ -931,6 +956,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       const result = await call(client, { fetch });
       clientDone = true;
       if (result.response) { latestResponse = result.response; observedResponses.add(result.response); }
+      cancelDiscardedResponses(result.response);
       if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
         if (result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
@@ -941,19 +967,13 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
-      for (const response of observedResponses) {
-        const body = response.body;
-        if (body && !response.bodyUsed && !body.locked) {
-          // A cloned response can defer cancellation until its other branch finishes.
-          void body.cancel().catch(() => {});
-        }
-      }
+      cancelDiscardedResponses();
       if (!clientDone && interceptors && !hookFailed && latestResponse && !latestResponse.ok && !adaptedResponses.has(latestResponse) && latestResponse.bodyUsed) {
         throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`);
       }
       throw error;
     } finally {
-      release?.();
+      for (const release of releases) release();
     }
   })() as unknown as P;
 }

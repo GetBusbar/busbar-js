@@ -23,8 +23,8 @@ export async function requestTypes(): Promise<void> {
   await postApiV1AdminHooks({ body: { name: "example", config: { kind: "tap", module: "example" } } });
   await putApiV1AdminHooksByName({ path: { name: "example" }, body: { config: { kind: "tap", module: "example" } } });
   await patchApiV1AdminHooksByNameSettings({ path: { name: "example" }, body: { settings: {} } });
-  await postApiV1AdminKeys({ body: { name: "example", group: null } });
-  await patchApiV1AdminKeysById({ path: { id: "example" }, body: { enabled: false, group: null } });
+  await postApiV1AdminKeys({ body: { name: "example", group: null, allowed_model: ["*"], allowed_widget: null } });
+  await patchApiV1AdminKeysById({ path: { id: "example" }, body: { enabled: false, group: null, allowed_model: [], allowed_widget: null } });
 
   await postApiV1AdminKeys({ body: { name: "example" }, headers: new Headers({ "Idempotency-Key": "retry-key" }) });
   await postApiV1AdminKeys({ body: { name: "example" }, headers: [["Idempotency-Key", "retry-key"]] });
@@ -35,4 +35,6 @@ export async function requestTypes(): Promise<void> {
   await postApiV1AdminKeys({ body: {} });
   // @ts-expect-error Legacy inline key limits are no longer accepted by the server.
   await postApiV1AdminKeys({ body: { name: "example", rpm_limit: 10 } });
+  // @ts-expect-error Plane grants require a list of strings or null.
+  await patchApiV1AdminKeysById({ path: { id: "example" }, body: { allowed_model: "*" } });
 }

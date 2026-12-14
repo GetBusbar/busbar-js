@@ -1721,6 +1721,7 @@ export type CoreViewTrustSubjects = {
  * 1.4.x fields (per-key budget, rate caps, budget_period) fail loudly.
  */
 export type CreateKeyReq = {
+    [key: `allowed_${string}`]: Array<string> | null | undefined;
     /**
      * Make this key an ADMIN credential (ADMIN-API r5 section 2.1): a scope ceiling and the verbs
      * held. Only a `full` principal may mint one, and an admin key carries no other grant.
@@ -1782,6 +1783,7 @@ export type CreateKeyReq = {
  * `issue`) each issued credential. The issued fields are absent on a token-only mint.
  */
 export type CreatedKeyView = {
+    [key: `allowed_${string}`]: Array<string> | null | undefined;
     /**
      * The admin grant (ADMIN-API r5 section 2.1): `{scope, verbs, verbs_all}`; `null` on a data-plane key.
      */
@@ -2968,6 +2970,7 @@ export type KeyUsageView = {
  * bound `groups:` entry (`null` = unlimited).
  */
 export type KeyView = {
+    [key: `allowed_${string}`]: Array<string> | null | undefined;
     /**
      * The admin grant (ADMIN-API r5 section 2.1): `{scope, verbs, verbs_all}`; `null` on a data-plane key.
      */
@@ -4638,6 +4641,7 @@ export type RollbackReq = {
  * prior token now rejected) or `secret` (a legacy hashed-secret key) is present.
  */
 export type RotatedKeyView = {
+    [key: `allowed_${string}`]: Array<string> | null | undefined;
     /**
      * The admin grant (ADMIN-API r5 section 2.1): `{scope, verbs, verbs_all}`; `null` on a data-plane key.
      */
@@ -5262,6 +5266,7 @@ export type UnitUsage = {
  * loaded plane's grant is an unknown member and refuses the body.
  */
 export type UpdateKeyReq = {
+    [key: `allowed_${string}`]: Array<string> | null | undefined;
     /**
      * The passthrough member sets (`upstream_credentials: passthrough`) this key may use bringing its own upstream key on the carrier those members read: the role binding's own `allow_caller_credential`. A list = those sets, `["*"]` = every such set, `[]` or absent none; no `allowed_<root term>` grant reaches such a set. Each name is a passthrough member set of the running configuration or `*`, else the mint or PATCH is refused 400 (BUSBAR-3188); a minter holding a mint ceiling may mint only what the ceiling's `allow_caller_credential` states. A view states `[]` on a key that holds none and `null` on a key that states no grant list.
      */
@@ -5957,7 +5962,7 @@ export type GetApiV1AdminAuditStreamResponses = {
     /**
      * The event stream
      */
-    200: AuditEventStream;
+    200: ReadableStream<Uint8Array>;
 };
 
 export type GetApiV1AdminAuditStreamResponse = GetApiV1AdminAuditStreamResponses[keyof GetApiV1AdminAuditStreamResponses];
@@ -10212,7 +10217,7 @@ export type GetApiV1AdminRecordsStreamResponses = {
     /**
      * The event stream
      */
-    200: RecordsEventStream;
+    200: ReadableStream<Uint8Array>;
 };
 
 export type GetApiV1AdminRecordsStreamResponse = GetApiV1AdminRecordsStreamResponses[keyof GetApiV1AdminRecordsStreamResponses];
@@ -10757,7 +10762,7 @@ export type GetMetricsResponses = {
     /**
      * The families
      */
-    200: MetricsDocument;
+    200: MetricsDocument | string;
 };
 
 export type GetMetricsResponse = GetMetricsResponses[keyof GetMetricsResponses];
@@ -10802,7 +10807,7 @@ export type GetMetricsHooksResponses = {
     /**
      * The families
      */
-    200: MetricsDocument;
+    200: MetricsDocument | string;
 };
 
 export type GetMetricsHooksResponse = GetMetricsHooksResponses[keyof GetMetricsHooksResponses];

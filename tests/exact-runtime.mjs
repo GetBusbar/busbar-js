@@ -39,6 +39,123 @@ function deferred() {
 }
 
 export function registerExactTests(sdk, { createClient, createConfig }) {
+  for (const operation of ["getMetrics", "getMetricsHooks"]) {
+    test(`${operation} decodes JSON and preserves negotiated text`, async () => {
+      const document = { families: [], cursor: null };
+      const exposition = "# HELP busbar_requests Total requests\n# TYPE busbar_requests counter\nbusbar_requests 1\n";
+      const cases = [
+        [undefined, undefined, exposition, exposition],
+        [undefined, "text/plain; version=0.0.4", exposition, exposition],
+        ["application/openmetrics-text", "application/openmetrics-text; version=1.0.0", exposition + "# EOF\n", exposition + "# EOF\n"],
+        ["application/json", "application/json; charset=utf-8", JSON.stringify(document), document],
+        ["application/json", "Application/Vnd.Busbar+Json; charset=utf-8", JSON.stringify(document), document],
+      ];
+      for (const [accept, contentType, body, expected] of cases) {
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async request => {
+            assert.equal(request.headers.get("accept"), accept ?? null);
+            const response = new Response(body);
+            if (contentType) response.headers.set("content-type", contentType);
+            else response.headers.delete("content-type");
+            return response;
+          },
+        }));
+        const result = await sdk[operation]({ client, headers: accept ? { Accept: accept } : undefined });
+        assert.deepEqual(result.data, expected);
+      }
+    });
+  }
+
+  const streamOperations = ["getApiV1AdminAuditStream", "getApiV1AdminRecordsStream"];
+  for (const operation of streamOperations) {
+    test(`${operation} delivers the first SSE event before EOF`, async () => {
+      const event = 'id: 1\nevent: audit\ndata: {"id":1}\n\n';
+      let cancelled = false;
+      let controller;
+      const body = new ReadableStream({
+        start(stream) {
+          controller = stream;
+          stream.enqueue(new TextEncoder().encode(event));
+        },
+        cancel() { cancelled = true; },
+      });
+      const response = new Response(body, { headers: { "content-type": "text/event-stream" } });
+      const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => response }));
+      const deadline = setTimeout(() => controller.error(new Error("SSE event was buffered waiting for EOF")), 2000);
+      let reader;
+      try {
+        const result = await sdk[operation]({ client, parseAs: "stream" });
+        assert.equal(result.response, response);
+        assert.equal(result.data, response.body);
+        assert.equal(response.bodyUsed, false);
+        reader = result.data.getReader();
+        const first = await reader.read();
+        assert.equal(first.done, false);
+        assert.equal(new TextDecoder().decode(first.value), event);
+      } finally {
+        clearTimeout(deadline);
+        if (reader) await reader.cancel();
+        else if (!body.locked && !response.bodyUsed) await body.cancel();
+      }
+      assert.equal(cancelled, true);
+    });
+
+    test(`${operation} exact-decodes HTTP 400 and default HTTP 503 JSON errors`, async () => {
+      const body = '{"error":{"code":"unavailable","details":{"cursor":9007199254740993}}}';
+      for (const status of [400, 503]) {
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(body, { status, headers: { "content-type": "application/json" } }),
+        }));
+        const result = await sdk[operation]({ client });
+        assert.equal(result.response.status, status);
+        assert.deepEqual(result.error, sdk.parseExactJson(body));
+        assert.equal(sdk.stringifyExactJson(result.error), body);
+      }
+    });
+  }
+
+  test("a successful response replacement cancels the original and preserves the chosen stream", async () => {
+    let cancelled = false;
+    const original = new Response(new ReadableStream({ cancel() { cancelled = true; } }));
+    const replacement = new Response("data: replacement\n\n", { headers: { "content-type": "text/event-stream" } });
+    const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => original }));
+    client.interceptors.response.use(response => {
+      assert.equal(response, original);
+      return replacement;
+    });
+    const result = await sdk.getApiV1AdminAuditStream({ client });
+    assert.equal(cancelled, true);
+    assert.equal(result.response, replacement);
+    assert.equal(result.data, replacement.body);
+    assert.equal(replacement.bodyUsed, false);
+    assert.equal(await replacement.text(), "data: replacement\n\n");
+  });
+
+  test("a response interceptor retry releases each dispatcher registration", async () => {
+    const body = '{"error":{"details":{"cursor":9007199254740993}}}';
+    let fetches = 0;
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => ++fetches === 1 ? new Response(null, { status: 503 }) : new Response(body, { status: 400 }),
+    }));
+    const hooks = client.interceptors.response;
+    const { use, clear } = hooks;
+    const retry = (response, request, options) => {
+      assert.equal(response.status, 503);
+      return options.fetch(request);
+    };
+    hooks.use(retry);
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(fetches, 2);
+    assert.equal(result.response.status, 400);
+    assert.equal(sdk.stringifyExactJson(result.error), body);
+    assert.deepEqual(hooks._fns, [retry]);
+    assert.equal(hooks.use, use);
+    assert.equal(hooks.clear, clear);
+  });
+
   test("a throwing response interceptor cancels the unread fetch body", async () => {
     const failure = new Error("response interceptor failed");
     let cancellations = 0;
