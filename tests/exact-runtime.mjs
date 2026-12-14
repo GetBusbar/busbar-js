@@ -782,23 +782,25 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
-  test("a saved clear before response traversal rejects an error parsed without exact decoding", async () => {
-    const response = new Response('{"seq":9007199254740993}', { status: 503 });
-    const client = clientFor(() => {
-      queueMicrotask(() => queueMicrotask(() => clear.call(hooks)));
-      return Promise.resolve(response);
-    });
-    const hooks = client.interceptors.response;
-    const { clear } = hooks;
-    hooks.use(() => assert.fail("the saved clear must run before traversal"));
+  for (const throwOnError of [false, true]) {
+    test(`a saved clear before response traversal rejects an error parsed without exact decoding (throwOnError=${throwOnError})`, async () => {
+      const response = new Response('{"seq":9007199254740993}', { status: 503 });
+      const client = clientFor(() => {
+        queueMicrotask(() => queueMicrotask(() => clear.call(hooks)));
+        return Promise.resolve(response);
+      });
+      const hooks = client.interceptors.response;
+      const { clear } = hooks;
+      hooks.use(() => assert.fail("the saved clear must run before traversal"));
 
-    await assert.rejects(sdk.getApiV1AdminInfo({ client }), {
-      name: "TypeError",
-      message: /consumed an error response before exact decoding \(HTTP 503\)/,
+      await assert.rejects(sdk.getApiV1AdminInfo({ client, throwOnError }), {
+        name: "TypeError",
+        message: /consumed an error response before exact decoding \(HTTP 503\)/,
+      });
+      assert.equal(response.bodyUsed, true);
+      assert.deepEqual(hooks._fns, []);
     });
-    assert.equal(response.bodyUsed, true);
-    assert.deepEqual(hooks._fns, []);
-  });
+  }
 
   test("facade response replacement reaches native error interceptors with exact tokens and identity", async () => {
     const original = new Response('{"seq":9007199254740993}', { status: 503 });

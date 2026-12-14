@@ -670,6 +670,7 @@ interface DispatcherState {
 interface Dispatch {
   operation: ExactOperation;
   track(response: Response): void;
+  fail(): void;
   release(): void;
 }
 
@@ -706,8 +707,17 @@ function trackingHook(hook: ResponseHook): ResponseHook {
       if (replacement) dispatch.track(replacement);
       return replacement;
     };
-    const result = hook.call(this, response, request, options);
-    return result && "then" in result ? result.then(track) : track(result);
+    const onError = (error: unknown) => {
+      dispatch.fail();
+      throw error;
+    };
+    let result: Response | Promise<Response>;
+    try {
+      result = hook.call(this, response, request, options);
+    } catch (error) {
+      return onError(error);
+    }
+    return result && "then" in result ? result.then(track, onError) : track(result);
   };
 }
 
@@ -881,9 +891,13 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
   let release: (() => void) | undefined;
+  let latestResponse: Response | undefined;
+  let hookFailed = false;
+  let clientDone = false;
   const observedResponses = new Set<Response>();
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
+    latestResponse = response;
     observedResponses.add(response);
     if (!interceptors) return adaptErrorResponse(response, operation);
 
@@ -905,7 +919,8 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     };
     const dispatch: Dispatch = {
       operation,
-      track(response) { observedResponses.add(response); },
+      track(response) { latestResponse = response; observedResponses.add(response); },
+      fail() { hookFailed = true; },
       release,
     };
     activeDispatches.set(fetch, dispatch);
@@ -915,7 +930,8 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   return (async () => {
     try {
       const result = await call(client, { fetch });
-      if (result.response) observedResponses.add(result.response);
+      clientDone = true;
+      if (result.response) { latestResponse = result.response; observedResponses.add(result.response); }
       if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
         if (result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
@@ -932,6 +948,9 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
           // A cloned response can defer cancellation until its other branch finishes.
           void body.cancel().catch(() => {});
         }
+      }
+      if (!clientDone && interceptors && !hookFailed && latestResponse && !latestResponse.ok && !adaptedResponses.has(latestResponse) && latestResponse.bodyUsed) {
+        throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`);
       }
       throw error;
     } finally {
