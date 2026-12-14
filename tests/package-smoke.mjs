@@ -12,6 +12,7 @@ import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import ts from "typescript";
 import { exactOperations } from "../scripts/exact.mjs";
+import { processStart } from "../scripts/generation-lock.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -83,6 +84,11 @@ function withGenerationLockFixture(run) {
   }
 }
 
+test("real process start lookup tolerates unavailable identity", () => {
+  const start = processStart(process.pid);
+  if (start !== undefined) assert.match(start, /^(proc|ps|windows):.+/);
+});
+
 test("generation lock reclaims a live PID with a different process start identity", () => {
   withGenerationLockFixture((work, exec) => {
     exec(`
@@ -91,9 +97,8 @@ test("generation lock reclaims a live PID with a different process start identit
       import { join } from "node:path";
       import { withGenerationLock } from "./scripts/generation-lock.mjs";
       const lock = ".busbar-js-generate-lock";
-      const start = await withGenerationLock(() =>
-        readFileSync(join(lock, readdirSync(lock)[0]), "utf8"));
-      assert.match(start, /^(proc|ps|windows):.+/);
+      const start = "proc:fixture:123";
+      const options = { processStart: () => start };
       const orphan = \`.busbar-js-generate-\${process.pid}-orphan\`;
       const owner = \`\${process.pid}-\${orphan}\`;
       mkdirSync(orphan);
@@ -105,11 +110,39 @@ test("generation lock reclaims a live PID with a different process start identit
         assert.equal(markers.length, 1);
         assert.notEqual(markers[0], owner);
         assert.equal(readFileSync(join(lock, markers[0]), "utf8"), start);
-      });
+      }, options);
       assert.equal(existsSync(lock), false);
     `);
   });
 });
+
+for (const start of ["proc:fixture:123", undefined]) {
+  test(`generation lock protects a live owner (identity: ${start})`, () => {
+    withGenerationLockFixture((_work, exec) => {
+      exec(`
+        import assert from "node:assert/strict";
+        import { existsSync, readdirSync, readFileSync } from "node:fs";
+        import { join } from "node:path";
+        import { withGenerationLock } from "./scripts/generation-lock.mjs";
+        const lock = ".busbar-js-generate-lock";
+        const start = ${JSON.stringify(start)};
+        const options = { processStart: () => start };
+        await withGenerationLock(async staging => {
+          const [owner] = readdirSync(lock);
+          const marker = join(lock, owner);
+          assert.equal(readFileSync(marker, "utf8"), start ?? "");
+          let ran = false;
+          await assert.rejects(withGenerationLock(() => { ran = true; }, options), /Timed out.*recorded owner PID/);
+          assert.equal(ran, false);
+          assert.deepEqual(readdirSync(lock), [owner]);
+          assert.equal(readFileSync(marker, "utf8"), start ?? "");
+          assert.equal(existsSync(staging), true);
+        }, options);
+        assert.equal(existsSync(lock), false);
+      `);
+    });
+  });
+}
 
 test("generation lock restores source and build backups after an interrupted publication", () => {
   withGenerationLockFixture((work, exec) => {
@@ -130,7 +163,7 @@ test("generation lock restores source and build backups after an interrupted pub
       await withGenerationLock(() => {
         assert.equal(readFileSync("src/published.txt", "utf8"), ".busbar-js-generate-backup");
         assert.equal(readFileSync("dist/published.txt", "utf8"), ".busbar-js-build-backup");
-      });
+      }, { processStart: () => undefined });
     `);
     for (const entry of [lock, join(work, orphan), join(work, ".busbar-js-generate-backup"), join(work, ".busbar-js-build-backup")]) {
       assert.equal(existsSync(entry), false, entry);
@@ -323,6 +356,8 @@ function stageProductionDependencies(cwd, destination, manifest) {
         staged.add(candidate);
         const metadata = packages[candidate];
         const source = join(cwd, candidate);
+        const installed = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
+        assert.equal(installed.version, metadata.version, `installed version of ${candidate} differs from package-lock.json`);
         const target = join(destination, candidate);
         mkdirSync(target, { recursive: true });
         // Keep dependency resolution inside the staged tree, including for nested packages.
@@ -349,6 +384,22 @@ function stageProductionDependencies(cwd, destination, manifest) {
 
   stageDependencies(manifest.dependencies, manifest.optionalDependencies, "");
 }
+
+test("dependency staging rejects a version mismatch with the lockfile", () => {
+  const work = mkdtempSync(join(tmpdir(), "busbar-dependency-version-"));
+  try {
+    const location = "node_modules/example";
+    mkdirSync(join(work, location), { recursive: true });
+    writeFileSync(join(work, location, "package.json"), JSON.stringify({ version: "2.0.0" }));
+    writeFileSync(join(work, "package-lock.json"), JSON.stringify({
+      packages: { [location]: { version: "1.0.0" } },
+    }));
+    const stage = () => stageProductionDependencies(work, join(work, "staged"), { dependencies: { example: "^1.0.0" } });
+    assert.throws(stage, /installed version of node_modules\/example differs from package-lock\.json/);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
 
 test("packed archive preserves the canonical schema and loads from CommonJS and ESM", () => {
   const work = mkdtempSync(join(tmpdir(), "busbar-package-"));

@@ -30,6 +30,7 @@ export interface ExactOperation {
   bodylessStatuses?: number[];
   jsonOrTextStatuses?: number[];
   textErrorStatuses?: number[];
+  textSuccess?: Record<number, string[] | null>;
   streamStatuses?: number[];
   jsonBody?: boolean;
   body?: ExactPlan;
@@ -583,6 +584,17 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
     }
   }
   if (status === 204 || operation.bodylessStatuses?.includes(status)) return { ...result, data: undefined };
+  const textValues = operation.textSuccess?.[status];
+  if (textValues !== undefined) {
+    const data = result.data;
+    if (typeof data !== "string" || data.length === 0 || result.response.headers.get("Content-Length") === "0") {
+      throw new TypeError(`${operationKey} expected a nonempty text body (HTTP ${status})`);
+    }
+    if (textValues && !textValues.includes(data)) {
+      throw new TypeError(`${operationKey} expected text matching ${JSON.stringify(textValues)} (HTTP ${status})`);
+    }
+    return result;
+  }
   const plan = operation.responses[status] ?? operation.responses.default;
   if (!plan) return result;
   if (result.data === undefined || result.response.headers.get("Content-Length") === "0" ||
@@ -737,6 +749,7 @@ interface Dispatch {
   deferredHooks?: ResponseHook[];
   traverse(hooks: ResponseHook[]): void;
   defer(hooks: ResponseHook[]): void;
+  owns(response: Response): boolean;
   track(response: Response): void;
   select(response: Response): void;
   fail(): void;
@@ -744,18 +757,26 @@ interface Dispatch {
 }
 
 const activeDispatches = new WeakMap<Fetcher, Dispatch>();
-const requestDispatches = new WeakMap<Request, Dispatch>();
+const requestDispatches = new WeakMap<Request, Set<Dispatch>>();
+const responseDispatches = new WeakMap<Response, Dispatch>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
 const facadeDispatchers = new WeakMap<Function, DispatcherState>();
 const nativeInterceptors = new WeakMap<Function, ResponseInterceptors>();
 const facadeWrappers = new WeakMap<ResponseInterceptors, WeakMap<ResponseHook, ResponseHook>>();
 
-function dispatchFor(request: Request, options: { fetch?: Fetcher }): Dispatch | undefined {
-  return requestDispatches.get(request) ?? (options.fetch && activeDispatches.get(options.fetch));
+function dispatchFor(response: Response, request: Request, options: { fetch?: Fetcher }): Dispatch | undefined {
+  const active = options.fetch && activeDispatches.get(options.fetch);
+  if (active?.owns(response)) return active;
+  // Hooks can replace fetch, even with another invocation's wrapper.
+  const owner = responseDispatches.get(response);
+  if (owner) return owner;
+  const candidates = requestDispatches.get(request);
+  if (candidates?.size === 1) return candidates.values().next().value;
+  return candidates?.size ? undefined : active;
 }
 
 function exactErrorDispatcher(response: Response, request: Request, options: { fetch?: Fetcher }): Response {
-  const dispatch = dispatchFor(request, options);
+  const dispatch = dispatchFor(response, request, options);
   if (!dispatch) return response;
   // An eject or use can replace the registration array while a traversal
   // still holds its previous iterator.
@@ -791,7 +812,7 @@ function appendErrorTail(hooks: ResponseHook[], state: DispatcherState) {
 const passResponse: ResponseHook = response => response;
 
 function exactErrorTailDispatcher(response: Response, request: Request, options: { fetch?: Fetcher }): Response {
-  const dispatch = dispatchFor(request, options);
+  const dispatch = dispatchFor(response, request, options);
   if (!dispatch?.deferredHooks) return response;
   const hooks = dispatch.deferredHooks;
   if (hooks[hooks.length - 1] !== exactErrorTailDispatcher) {
@@ -811,7 +832,7 @@ function finishErrorDispatch(response: Response, dispatch: Dispatch): Response {
 
 function trackingHook(hook: ResponseHook): ResponseHook {
   return function (this: unknown, response, request, options) {
-    const dispatch = dispatchFor(request, options);
+    const dispatch = dispatchFor(response, request, options);
     if (!dispatch) return hook.call(this, response, request, options);
     dispatch.track(response);
     const track = (replacement: Response) => {
@@ -922,7 +943,7 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
     }
     if (traversing) {
       yield (response, request, options) => {
-        const dispatch = dispatchFor(request, options);
+        const dispatch = dispatchFor(response, request, options);
         return dispatch ? finishErrorDispatch(response, dispatch) : response;
       };
     }
@@ -991,7 +1012,7 @@ function trackLateForwardedHooks(hooks: ResponseHook[], index: number, dispatch:
     if (!hook || hook === exactErrorTailDispatcher) return;
     const tracked = trackingHook(hook);
     const trampoline: ResponseHook = (response, request, options) => {
-      if (dispatchFor(request, options) !== dispatch) return hook(response, request, options);
+      if (dispatchFor(response, request, options) !== dispatch) return hook(response, request, options);
       hooks[index] = hook;
       slot = undefined;
       return Promise.resolve(tracked(response, request, options)).then(replacement => {
@@ -1216,12 +1237,18 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
 
     const state = acquireDispatcher(interceptors, getConfig);
     const traversed = new Set<ResponseHook[]>();
+    const trackedResponses = new Set<Response>();
+    const candidates = requestDispatches.get(request) ?? new Set<Dispatch>();
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
       if (activeDispatches.get(fetch) === dispatch) activeDispatches.delete(fetch);
-      if (requestDispatches.get(request) === dispatch) requestDispatches.delete(request);
+      candidates.delete(dispatch);
+      if (!candidates.size) requestDispatches.delete(request);
+      for (const tracked of trackedResponses) {
+        if (responseDispatches.get(tracked) === dispatch) responseDispatches.delete(tracked);
+      }
       for (const hooks of traversed) state.forwardedLists.get(hooks)!.active--;
       traversed.clear();
       dispatch.deferredHooks = undefined;
@@ -1250,14 +1277,24 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
         this.deferredHooks = hooks;
         tailDeferred = true;
       },
-      track(response) { latestResponse = response; observedResponses.add(response); },
+      owns(response) { return observedResponses.has(response); },
+      track(response) {
+        latestResponse = response;
+        observedResponses.add(response);
+        if (!released) {
+          trackedResponses.add(response);
+          responseDispatches.set(response, this);
+        }
+      },
       select: cancelDiscardedResponses,
       fail() { hookFailed = true; },
       release,
     };
     releases.push(release);
     activeDispatches.set(fetch, dispatch);
-    requestDispatches.set(request, dispatch);
+    candidates.add(dispatch);
+    requestDispatches.set(request, candidates);
+    dispatch.track(response);
     return response;
   };
   return (async () => {
@@ -1274,8 +1311,9 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
         }
         // Some clients return the final error response without reading its body.
         if (!result.response.bodyUsed && result.error === undefined) {
-          const error = await errorForClient(result.response, operation, false);
-          return { ...result, error: error || {} };
+          const error = (await errorForClient(result.response, operation, false)) || {};
+          if (hooks.throwOnError ?? getConfig?.call(client)?.throwOnError) throw error;
+          return { ...result, error };
         }
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);

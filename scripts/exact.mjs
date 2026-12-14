@@ -120,6 +120,7 @@ export function exactOperations(specification) {
     const bodylessStatuses = [];
     const jsonOrTextStatuses = [];
     const textErrorStatuses = [];
+    const textSuccess = {};
     const streamStatuses = [];
     for (const [status, response] of Object.entries(operation.responses ?? {})) {
       const content = response.content ?? {};
@@ -135,6 +136,11 @@ export function exactOperations(specification) {
       if (!mediaTypes.length) bodylessStatuses.push(Number(status));
       else if (json && mediaTypes.some(type => type !== "application/json")) jsonOrTextStatuses.push(Number(status));
       else if (!json && Object.hasOwn(content, "text/event-stream")) streamStatuses.push(Number(status));
+      else if (mediaTypes.length === 1 && Object.hasOwn(content, "text/plain")) {
+        const schema = content["text/plain"].schema;
+        textSuccess[status] = typeof schema?.const === "string" ? [schema.const]
+          : schema?.enum?.filter(value => typeof value === "string") ?? null;
+      }
     }
     const request = operation.requestBody?.content?.["application/json"]?.schema;
     const body = exactPlan(request, specification);
@@ -149,6 +155,7 @@ export function exactOperations(specification) {
       ...(bodylessStatuses.length ? { bodylessStatuses } : {}),
       ...(jsonOrTextStatuses.length ? { jsonOrTextStatuses } : {}),
       ...(textErrorStatuses.length ? { textErrorStatuses } : {}),
+      ...(Object.keys(textSuccess).length ? { textSuccess } : {}),
       ...(streamStatuses.length ? { streamStatuses } : {}),
       ...(request ? { jsonBody: true } : {}),
       ...(body ? { body } : {}),

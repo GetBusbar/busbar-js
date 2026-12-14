@@ -13,11 +13,11 @@ export const dist = join(root, "dist");
 export const distBackup = join(root, ".busbar-js-build-backup");
 const stagingPattern = /^\.busbar-js-generate-(\d+)-[a-zA-Z0-9]+$/;
 
-export async function withGenerationLock(action) {
+export async function withGenerationLock(action, { processStart: lookupStart = processStart } = {}) {
   const staging = mkdtempSync(join(root, `.busbar-js-generate-${process.pid}-`));
   let release;
   try {
-    release = await acquireLock(staging);
+    release = await acquireLock(staging, lookupStart);
     // Recover a publisher killed between renames before opening any sources.
     recoverDirectory(destination, backup);
     recoverDirectory(dist, distBackup);
@@ -58,7 +58,7 @@ function isDead(pid) {
   }
 }
 
-function processStart(pid) {
+export function processStart(pid) {
   if (process.platform === "linux") {
     try {
       const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -85,7 +85,7 @@ function processStart(pid) {
   }
 }
 
-function isStaleOwner(pid, marker) {
+function isStaleOwner(pid, marker, lookupStart) {
   if (isDead(pid)) return true;
   let ownerStart;
   try {
@@ -94,7 +94,7 @@ function isStaleOwner(pid, marker) {
     return false;
   }
   if (!ownerStart) return false;
-  const start = processStart(pid);
+  const start = lookupStart(pid);
   // A fallback to a different clock cannot establish that the PID was reused.
   const source = ownerStart.slice(0, ownerStart.indexOf(":") + 1);
   return Boolean(source && start?.startsWith(source) && start !== ownerStart);
@@ -117,7 +117,7 @@ function removeEmptyLock() {
   }
 }
 
-async function acquireLock(staging) {
+async function acquireLock(staging, lookupStart) {
   const timeout = Number(process.env.BUSBAR_JS_LOCK_TIMEOUT_MS ?? 30_000);
   assert(Number.isSafeInteger(timeout) && timeout >= 0, "BUSBAR_JS_LOCK_TIMEOUT_MS must be a nonnegative integer");
   const deadline = performance.now() + timeout;
@@ -125,7 +125,7 @@ async function acquireLock(staging) {
   const candidate = join(staging, "lock");
   const owner = `${process.pid}-${basename(staging)}`;
   mkdirSync(candidate);
-  writeFileSync(join(candidate, owner), processStart(process.pid) ?? "", { flag: "wx" });
+  writeFileSync(join(candidate, owner), lookupStart(process.pid) ?? "", { flag: "wx" });
   let ownerPid;
   const timedOut = () => new Error(`Timed out after ${timeout} ms acquiring generation lock ${lock} (recorded owner PID: ${ownerPid ?? "unknown"})`);
   acquire: while (true) {
@@ -157,7 +157,7 @@ async function acquireLock(staging) {
       assert(Number.isSafeInteger(pid) && pid > 0 && !["lock", "backup"].includes(match[2].slice(".busbar-js-generate-".length)), `Invalid generation lock owner: ${entry}`);
       ownerPid = pid;
       const marker = join(lock, entry);
-      if (isStaleOwner(pid, marker)) {
+      if (isStaleOwner(pid, marker, lookupStart)) {
         rmSync(join(root, match[2]), { recursive: true, force: true });
         rmSync(marker, { force: true });
         continue;

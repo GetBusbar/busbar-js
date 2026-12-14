@@ -76,7 +76,10 @@ async function generate(output) {
         const childRole = role === "map" ? "plan" : planChildren[key];
         if (childRole) return `${JSON.stringify(key)}: ${planConstant(child, childRole)}`;
         const statusList = role === "operation" && ["bodylessStatuses", "jsonOrTextStatuses", "textErrorStatuses", "streamStatuses"].includes(key);
-        assert((statusList && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
+        const textSuccess = role === "operation" && key === "textSuccess" &&
+          Object.entries(child).every(([status, values]) => /^2\d\d$/.test(status) &&
+            (values === null || (Array.isArray(values) && values.every(value => typeof value === "string"))));
+        assert(textSuccess || (statusList && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
         return `${JSON.stringify(key)}: ${JSON.stringify(child)}`;
       }).join(", ")}}`;
     }
