@@ -73,12 +73,22 @@ function withPackageFixture(run) {
   }
 }
 
-test("pack-verified stages all inputs needed by package smoke", {
+test("pack-verified stages smoke inputs and isolates archives from npm's pack destination", {
   // The staged smoke run already has the archive from this command.
   skip: Boolean(process.env.BUSBAR_JS_PACKED_TARBALL),
 }, () => {
   withPackageFixture(work => {
-    execFileSync(process.execPath, ["scripts/pack-verified.mjs"], { cwd: work, stdio: "pipe" });
+    const external = join(work, "npm-pack-destination");
+    mkdirSync(external);
+    try {
+      execFileSync(process.execPath, ["scripts/pack-verified.mjs"], {
+        cwd: work,
+        env: { ...process.env, npm_config_pack_destination: external },
+        stdio: "pipe",
+      });
+    } finally {
+      assert.deepEqual(readdirSync(external), [], "npm's pack destination must stay empty");
+    }
     const archives = readdirSync(work).filter(name => name.endsWith(".tgz"));
     assert.equal(archives.length, 1, "pack-verified must publish one verified archive");
   });

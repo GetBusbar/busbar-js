@@ -24,13 +24,13 @@ await withGenerationLock(staging => {
   const useNode = /\.[cm]?js$/i.test(npmCli ?? "");
   const useCmd = !useNode && process.platform === "win32";
   const npm = useNode ? process.execPath : useCmd ? "npm.cmd" : "npm";
-  const args = ["pack", "--ignore-scripts", "--json"];
+  const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${staging}"` : staging];
   if (useNode) args.unshift(npmCli);
   const archives = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd, encoding: "utf8" }));
   assert.equal(archives.length, 1, "expected exactly one npm archive");
   const [{ filename }] = archives;
   assert(filename?.endsWith(".tgz") && filename === basename(filename), "invalid npm archive filename");
-  const archive = join(cwd, filename);
+  const archive = join(staging, filename);
   execFileSync(process.execPath, ["--test", "tests/package-smoke.mjs"], {
     cwd,
     env: { ...process.env, BUSBAR_JS_PACKED_TARBALL: archive },

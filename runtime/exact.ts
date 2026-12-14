@@ -1322,7 +1322,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
         // Some clients return the final error response without reading its body.
         if (!result.response.bodyUsed) {
           const error = (await errorForClient(result.response, operation, false)) || {};
-          if (hooks.throwOnError ?? getConfig?.call(client)?.throwOnError) throw error;
+          if (hooks.throwOnError) throw error;
           return { ...result, error };
         }
       }

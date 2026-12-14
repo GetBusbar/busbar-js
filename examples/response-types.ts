@@ -29,16 +29,20 @@ export async function responseTypes(): Promise<void> {
   void kinds;
 }
 
-export async function throwOnErrorResponseTypes(client: Client): Promise<void> {
+export async function throwOnErrorResponseTypes(client: Client, shouldThrow: boolean): Promise<void> {
   const defaults = await getApiV1AdminInfo();
   const withClient = await getApiV1AdminInfo({ client });
   const inferred = await getApiV1AdminInfo({ client, throwOnError: true });
   const explicit = await getApiV1AdminInfo<true>({ client, throwOnError: true });
+  const dynamic = await getApiV1AdminInfo({ throwOnError: shouldThrow });
+  const explicitDynamic = await getApiV1AdminInfo<boolean>({ client, throwOnError: shouldThrow });
   const success: [InfoView, InfoView] = [inferred.data, explicit.data];
   const fallible: [
     Assert<Equal<typeof defaults.data, InfoView | undefined>>,
     Assert<Equal<typeof withClient.data, InfoView | undefined>>,
-  ] = [true, true];
+    Assert<Equal<typeof dynamic.data, InfoView | undefined>>,
+    Assert<Equal<typeof explicitDynamic.data, InfoView | undefined>>,
+  ] = [true, true, true, true];
   void [success, fallible, defaults.error, withClient.error];
 
   // @ts-expect-error Explicit true requires options.

@@ -1678,6 +1678,39 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("an unread custom-client HTTP 502 uses the throwOnError policy captured at call entry", async () => {
+    const body = '{"seq":9007199254740993}';
+    const response = new Response(body, { status: 502, headers: { "Content-Type": "application/json" } });
+    const started = deferred();
+    const fetchGate = deferred();
+    const base = clientFor(async () => {
+      started.resolve();
+      await fetchGate.promise;
+      return response;
+    });
+    const client = {
+      getConfig: base.getConfig,
+      setConfig: base.setConfig,
+      async get(options) {
+        const request = new Request("https://admin.example/api/v1/admin/info");
+        const final = await options.fetch(request);
+        assert.equal(final.bodyUsed, false);
+        return { request, response: final };
+      },
+    };
+    assert.equal(client.getConfig().throwOnError, undefined);
+    const pending = sdk.getApiV1AdminInfo({ client });
+    try {
+      await Promise.race([started.promise, pending]);
+      client.setConfig({ throwOnError: true });
+    } finally {
+      fetchGate.resolve();
+    }
+    const result = await pending;
+    assert.equal(result.response, response);
+    assert.deepEqual(result.error, sdk.parseExactJson(body));
+  });
+
   test("custom clients without response interceptors can return unread errors", async () => {
     const body = '{"seq":9007199254740993}';
     for (const mediaType of ["application/problem+json", "text/plain"]) {

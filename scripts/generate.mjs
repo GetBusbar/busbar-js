@@ -122,7 +122,7 @@ async function generate(output) {
         streamResponses.set(`${responseType}s`, exactOperation.streamStatuses);
       }
       const acceptedOptions = streaming ? `Omit<${optionsType}, "parseAs"> & { parseAs?: "auto" | "stream" }` : optionsType;
-      const requiredFlag = '{ throwOnError: true }';
+      const requiredFlag = '{ throwOnError: ThrowOnError }';
       edits.push({
         start: parameter.getStart(source), end: parameter.end,
         text: parameter.questionToken
