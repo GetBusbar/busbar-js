@@ -24,7 +24,7 @@ npm install @busbar/busbar-admin
 ## Usage
 
 Authenticate with `Authorization: Bearer <admin token>`. The canonical
-`openapi.json` snapshot pinned to engine revision `9e99db22` and the generated
+`openapi.json` snapshot pinned to engine revision `9e99db22c8c1e9d02b099f3660a2f9749e42fe30` and the generated
 SDK both declare `bearerAuth` as the sole authentication scheme.
 
 Create a client with your endpoint and token, then call `GET /info` (see
@@ -42,8 +42,7 @@ const client = createClient(
   }),
 );
 
-const { data, error } = await getApiV1AdminInfo({ client });
-if (error !== undefined) throw error;
+const { data } = await getApiV1AdminInfo({ client, throwOnError: true });
 
 // `data` is typed as InfoView.
 const info: InfoView = data;

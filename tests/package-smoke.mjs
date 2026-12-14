@@ -61,7 +61,7 @@ function withPackageFixture(run) {
   try {
     const root = fileURLToPath(new URL("..", import.meta.url));
     for (const name of [
-      "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json",
+      "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json", ".busbar-engine-rev",
       "openapi-ts.config.ts", "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "bench", "examples", "tests",
     ]) {
       cpSync(join(root, name), join(work, name), { recursive: true });
@@ -481,6 +481,7 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     assert(entries.has("dist/index.js"));
     assert(entries.has("dist/package.json"));
     assert(entries.has("openapi.json"));
+    assert(!entries.has(".busbar-engine-rev"), "Engine revision marker is a staging input");
     assert(entries.has(pkg.types.replace(/^\.\//, "")));
     const packedManifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
     assert.deepEqual(packedManifest.dependencies, pkg.dependencies);
@@ -492,9 +493,29 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     const packed = readFileSync(join(installed, "openapi.json"));
     assert.deepEqual(packed, canonical);
     const readme = readFileSync(join(cwd, "README.md"), "utf8");
+    const marker = join(cwd, ".busbar-engine-rev");
+    assert.ok(existsSync(marker), "missing .busbar-engine-rev");
+    const revision = readFileSync(marker, "utf8").trim();
+    assert.match(revision, /^[0-9a-f]{40}$/, ".busbar-engine-rev must contain a full lowercase Git SHA");
+    const documentedRevision = readme.match(/pinned to engine revision\s+`([0-9a-f]{40})`/)?.[1];
+    assert.ok(documentedRevision, "README must pin the full Engine source revision");
+    assert.equal(revision, documentedRevision, ".busbar-engine-rev differs from the README Engine revision");
     const digest = readme.match(/native schema \(SHA-256\s+`([0-9a-f]{64})`\)/)?.[1];
     assert.ok(digest, "README must pin the schema SHA-256");
     assert.equal(createHash("sha256").update(packed).digest("hex"), digest);
+
+    const packedReadme = readFileSync(join(installed, "README.md"), "utf8");
+    const quickstart = packedReadme.match(/## Usage[\s\S]*?```ts\r?\n([\s\S]*?)```/)?.[1];
+    assert.ok(quickstart, "README must include a TypeScript quickstart");
+    const quickstartPath = join(installed, "quickstart.mts");
+    writeFileSync(quickstartPath, quickstart);
+    const program = ts.createProgram([quickstartPath], {
+      strict: true, noEmit: true, skipLibCheck: true,
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext,
+    });
+    assert.deepEqual(ts.getPreEmitDiagnostics(program).map(diagnostic =>
+      ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), [], "README quickstart must typecheck");
+
     // The generator derives names from the HTTP method and route, including
     // a "By" prefix on path parameters.
     const operations = [...exactOperations(JSON.parse(packed)).keys()].map(key =>

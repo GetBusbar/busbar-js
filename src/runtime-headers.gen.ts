@@ -19,5 +19,5 @@ export function normalizeHeaders(headers: Config["headers"]): Record<string, unk
     values.forEach((value, name) => { result[name] = value; });
     return result;
   }
-  return headers as Record<string, unknown>;
+  return Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== undefined));
 }

@@ -1355,19 +1355,85 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
 export function registerAuditRegressions(sdk, { createClient, createConfig }) {
   const clientFor = fetch => createClient(createConfig({ baseUrl: "https://admin.example", fetch }));
 
-  test("a request interceptor cannot disable the captured throwOnError policy for HTTP 502", async () => {
-    const body = '{"error":{"code":"unavailable","message":"later"},"seq":9007199254740993}';
-    const client = clientFor(async () => new Response(body, {
-      status: 502, headers: { "Content-Type": "application/json" },
-    }));
-    client.interceptors.request.use((request, options) => {
-      options.throwOnError = false;
-      return request;
+  const errorBody = '{"error":{"code":"unavailable","message":"later"},"seq":9007199254740993}';
+  const unavailable = () => new Response(errorBody, {
+    status: 502, headers: { "Content-Type": "application/json" },
+  });
+
+  for (const policy of [false, true, undefined]) {
+    test(`a request interceptor cannot change the captured HTTP throw policy (${policy})`, async () => {
+      const response = unavailable();
+      const client = clientFor(async () => response);
+      client.interceptors.request.use((request, options) => {
+        options.throwOnError = !policy;
+        return request;
+      });
+      const call = sdk.getApiV1AdminInfo({ client, ...(policy === undefined ? {} : { throwOnError: policy }) });
+      const expected = sdk.parseExactJson(errorBody);
+      if (policy) {
+        await assert.rejects(call, error => {
+          assert.deepEqual(error, expected);
+          return true;
+        });
+      } else {
+        const result = await call;
+        assert.equal(result.response, response);
+        assert.deepEqual(result.error, expected);
+      }
     });
-    await assert.rejects(sdk.getApiV1AdminInfo({ client, throwOnError: true }), error => {
-      assert.deepEqual(error, sdk.parseExactJson(body));
-      return true;
+  }
+
+  for (const throwOnError of [false, true]) {
+    test(`interceptor-selected fetch preserves exact HTTP 502 decoding (throwOnError=${throwOnError})`, async () => {
+      const response = unavailable();
+      const client = clientFor(() => assert.fail("the interceptor replaced this fetch"));
+      client.interceptors.request.use((request, options) => {
+        options.fetch = async () => response;
+        return request;
+      });
+      const call = sdk.getApiV1AdminInfo({ client, throwOnError });
+      const expected = sdk.parseExactJson(errorBody);
+      if (throwOnError) {
+        await assert.rejects(call, error => {
+          assert.deepEqual(error, expected);
+          return true;
+        });
+      } else {
+        const result = await call;
+        assert.equal(result.response, response);
+        assert.deepEqual(result.error, expected);
+      }
     });
+
+    test(`interceptor-wrapped fetch propagates network rejection (throwOnError=${throwOnError})`, async () => {
+      const failure = new Error("network disconnected");
+      const client = clientFor(async () => { throw failure; });
+      client.interceptors.request.use((request, options) => {
+        const originalFetch = options.fetch;
+        options.fetch = request => originalFetch(request);
+        return request;
+      });
+      await assert.rejects(sdk.getApiV1AdminInfo({ client, throwOnError }), error => error === failure);
+    });
+  }
+
+  test("generated JSON content type survives undefined headers and honors explicit deletion", async () => {
+    for (const [headers, contentType] of [
+      [{ "Content-Type": undefined }, "application/json"],
+      [{ "content-type": undefined }, "application/json"],
+      [{ "Content-Type": null }, "text/plain;charset=UTF-8"],
+      [{ "content-type": null }, "text/plain;charset=UTF-8"],
+      [new Headers({ "Content-Type": "application/custom+json" }), "application/custom+json"],
+      [[["content-type", "application/custom+json"]], "application/custom+json"],
+    ]) {
+      let sentContentType;
+      const client = clientFor(async request => {
+        sentContentType = request.headers.get("content-type");
+        return Response.json({});
+      });
+      await sdk.postApiV1AdminKeys({ client, headers, body: { name: "key" }, throwOnError: true });
+      assert.equal(sentContentType, contentType);
+    }
   });
 
   test("generated mutations invoke an overridden client method with its original receiver", async () => {

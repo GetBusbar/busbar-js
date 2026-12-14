@@ -1,6 +1,7 @@
 // Generated from runtime/exact.ts by scripts/generate.mjs.
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
 import { jsonBodySerializer } from "@hey-api/client-fetch";
+import type { RequestResult } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 import { isHeadersLike } from "./runtime-headers.gen";
 
@@ -568,12 +569,7 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
     if (text === undefined) throw new TypeError("Expected a JSON value");
     return text;
   };
-  const fetcher = config.fetch ?? globalThis.fetch;
-  result.fetch = (request: Request) => {
-    if (selector !== undefined && request.headers.has(selector) !== selected)
-      throw new TypeError(`Request interceptor changed ${selector} presence after the JSON body was serialized`);
-    return fetcher(request);
-  };
+  result.fetch = config.fetch ?? globalThis.fetch;
   return result;
 }
 
@@ -728,6 +724,35 @@ function installErrorAdapter(response: Response, operation: ExactOperation, onRe
 }
 
 type Fetcher = (request: Request) => Promise<Response>;
+type TransportOptions = { fetch: Fetcher; throwOnError: false };
+type RequestHook = (request: Request, options: TransportOptions) => Request | Promise<Request>;
+type RequestInterceptors = { _fns?: RequestHook[]; eject(hook: RequestHook): void };
+
+const protectTransport = new WeakMap<Fetcher, (options: TransportOptions) => void>();
+const pendingRequests = new WeakMap<RequestInterceptors, number>();
+const protectRequestTransport: RequestHook = (request, options) => {
+  protectTransport.get(options.fetch)?.(options);
+  return request;
+};
+
+function acquireRequestTransport(interceptors?: RequestInterceptors) {
+  if (!Array.isArray(interceptors?._fns) || typeof interceptors.eject !== "function") return;
+  // client-fetch spreads the input options before running request hooks. Install
+  // the accessors on that local copy, ahead of the first user hook.
+  if (interceptors._fns[0] !== protectRequestTransport) {
+    interceptors._fns = [protectRequestTransport, ...interceptors._fns];
+  }
+  pendingRequests.set(interceptors, (pendingRequests.get(interceptors) ?? 0) + 1);
+  return () => {
+    const remaining = pendingRequests.get(interceptors)! - 1;
+    if (remaining) pendingRequests.set(interceptors, remaining);
+    else {
+      pendingRequests.delete(interceptors);
+      interceptors.eject(protectRequestTransport);
+    }
+  };
+}
+
 type ResponseHook = (response: Response, request: Request, options: { fetch?: Fetcher }) => Response | Promise<Response>;
 /** Forwarding response interceptors can expose the collection that traverses their hooks. */
 export const EXACT_RESPONSE_INTERCEPTORS = Symbol.for("busbar.exactResponseInterceptors");
@@ -1204,11 +1229,14 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
   return state;
 }
 
-export function withExactResponse<C, P extends Promise<{ data?: unknown; error?: unknown; response: Response }>>(
-  client: C, call: (client: C, transport: { fetch: Fetcher }) => P,
+export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
+  client: C, call: (client: C, transport: TransportOptions) => RequestResult<T, unknown, false>,
   operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
-): P {
-  const exactClient = client as { getConfig?: Function; interceptors?: { response?: ResponseInterceptors } };
+): RequestResult<T, unknown, ThrowOnError> {
+  const exactClient = client as { getConfig?: Function; interceptors?: { request?: RequestInterceptors; response?: ResponseInterceptors } };
+  const throwOnError = hooks.throwOnError;
+  const selector = operation.body?.selectHeader;
+  const selected = selector !== undefined && new Headers(hooks.headers).has(selector);
   const responseHooks = exactClient.interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
@@ -1246,8 +1274,11 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
       if (response !== selected && response.body !== selectedBody) cancelDiscardedBody(response);
     }
   };
-  const fetch: Fetcher = async request => {
-    const response = await fetcher(request);
+  const dispatchFetch = async (request: Request, delegate: Fetcher, fetch: Fetcher) => {
+    if (selector !== undefined && request.headers.has(selector) !== selected) {
+      throw new TypeError(`Request interceptor changed ${selector} presence after the JSON body was serialized`);
+    }
+    const response = await delegate(request);
     if (invocationClosed) {
       cancelDiscardedBody(response);
       return response;
@@ -1322,9 +1353,38 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
     dispatch.track(response);
     return response;
   };
+  const wrapFetch = (delegate: Fetcher): Fetcher => {
+    // Interceptors can wrap a fetch value they read before replacing it. Only
+    // the current value owns dispatch, so calling a saved value cannot recurse.
+    const wrapped: Fetcher = request => wrapped === selectedFetch
+      ? dispatchFetch(request, delegate, wrapped)
+      : delegate(request);
+    return wrapped;
+  };
+  const fetch = wrapFetch(fetcher);
+  let selectedFetch = fetch;
+  protectTransport.set(fetch, options => {
+    Object.defineProperties(options, {
+      fetch: {
+        enumerable: true,
+        configurable: false,
+        get: () => selectedFetch,
+        set(next: Fetcher) {
+          if (next !== selectedFetch) selectedFetch = wrapFetch(next);
+        },
+      },
+      throwOnError: {
+        enumerable: true,
+        configurable: false,
+        get: () => false,
+        set() {},
+      },
+    });
+  });
+  const releaseRequestTransport = acquireRequestTransport(exactClient.interceptors?.request);
   return (async () => {
     try {
-      const result = await call(client, { fetch });
+      const result = await call(client, { fetch, throwOnError: false });
       clientDone = true;
       selectedResponse = result.response;
       if (selectedResponse) observedResponses.add(selectedResponse);
@@ -1336,10 +1396,10 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
         }
         // Some clients return the final error response without reading its body.
         const error = (await errorForClient(result.response, operation, false)) || {};
-        if (hooks.throwOnError) throw error;
+        if (throwOnError) throw error;
         return { ...result, error };
       }
-      if (!result.response.ok && hooks.throwOnError) throw result.error;
+      if (!result.response.ok && throwOnError) throw result.error;
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
       selectedResponse = undefined;
@@ -1349,9 +1409,11 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
       throw error;
     } finally {
       invocationClosed = true;
+      protectTransport.delete(fetch);
+      releaseRequestTransport?.();
       for (const adapter of installedAdapters.values()) adapter.restore();
       cancelDiscardedResponses(selectedResponse);
       for (const release of releases) release();
     }
-  })() as unknown as P;
+  })() as RequestResult<T, unknown, ThrowOnError>;
 }

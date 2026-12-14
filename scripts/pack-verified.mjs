@@ -11,7 +11,7 @@ const destination = resolve(process.argv[2] ?? root);
 await withGenerationLock(staging => {
   const cwd = join(staging, "package");
   for (const name of [
-    "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json",
+    "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json", ".busbar-engine-rev",
     "openapi-ts.config.ts", "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "tests", "bench", "examples",
   ]) {
     cpSync(join(root, name), join(cwd, name), { recursive: true });

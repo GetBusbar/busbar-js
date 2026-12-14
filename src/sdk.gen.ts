@@ -683,7 +683,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 export const getApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAdminAuthData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact9);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAdminAuthResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAdminAuthResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAdminAuthResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -706,7 +706,7 @@ export const getApiV1AdminAdminAuth = async <ThrowOnError extends boolean = fals
 export const putApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAdminAuthData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact16);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAdminAuthResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PutApiV1AdminAdminAuthResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAdminAuthResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -732,7 +732,7 @@ export const putApiV1AdminAdminAuth = async <ThrowOnError extends boolean = fals
 export const getApiV1AdminAudit = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact27);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAuditResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -756,7 +756,7 @@ export const getApiV1AdminAudit = async <ThrowOnError extends boolean = false>(.
 export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact33);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAuditHeadResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -780,7 +780,7 @@ export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = fals
 export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact40);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAuditKeysResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -804,7 +804,7 @@ export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = fals
 export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact63);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAuditRangeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -828,7 +828,7 @@ export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = fal
 export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = false>(...[options]: [options?: Omit<Options<GetApiV1AdminAuditStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact65);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditStreamResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAuditStreamResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditStreamResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -851,7 +851,7 @@ export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = fa
 export const getApiV1AdminAuth = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuthData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact69);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuthResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminAuthResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuthResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -874,7 +874,7 @@ export const getApiV1AdminAuth = async <ThrowOnError extends boolean = false>(..
 export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact76);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminAuthCacheFlushResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -901,7 +901,7 @@ export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean 
 export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact78);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminChainBreakResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -925,7 +925,7 @@ export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = fa
 export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact84);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminCommitUpgradeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -951,7 +951,7 @@ export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean =
 export const getApiV1AdminConfig = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact110);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminConfigResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -974,7 +974,7 @@ export const getApiV1AdminConfig = async <ThrowOnError extends boolean = false>(
 export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact116);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminConfigApplyResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1000,7 +1000,7 @@ export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = f
 export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact123);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminConfigDiffResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1023,7 +1023,7 @@ export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = fal
 export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact127);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminConfigReloadResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1046,7 +1046,7 @@ export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = 
 export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact133);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminConfigRollbackResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1072,7 +1072,7 @@ export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean 
 export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact137);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminConfigSettingsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1095,7 +1095,7 @@ export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
 export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact148);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PutApiV1AdminConfigSettingsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1122,7 +1122,7 @@ export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
 export const getApiV1AdminConfigTree = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigTreeData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact155);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigTreeResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminConfigTreeResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigTreeResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1145,7 +1145,7 @@ export const getApiV1AdminConfigTree = async <ThrowOnError extends boolean = fal
 export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact159);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminConfigValidateResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1171,7 +1171,7 @@ export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean 
 export const getApiV1AdminConfigVersions = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigVersionsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminConfigVersionsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1194,7 +1194,7 @@ export const getApiV1AdminConfigVersions = async <ThrowOnError extends boolean =
 export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact173);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminConfigVersionsByVResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1217,7 +1217,7 @@ export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolea
 export const getApiV1AdminGroups = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminGroupsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact197);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminGroupsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1240,7 +1240,7 @@ export const getApiV1AdminGroups = async <ThrowOnError extends boolean = false>(
 export const postApiV1AdminGroups = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminGroupsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact208);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminGroupsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminGroupsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminGroupsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1266,7 +1266,7 @@ export const postApiV1AdminGroups = async <ThrowOnError extends boolean = false>
 export const deleteApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact210);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminGroupsByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, DeleteApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminGroupsByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1289,7 +1289,7 @@ export const deleteApiV1AdminGroupsByName = async <ThrowOnError extends boolean 
 export const getApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact212);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1312,7 +1312,7 @@ export const getApiV1AdminGroupsByName = async <ThrowOnError extends boolean = f
 export const patchApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact217);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminGroupsByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PatchApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminGroupsByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1338,7 +1338,7 @@ export const patchApiV1AdminGroupsByName = async <ThrowOnError extends boolean =
 export const putApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact220);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminGroupsByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PutApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminGroupsByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1364,7 +1364,7 @@ export const putApiV1AdminGroupsByName = async <ThrowOnError extends boolean = f
 export const getApiV1AdminGroupsByNameUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameUsageData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact223);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameUsageResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminGroupsByNameUsageResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameUsageResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1387,7 +1387,7 @@ export const getApiV1AdminGroupsByNameUsage = async <ThrowOnError extends boolea
 export const getApiV1AdminHooks = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminHooksData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact227);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminHooksResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1410,7 +1410,7 @@ export const getApiV1AdminHooks = async <ThrowOnError extends boolean = false>(.
 export const postApiV1AdminHooks = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminHooksData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact233);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminHooksResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminHooksResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminHooksResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1436,7 +1436,7 @@ export const postApiV1AdminHooks = async <ThrowOnError extends boolean = false>(
 export const deleteApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact210);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, DeleteApiV1AdminHooksByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1459,7 +1459,7 @@ export const deleteApiV1AdminHooksByName = async <ThrowOnError extends boolean =
 export const getApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact235);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminHooksByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1482,7 +1482,7 @@ export const getApiV1AdminHooksByName = async <ThrowOnError extends boolean = fa
 export const putApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact239);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PutApiV1AdminHooksByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1509,7 +1509,7 @@ export const putApiV1AdminHooksByName = async <ThrowOnError extends boolean = fa
 export const deleteApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact241);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1533,7 +1533,7 @@ export const deleteApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnErro
 export const putApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact244);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameAttachmentsByTargetResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PutApiV1AdminHooksByNameAttachmentsByTargetResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameAttachmentsByTargetResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1559,7 +1559,7 @@ export const putApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError e
 export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameHealthData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact247);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameHealthResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminHooksByNameHealthResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameHealthResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1582,7 +1582,7 @@ export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolea
 export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact251);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminHooksByNameSchemaResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1605,7 +1605,7 @@ export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolea
 export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact254);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PatchApiV1AdminHooksByNameSettingsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1631,7 +1631,7 @@ export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends bo
 export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact263);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminHooksByNameStatusResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1654,7 +1654,7 @@ export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolea
 export const getApiV1AdminInfo = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminInfoData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact284);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminInfoResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminInfoResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminInfoResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1677,7 +1677,7 @@ export const getApiV1AdminInfo = async <ThrowOnError extends boolean = false>(..
 export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminKeysData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact300);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKeysResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1700,7 +1700,7 @@ export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(..
 export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact311);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminKeysResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1726,7 +1726,7 @@ export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(o
 export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact315);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, DeleteApiV1AdminKeysByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1749,7 +1749,7 @@ export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = fa
 export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact317);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKeysByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1772,7 +1772,7 @@ export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false
 export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact321);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PatchApiV1AdminKeysByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1798,7 +1798,7 @@ export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = fal
 export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact325);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminKeysByIdRevokeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1821,7 +1821,7 @@ export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean 
 export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact329);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminKeysByIdRotateResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1844,7 +1844,7 @@ export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean 
 export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact333);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKeysByIdUsageResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1868,7 +1868,7 @@ export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = 
 export const getApiV1AdminKinds = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminKindsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact342);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKindsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1892,7 +1892,7 @@ export const getApiV1AdminKinds = async <ThrowOnError extends boolean = false>(.
 export const getApiV1AdminKindsByKindInstances = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact353);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKindsByKindInstancesResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1916,7 +1916,7 @@ export const getApiV1AdminKindsByKindInstances = async <ThrowOnError extends boo
 export const getApiV1AdminKindsByKindInstancesById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact394);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKindsByKindInstancesByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1940,7 +1940,7 @@ export const getApiV1AdminKindsByKindInstancesById = async <ThrowOnError extends
 export const getApiV1AdminKindsByKindInstancesByIdViewsByView = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdViewsByViewData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact400);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1964,7 +1964,7 @@ export const getApiV1AdminKindsByKindInstancesByIdViewsByView = async <ThrowOnEr
 export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact409);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminLedgerAmendRateHistoryResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -1991,7 +1991,7 @@ export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends 
 export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact422);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminLedgerCheckpointsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2015,7 +2015,7 @@ export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolea
 export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact428);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminLedgerMigrationResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2039,7 +2039,7 @@ export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean 
 export const getApiV1AdminLedgerRateHistory = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerRateHistoryData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact459);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerRateHistoryResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminLedgerRateHistoryResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerRateHistoryResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2063,7 +2063,7 @@ export const getApiV1AdminLedgerRateHistory = async <ThrowOnError extends boolea
 export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact471);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminLedgerReconciliationResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2087,7 +2087,7 @@ export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boo
 export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact478);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminLedgerTotalsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2110,7 +2110,7 @@ export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = f
 export const getApiV1AdminOpenapiJson = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminOpenapiJsonData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact480);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOpenapiJsonResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminOpenapiJsonResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOpenapiJsonResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2134,7 +2134,7 @@ export const getApiV1AdminOpenapiJson = async <ThrowOnError extends boolean = fa
 export const getApiV1AdminOperationsByKey = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminOperationsByKeyData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact486);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOperationsByKeyResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminOperationsByKeyResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOperationsByKeyResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2157,7 +2157,7 @@ export const getApiV1AdminOperationsByKey = async <ThrowOnError extends boolean 
 export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact490);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, DeleteApiV1AdminOverlayBySectionResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2181,7 +2181,7 @@ export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends bool
 export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact496);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminPlaneRecordWriteResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2207,7 +2207,7 @@ export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolea
 export const getApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact512);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminPluginsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2230,7 +2230,7 @@ export const getApiV1AdminPlugins = async <ThrowOnError extends boolean = false>
 export const postApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact519);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminPluginsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2256,7 +2256,7 @@ export const postApiV1AdminPlugins = async <ThrowOnError extends boolean = false
 export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact523);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminPluginsInspectResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2282,7 +2282,7 @@ export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean 
 export const postApiV1AdminPluginsReload = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminPluginsReloadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact527);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsReloadResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminPluginsReloadResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsReloadResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2305,7 +2305,7 @@ export const postApiV1AdminPluginsReload = async <ThrowOnError extends boolean =
 export const postApiV1AdminPluginsRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsRollbackData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact533);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsRollbackResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminPluginsRollbackResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsRollbackResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2331,7 +2331,7 @@ export const postApiV1AdminPluginsRollback = async <ThrowOnError extends boolean
 export const deleteApiV1AdminPluginsByFile = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminPluginsByFileData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact210);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminPluginsByFileResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, DeleteApiV1AdminPluginsByFileResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminPluginsByFileResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2354,7 +2354,7 @@ export const deleteApiV1AdminPluginsByFile = async <ThrowOnError extends boolean
 export const getApiV1AdminPluginsByFileSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsByFileSchemaData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact535);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsByFileSchemaResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminPluginsByFileSchemaResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsByFileSchemaResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2378,7 +2378,7 @@ export const getApiV1AdminPluginsByFileSchema = async <ThrowOnError extends bool
 export const postApiV1AdminPluginsByKindByNameReopen = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsByKindByNameReopenData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact537);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsByKindByNameReopenResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminPluginsByKindByNameReopenResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsByKindByNameReopenResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2402,7 +2402,7 @@ export const postApiV1AdminPluginsByKindByNameReopen = async <ThrowOnError exten
 export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminRecordsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact577);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminRecordsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2426,7 +2426,7 @@ export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>
 export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = false>(...[options]: [options?: Omit<Options<GetApiV1AdminRecordsStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact578);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsStreamResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminRecordsStreamResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsStreamResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2449,7 +2449,7 @@ export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = 
 export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminRestartData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact584);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminRestartResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2476,7 +2476,7 @@ export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false
 export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminTrustData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact591);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminTrustResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2500,7 +2500,7 @@ export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(.
 export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact595);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminTrustApproveResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2527,7 +2527,7 @@ export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = 
 export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact595);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminTrustRevokeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2553,7 +2553,7 @@ export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = f
 export const getApiV1AdminUsage = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminUsageData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact616);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminUsageResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminUsageResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminUsageResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2577,7 +2577,7 @@ export const getApiV1AdminUsage = async <ThrowOnError extends boolean = false>(.
 export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminVerifyData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact622);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminVerifyResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2601,7 +2601,7 @@ export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(
 export const getApiV1AdminWhoami = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminWhoamiData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact632);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminWhoamiResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetApiV1AdminWhoamiResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminWhoamiResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2625,7 +2625,7 @@ export const getApiV1AdminWhoami = async <ThrowOnError extends boolean = false>(
 export const postApiV1AdminByTermByNameApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminByTermByNameApproveData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact638);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminByTermByNameApproveResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, PostApiV1AdminByTermByNameApproveResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminByTermByNameApproveResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2651,7 +2651,7 @@ export const postApiV1AdminByTermByNameApprove = async <ThrowOnError extends boo
 export const getHealthz = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetHealthzData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact640);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetHealthzResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetHealthzResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetHealthzResponse, unknown, false>({
         url: '/healthz',
         ...options,
         headers: normalizeHeaders(options?.headers)
@@ -2668,7 +2668,7 @@ export const getHealthz = async <ThrowOnError extends boolean = false>(...[optio
 export const getLivez = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetLivezData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact641);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetLivezResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetLivezResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetLivezResponse, unknown, false>({
         url: '/livez',
         ...options,
         headers: normalizeHeaders(options?.headers)
@@ -2685,7 +2685,7 @@ export const getLivez = async <ThrowOnError extends boolean = false>(...[options
 export const getMetrics = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetMetricsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact654);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetMetricsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2708,7 +2708,7 @@ export const getMetrics = async <ThrowOnError extends boolean = false>(...[optio
 export const getMetricsHooks = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetMetricsHooksData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact654);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsHooksResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetMetricsHooksResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsHooksResponse, unknown, false>({
         security: [
             {
                 scheme: 'bearer',
@@ -2731,7 +2731,7 @@ export const getMetricsHooks = async <ThrowOnError extends boolean = false>(...[
 export const getReadyz = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetReadyzData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact640);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetReadyzResponse, unknown, ThrowOnError>({
+    return withExactResponse<Client, GetReadyzResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetReadyzResponse, unknown, false>({
         url: '/readyz',
         ...options,
         headers: normalizeHeaders(options?.headers)

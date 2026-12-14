@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@hey-api/openapi-ts";
 import ts from "typescript";
 import { exactOperations } from "./exact.mjs";
+import { patchSdkDispatch } from "./patch-sdk.mjs";
 import { clientGeneratorInput } from "./schema-input.mjs";
 
 import { backup, destination, withGenerationLock } from "./generation-lock.mjs";
@@ -141,13 +142,9 @@ async function generate(output) {
       const errorType = returned.typeArguments?.[1];
       assert(errorType && returned.typeArguments.length === 3, "SDK client call must declare an error type");
       errorImports.add(errorType.getText(source));
-      edits.push({ start: errorType.getStart(source), end: errorType.end, text: "unknown" });
+      patchSdkDispatch(edits, source, returned, operationPlan, operationKey);
       edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
       edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: '${streaming ? "stream" : "text"}',\n    ` });
-      const receiver = returned.expression.expression;
-      edits.push({ start: receiver.getStart(source), end: receiver.end, text: "exactClient" });
-      edits.push({ start: returned.getStart(source), end: returned.getStart(source), text: `withExactResponse(${receiver.getText(source)}, (exactClient, exactTransport) => ` });
-      edits.push({ start: returned.end, end: returned.end, text: `, ${operationPlan}, exactOptions, exactRequest.fetch, ${JSON.stringify(operationKey)})` });
       const headers = options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === "headers");
       if (headers) {
         assert(ts.isObjectLiteralExpression(headers.initializer), "SDK headers must be an object");
