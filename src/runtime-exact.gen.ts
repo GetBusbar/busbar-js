@@ -123,8 +123,16 @@ class JsonNestingError extends SyntaxError {
   }
 }
 
-function parseBounded(text: string, lastDuplicateWins = false): unknown {
-  if (typeof text !== "string") return parse(text);
+function unboxString(value: unknown): unknown {
+  if (typeof value === "object" && value !== null) {
+    try { return String.prototype.valueOf.call(value); } catch { /* no String internal slot */ }
+  }
+  return value;
+}
+
+function parseBounded(value: unknown, lastDuplicateWins = false): unknown {
+  const text = unboxString(value);
+  if (typeof text !== "string") return parse(text as string);
   // The slow parser also recurses. Scan nesting without treating brackets
   // inside strings (including escaped quotes) as structural characters.
   let depth = 0;
@@ -328,7 +336,8 @@ function fastParse(text: string, plan: ExactPlan | undefined, lossless: boolean)
 
 /** Preserve original numeric tokens, including integer spelling required by settings forms. */
 export function parseExactJson(value: string | String): unknown {
-  const text = value instanceof String ? value.valueOf() : value;
+  const text = unboxString(value);
+  if (typeof text !== "string") return parseBounded(text);
   try { return fastParse(text, undefined, true); } catch { return parseBounded(text); }
 }
 // Strings that need no escaping are quoted directly instead of through JSON.stringify.

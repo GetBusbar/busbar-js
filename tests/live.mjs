@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { performance } from "node:perf_hooks";
 import { after, before, test } from "node:test";
 import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 
@@ -109,7 +110,7 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
     closeSync(log);
   }
   host.endpoint = `http://127.0.0.1:${adminPort}`;
-  const deadline = Date.now() + 90_000;
+  const deadline = performance.now() + 90_000;
   const exited = () => spawnError !== undefined || host.process.exitCode !== null || host.process.signalCode !== null;
   // Require the authenticated info payload while the spawned child is still alive.
   const ready = await pollReadiness(`${host.endpoint}/api/v1/admin/info`,

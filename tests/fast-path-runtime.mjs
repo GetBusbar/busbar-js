@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { exactOperations } from "../scripts/exact.mjs";
 
 const require = createRequire(import.meta.url);
@@ -243,7 +244,17 @@ export function registerFastPathTests() {
   test("parseExactJson enforces the same nesting limit for primitive and boxed strings", () => {
     const allowed = "[".repeat(1024) + "]".repeat(1024);
     const tooDeep = "[".repeat(1025) + "]".repeat(1025);
-    for (const wrap of [String, text => new String(text)]) {
+    const overrideValueOf = value => Object.defineProperty(value, "valueOf", {
+      value() { assert.fail("the parser called the boxed string's valueOf"); },
+    });
+    const foreignString = text => runInNewContext("new String(text)", { text });
+    for (const wrap of [
+      String, text => new String(text), foreignString,
+      text => overrideValueOf(new String(text)),
+      text => overrideValueOf(foreignString(text)),
+    ]) {
+      assert.deepEqual(runtime.parseExactJson(wrap("[]")), []);
+      assert.deepEqual(runtime.parseExactJson(wrap('{"a":1,"a":1}')), parse('{"a":1,"a":1}'));
       assert.doesNotThrow(() => runtime.parseExactJson(wrap(allowed)));
       assert.throws(() => runtime.parseExactJson(wrap(tooDeep)), {
         name: "SyntaxError",

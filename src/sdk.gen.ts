@@ -680,7 +680,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 /**
  * Admin-plane auth config (the admin surface guard)
  */
-export const getApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAdminAuthData, ThrowOnError>) => {
+export const getApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAdminAuthData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact9);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAdminAuthResponse, GetApiV1AdminAdminAuthError | string | Record<string, unknown>, ThrowOnError>({
@@ -703,7 +703,7 @@ export const getApiV1AdminAdminAuth = async <ThrowOnError extends boolean = fals
 /**
  * Replace the admin_auth chain at runtime, dry-run guarded (the calling credentials must still pass under the NEW chain, else 409). Live until the next reload/restart
  */
-export const putApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAdminAuthData, ThrowOnError>) => {
+export const putApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAdminAuthData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact16);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAdminAuthResponse, PutApiV1AdminAdminAuthError | string | Record<string, unknown>, ThrowOnError>({
@@ -729,7 +729,7 @@ export const putApiV1AdminAdminAuth = async <ThrowOnError extends boolean = fals
 /**
  * Admin audit log: every mutation with its outcome (newest first). Page: ?limit=, ?cursor=; returns {items, next_cursor}
  */
-export const getApiV1AdminAudit = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditData, ThrowOnError>) => {
+export const getApiV1AdminAudit = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact27);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditResponse, GetApiV1AdminAuditError | string | Record<string, unknown>, ThrowOnError>({
@@ -753,7 +753,7 @@ export const getApiV1AdminAudit = async <ThrowOnError extends boolean = false>(o
  * The audit record chain's tip: position, digest, signature, key identifier and clock
  * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>) => {
+export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact33);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError | string | Record<string, unknown>, ThrowOnError>({
@@ -777,7 +777,7 @@ export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = fals
  * The public keys the audit chain is signed with
  * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>) => {
+export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact40);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError | string | Record<string, unknown>, ThrowOnError>({
@@ -801,7 +801,7 @@ export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = fals
  * Audit records by position, each with every field its digest was taken over
  * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError>) => {
+export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact63);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError | string | Record<string, unknown>, ThrowOnError>({
@@ -825,7 +825,7 @@ export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = fal
  * The admin audit log as a live event stream
  * Every row `GET /audit` serves, of one chain, in `seq` order, as each is appended: event `audit`, `data` an `AuditEntry`, `id` the row's position. With no `Last-Event-ID` the stream starts at the oldest retained row. The grant that admits `GET /audit` admits it, and no other. Each event is `id`, `event` and one `data` line of compact JSON. With nothing to send for 30 seconds the stream writes a `:` comment line. At most one page is queued ahead of the reader; a reader that takes no event for 30 seconds while that page is full is sent a `close` event (`reason` `slow_reader`) and the stream ends. A stream also ends with a `close` event when the node drains (`draining`), when the chain does not answer (`unavailable`) or when its position is no longer retained (`cursor_expired`). Reconnect with `Last-Event-ID` to read on.
  */
-export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = false>(options?: Omit<Options<GetApiV1AdminAuditStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }) => {
+export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = false>(...[options]: [options?: Omit<Options<GetApiV1AdminAuditStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact65);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditStreamResponse, GetApiV1AdminAuditStreamError | string | Record<string, unknown>, ThrowOnError>({
@@ -848,7 +848,7 @@ export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = fa
 /**
  * Ingress auth chain + upstream-credential mode
  */
-export const getApiV1AdminAuth = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuthData, ThrowOnError>) => {
+export const getApiV1AdminAuth = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuthData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact69);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuthResponse, GetApiV1AdminAuthError | string | Record<string, unknown>, ThrowOnError>({
@@ -871,7 +871,7 @@ export const getApiV1AdminAuth = async <ThrowOnError extends boolean = false>(op
 /**
  * Flush the credential cache: one module's partition (`{module}`) or everything (empty body). Instant revocation of the cached-allow window
  */
-export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>) => {
+export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact76);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError | string | Record<string, unknown>, ThrowOnError>({
@@ -898,7 +898,7 @@ export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean 
  * Deliberately break the journal chain (disaster recovery)
  * Admitted through the same gates as every other new verb, then handed to the store. The request body is not read. With `Idempotency-Key`, a retry is answered the first answer and breaks the chain no second time.
  */
-export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>) => {
+export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact78);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError | string | Record<string, unknown>, ThrowOnError>({
@@ -922,7 +922,7 @@ export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = fa
  * Commit the fleet to the release this node runs
  * The body names the release; one this node does not run is refused and seals nothing. The committed release is sealed on the node journal before the answer names its position and chain hash. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first commit and seals nothing again.
  */
-export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError>) => {
+export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact84);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError | string | Record<string, unknown>, ThrowOnError>({
@@ -948,7 +948,7 @@ export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean =
 /**
  * Effective running config snapshot (redacted)
  */
-export const getApiV1AdminConfig = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigData, ThrowOnError>) => {
+export const getApiV1AdminConfig = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact110);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigResponse, GetApiV1AdminConfigError | string | Record<string, unknown>, ThrowOnError>({
@@ -971,7 +971,7 @@ export const getApiV1AdminConfig = async <ThrowOnError extends boolean = false>(
 /**
  * Apply a full config from the request body, atomically (live until next reload/restart; health preserved by lane identity)
  */
-export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError>) => {
+export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact116);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError | string | Record<string, unknown>, ThrowOnError>({
@@ -997,7 +997,7 @@ export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = f
 /**
  * Structured hook-surface diff between two retained versions
  */
-export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError>) => {
+export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact123);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError | string | Record<string, unknown>, ThrowOnError>({
@@ -1020,7 +1020,7 @@ export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = fal
 /**
  * Re-read config.yaml/providers.yaml from disk and apply atomically (health state preserved by lane identity)
  */
-export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>) => {
+export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact127);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError | string | Record<string, unknown>, ThrowOnError>({
@@ -1043,7 +1043,7 @@ export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = 
 /**
  * Restore a retained version's hook surface (re-validated; a NEW version)
  */
-export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError>) => {
+export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact133);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError | string | Record<string, unknown>, ThrowOnError>({
@@ -1069,7 +1069,7 @@ export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean 
 /**
  * Read the API-set single-value config overlay (root section: listen/tls/store/security/limits/…), only the operator's overrides; base config.yaml stands for the rest
  */
-export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>) => {
+export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact137);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1092,7 +1092,7 @@ export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
 /**
  * SET any single-value config section durably (1.5.0 full-config coverage): partial RootSettings merged onto the overlay, re-resolved + validated, swapped in. security/limits/… go live; listen/tls/admin_listen/admin_tls/admin_require_mtls/store are stored + flagged restart-to-apply (bound once at start / store reused across a hot reload). NEVER writes config.yaml
  */
-export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError>) => {
+export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact148);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1119,7 +1119,7 @@ export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
  * The whole configuration, declared or effective, under the secret rule
  * `view=effective` (the default) is the resolved generation: every section the kernel reads back (plugin and plane sections included) and `process`, the command-line and environment inputs. `view=declared` is the configuration as written, by `layer`: `base` (the operator's file as it stands), `overlay` (the Store overlay's per-section documents, tombstones, document-patch paths and version) or `merged` (both side by side, the default). `section=<dotted key>` narrows the sections served. Every secret position (a secret-named field, a plugin setting the plugin did not declare public, a private key) is `{set, secret_ref}`: never a value, never a hash of one; public key material is a `sha256` fingerprint. `digest` is over the projected sections. The ETag is the config ETag.
  */
-export const getApiV1AdminConfigTree = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigTreeData, ThrowOnError>) => {
+export const getApiV1AdminConfigTree = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigTreeData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact155);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigTreeResponse, GetApiV1AdminConfigTreeError | string | Record<string, unknown>, ThrowOnError>({
@@ -1142,7 +1142,7 @@ export const getApiV1AdminConfigTree = async <ThrowOnError extends boolean = fal
 /**
  * Dry-run validate a proposed config
  */
-export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError>) => {
+export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact159);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError | string | Record<string, unknown>, ThrowOnError>({
@@ -1168,7 +1168,7 @@ export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean 
 /**
  * Config version history (newest first; id/ts/principal/summary). Page: ?limit=, ?cursor=; returns {items, next_cursor}
  */
-export const getApiV1AdminConfigVersions = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigVersionsData, ThrowOnError>) => {
+export const getApiV1AdminConfigVersions = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigVersionsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact166);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsResponse, GetApiV1AdminConfigVersionsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1191,7 +1191,7 @@ export const getApiV1AdminConfigVersions = async <ThrowOnError extends boolean =
 /**
  * One retained config version, with its hook-surface snapshot
  */
-export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError>) => {
+export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact173);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError | string | Record<string, unknown>, ThrowOnError>({
@@ -1214,7 +1214,7 @@ export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolea
 /**
  * Group registry: the limit tree (parent chain, limits, child_default budget template)
  */
-export const getApiV1AdminGroups = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminGroupsData, ThrowOnError>) => {
+export const getApiV1AdminGroups = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminGroupsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact197);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsResponse, GetApiV1AdminGroupsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1237,7 +1237,7 @@ export const getApiV1AdminGroups = async <ThrowOnError extends boolean = false>(
 /**
  * Create (or replace) a group at runtime, live immediately (upsert)
  */
-export const postApiV1AdminGroups = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminGroupsData, ThrowOnError>) => {
+export const postApiV1AdminGroups = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminGroupsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact208);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminGroupsResponse, PostApiV1AdminGroupsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1263,7 +1263,7 @@ export const postApiV1AdminGroups = async <ThrowOnError extends boolean = false>
 /**
  * Remove an overlay group at runtime, live immediately
  */
-export const deleteApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminGroupsByNameData, ThrowOnError>) => {
+export const deleteApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact210);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminGroupsByNameResponse, DeleteApiV1AdminGroupsByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1286,7 +1286,7 @@ export const deleteApiV1AdminGroupsByName = async <ThrowOnError extends boolean 
 /**
  * One group definition (parent, enabled, limits, child_default)
  */
-export const getApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameData, ThrowOnError>) => {
+export const getApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact212);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameResponse, GetApiV1AdminGroupsByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1309,7 +1309,7 @@ export const getApiV1AdminGroupsByName = async <ThrowOnError extends boolean = f
 /**
  * Partial update: change only the fields present (e.g. raise a budget, freeze a group)
  */
-export const patchApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminGroupsByNameData, ThrowOnError>) => {
+export const patchApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact217);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminGroupsByNameResponse, PatchApiV1AdminGroupsByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1335,7 +1335,7 @@ export const patchApiV1AdminGroupsByName = async <ThrowOnError extends boolean =
 /**
  * Replace an overlay group definition, live immediately (limits rebuilt)
  */
-export const putApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminGroupsByNameData, ThrowOnError>) => {
+export const putApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact220);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminGroupsByNameResponse, PutApiV1AdminGroupsByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1361,7 +1361,7 @@ export const putApiV1AdminGroupsByName = async <ThrowOnError extends boolean = f
 /**
  * The group's derived current-window usage per (window, member set) enforcement bucket vs its caps: the self-service dashboard read (spend derives from the token ledger x the CURRENT rate card at read time)
  */
-export const getApiV1AdminGroupsByNameUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameUsageData, ThrowOnError>) => {
+export const getApiV1AdminGroupsByNameUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameUsageData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact223);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameUsageResponse, GetApiV1AdminGroupsByNameUsageError | string | Record<string, unknown>, ThrowOnError>({
@@ -1384,7 +1384,7 @@ export const getApiV1AdminGroupsByNameUsage = async <ThrowOnError extends boolea
 /**
  * Hook registry (definitions)
  */
-export const getApiV1AdminHooks = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminHooksData, ThrowOnError>) => {
+export const getApiV1AdminHooks = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminHooksData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact227);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksResponse, GetApiV1AdminHooksError | string | Record<string, unknown>, ThrowOnError>({
@@ -1407,7 +1407,7 @@ export const getApiV1AdminHooks = async <ThrowOnError extends boolean = false>(o
 /**
  * Register (or replace) a hook at runtime, live immediately
  */
-export const postApiV1AdminHooks = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminHooksData, ThrowOnError>) => {
+export const postApiV1AdminHooks = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminHooksData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact233);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminHooksResponse, PostApiV1AdminHooksError | string | Record<string, unknown>, ThrowOnError>({
@@ -1433,7 +1433,7 @@ export const postApiV1AdminHooks = async <ThrowOnError extends boolean = false>(
 /**
  * Remove a hook at runtime, live immediately
  */
-export const deleteApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameData, ThrowOnError>) => {
+export const deleteApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact210);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameResponse, DeleteApiV1AdminHooksByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1456,7 +1456,7 @@ export const deleteApiV1AdminHooksByName = async <ThrowOnError extends boolean =
 /**
  * One hook definition
  */
-export const getApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameData, ThrowOnError>) => {
+export const getApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact235);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameResponse, GetApiV1AdminHooksByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1479,7 +1479,7 @@ export const getApiV1AdminHooksByName = async <ThrowOnError extends boolean = fa
 /**
  * Replace an overlay hook definition, live immediately (grants immutable)
  */
-export const putApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameData, ThrowOnError>) => {
+export const putApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact239);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameResponse, PutApiV1AdminHooksByNameError | string | Record<string, unknown>, ThrowOnError>({
@@ -1506,7 +1506,7 @@ export const putApiV1AdminHooksByName = async <ThrowOnError extends boolean = fa
  * Detach a hook from one attach point
  * `target` is `<root term>` (every walk, under the fallback plane's root term), `<root term>.<set>` (one member set), a plane section, or `<section>.<instance>`, exactly as `HookView.attachments[].target` lists it. Attaching places the hook at `position` (`last` or a zero-based place) in that list; an attach that changes nothing, and a repeat, answer the same hook without a new generation. A hook defined in the base config file is refused (`base_defined`). Audited as `hook.attach` and `hook.detach`; config budget.
  */
-export const deleteApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError>) => {
+export const deleteApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact241);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, DeleteApiV1AdminHooksByNameAttachmentsByTargetError | string | Record<string, unknown>, ThrowOnError>({
@@ -1530,7 +1530,7 @@ export const deleteApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnErro
  * Attach a hook at one attach point
  * `target` is `<root term>` (every walk, under the fallback plane's root term), `<root term>.<set>` (one member set), a plane section, or `<section>.<instance>`, exactly as `HookView.attachments[].target` lists it. Attaching places the hook at `position` (`last` or a zero-based place) in that list; an attach that changes nothing, and a repeat, answer the same hook without a new generation. A hook defined in the base config file is refused (`base_defined`). Audited as `hook.attach` and `hook.detach`; config budget.
  */
-export const putApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError>) => {
+export const putApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact244);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameAttachmentsByTargetResponse, PutApiV1AdminHooksByNameAttachmentsByTargetError | string | Record<string, unknown>, ThrowOnError>({
@@ -1556,7 +1556,7 @@ export const putApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError e
 /**
  * Best-effort hook transport reachability
  */
-export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameHealthData, ThrowOnError>) => {
+export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameHealthData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact247);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameHealthResponse, GetApiV1AdminHooksByNameHealthError | string | Record<string, unknown>, ThrowOnError>({
@@ -1579,7 +1579,7 @@ export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolea
 /**
  * Settings JSON Schema from the configured hook's plugin registry entry
  */
-export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError>) => {
+export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact251);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError | string | Record<string, unknown>, ThrowOnError>({
@@ -1602,7 +1602,7 @@ export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolea
 /**
  * Push an opaque settings map to the running hook; COMMIT ON ACK
  */
-export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError>) => {
+export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact254);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1628,7 +1628,7 @@ export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends bo
 /**
  * The hook's desired settings metadata and recorded metrics. Running settings and drift are unavailable.
  */
-export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError>) => {
+export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact263);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError | string | Record<string, unknown>, ThrowOnError>({
@@ -1651,7 +1651,7 @@ export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolea
 /**
  * Node identity: version, API revision, build, deployment, node, incarnation, warnings
  */
-export const getApiV1AdminInfo = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminInfoData, ThrowOnError>) => {
+export const getApiV1AdminInfo = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminInfoData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact284);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminInfoResponse, GetApiV1AdminInfoError | string | Record<string, unknown>, ThrowOnError>({
@@ -1674,7 +1674,7 @@ export const getApiV1AdminInfo = async <ThrowOnError extends boolean = false>(op
 /**
  * List virtual keys (metadata only; never secrets). Filters: ?enabled=, ?prefix=, ?group= (keys bound to a group; a `user:<sub>` leaf's keys are one person's). Paginate: ?limit=, ?cursor= (opaque)
  */
-export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminKeysData, ThrowOnError>) => {
+export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminKeysData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact300);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, GetApiV1AdminKeysError | string | Record<string, unknown>, ThrowOnError>({
@@ -1697,7 +1697,7 @@ export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(op
 /**
  * Mint a virtual key. The secret is returned EXACTLY once. Honors an `Idempotency-Key` header (per-principal ~10min replay of a settled answer; a retry whose first attempt never settled is refused in flight, never minted again; a malformed header is refused, never ignored)
  */
-export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError>) => {
+export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact311);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, PostApiV1AdminKeysError | string | Record<string, unknown>, ThrowOnError>({
@@ -1723,7 +1723,7 @@ export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(o
 /**
  * Revoke a key: it stops resolving immediately. Optional `If-Match` (the key's ETag)
  */
-export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError>) => {
+export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact315);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError | string | Record<string, unknown>, ThrowOnError>({
@@ -1746,7 +1746,7 @@ export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = fa
 /**
  * One key's metadata + `ETag` (never the secret/hash)
  */
-export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError>) => {
+export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact317);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError | string | Record<string, unknown>, ThrowOnError>({
@@ -1769,7 +1769,7 @@ export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false
 /**
  * Enable/disable a key or rebind its group. Optional `If-Match` for optimistic concurrency
  */
-export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError>) => {
+export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact321);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError | string | Record<string, unknown>, ThrowOnError>({
@@ -1795,7 +1795,7 @@ export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = fal
 /**
  * REVOKE a signed-token key: denylist it durably WITHOUT deleting the binding (GET /keys/{id} still shows the record; verify now fails). Idempotent: revoking an already-revoked key is 200. DELETE /keys/{id} tombstones the binding while retaining usage and audit attribution
  */
-export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError>) => {
+export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact325);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError | string | Record<string, unknown>, ThrowOnError>({
@@ -1818,7 +1818,7 @@ export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean 
 /**
  * Mint a fresh secret in place (same id, budgets, usage). The new secret is shown once; the old stops resolving. Honors an `Idempotency-Key` header (per-principal, op+id-scoped, ~10min replay of a settled answer; a retry whose first attempt never settled is refused in flight, never rotated again; a malformed header is refused, never ignored)
  */
-export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError>) => {
+export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact329);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError | string | Record<string, unknown>, ThrowOnError>({
@@ -1841,7 +1841,7 @@ export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean 
 /**
  * Current-window usage for one key (spend / tokens / requests)
  */
-export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError>) => {
+export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact333);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError | string | Record<string, unknown>, ThrowOnError>({
@@ -1865,7 +1865,7 @@ export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = 
  * What exists: every kind, by category
  * One row per kind: the seven engine kinds (one per registered plane) and `core`, core's own subsystems. `category` is the engine kind; `kind` is the id a client routes on. `instance_count` counts the running instances; `views` and `record_attributes` are on the row when every instance declares the same descriptors (`descriptors_uniform`). The ETag moves whenever a kind or an instance is added, removed or reconfigured. Pages with `cursor` and `limit`.
  */
-export const getApiV1AdminKinds = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminKindsData, ThrowOnError>) => {
+export const getApiV1AdminKinds = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminKindsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact342);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsResponse, GetApiV1AdminKindsError | string | Record<string, unknown>, ThrowOnError>({
@@ -1889,7 +1889,7 @@ export const getApiV1AdminKinds = async <ThrowOnError extends boolean = false>(o
  * What is running: a kind's instances
  * One row per instance: `id`, `name`, `plugin` (null for a core instance; the image's own name, version and publisher otherwise), `state`, `labels` and `etag`. Instance ids are unique across the deployment. Pages with `cursor` and `limit`.
  */
-export const getApiV1AdminKindsByKindInstances = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesData, ThrowOnError>) => {
+export const getApiV1AdminKindsByKindInstances = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact353);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesResponse, GetApiV1AdminKindsByKindInstancesError | string | Record<string, unknown>, ThrowOnError>({
@@ -1913,7 +1913,7 @@ export const getApiV1AdminKindsByKindInstances = async <ThrowOnError extends boo
  * Describe one instance
  * Exactly the list-row members and `config` (under the secret rule: a secret position is `{set, secret_ref}`), `config_schema` (the image's schema, with `x-sensitive` beside `x-busbar-secret`), `state` and `state_schema` (the instance's own answer; core writes nothing into them), `runtime` (what core holds about a plugin instance; null for a core instance), `health`, `links`, `views` and `actions`. A plane instance also carries `provider_protocols`: the words a provider entry's `protocol` names that plane by, as its image states them. When that image declares a schema for its keys in a provider entry, the instance serves it in `provider_schema`.
  */
-export const getApiV1AdminKindsByKindInstancesById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdData, ThrowOnError>) => {
+export const getApiV1AdminKindsByKindInstancesById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact394);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdResponse, GetApiV1AdminKindsByKindInstancesByIdError | string | Record<string, unknown>, ThrowOnError>({
@@ -1937,7 +1937,7 @@ export const getApiV1AdminKindsByKindInstancesById = async <ThrowOnError extends
  * One view of an instance: generic rows
  * `{fields, rows, next_cursor, as_of}`: each row a positional array in `fields` order, each cell in its type's one wire encoding. `filter=<field>:<value>` (repeatable) is an exact match on a dimension or id field. Times are in milliseconds, steps in seconds. The cursor is valid while the ordered filtered rows and fields are unchanged. On 410, restart without a cursor.
  */
-export const getApiV1AdminKindsByKindInstancesByIdViewsByView = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdViewsByViewData, ThrowOnError>) => {
+export const getApiV1AdminKindsByKindInstancesByIdViewsByView = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdViewsByViewData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact400);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, GetApiV1AdminKindsByKindInstancesByIdViewsByViewError | string | Record<string, unknown>, ThrowOnError>({
@@ -1961,7 +1961,7 @@ export const getApiV1AdminKindsByKindInstancesByIdViewsByView = async <ThrowOnEr
  * Append a back-dated correction to the dated rate-card history
  * The correction out-ranks the entry it corrects and rewrites nothing; recompute reprices the corrected window against the new entry. A body carrying `currency` is refused. The durable record is written ahead of the append. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first correction and appends nothing again.
  */
-export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError>) => {
+export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact409);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError | string | Record<string, unknown>, ThrowOnError>({
@@ -1988,7 +1988,7 @@ export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends 
  * The sealed checkpoint figures: always an empty list
  * Money is the one ledger's counts x the rate card, recomputed on every read, so no balance checkpoint is sealed and the list is empty. The shape is kept for clients that read it. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
  */
-export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>) => {
+export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact422);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError | string | Record<string, unknown>, ThrowOnError>({
@@ -2012,7 +2012,7 @@ export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolea
  * Whether a migration marker was sealed: never, on this release
  * The previous release's rows ARE the one ledger's counts, read as they are, so no migration is sealed: `migrated` is false and `marker` null. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
  */
-export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>) => {
+export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact428);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError | string | Record<string, unknown>, ThrowOnError>({
@@ -2036,7 +2036,7 @@ export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean 
  * The dated rate-card history: every entry, its window and its rate card
  * One row per entry of the fleet-shared rate-card history, read from the store (never this node's copy of it), in key order: the entry's identity, its window in milliseconds since the epoch, the spans in which it is the rate card in force, how and by whom it was written, and every rate and fee of its rate card as exact decimal text. A rate card prices an instant from its start, inclusive, to its end, exclusive. Every node answers the same rows for the same store state; `generation` names the state a page was read at. Pages with `cursor` and `limit`. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
  */
-export const getApiV1AdminLedgerRateHistory = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerRateHistoryData, ThrowOnError>) => {
+export const getApiV1AdminLedgerRateHistory = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerRateHistoryData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact459);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerRateHistoryResponse, GetApiV1AdminLedgerRateHistoryError | string | Record<string, unknown>, ThrowOnError>({
@@ -2060,7 +2060,7 @@ export const getApiV1AdminLedgerRateHistory = async <ThrowOnError extends boolea
  * Whether the one ledger prices whole
  * There is one ledger, so there is no second set of figures to be out by: `discrepancies` is always empty, and `holds` is true unless a key's counts the rate card refused to price are named under `refused`. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
  */
-export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>) => {
+export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact471);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError | string | Record<string, unknown>, ThrowOnError>({
@@ -2084,7 +2084,7 @@ export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boo
  * What the one ledger's counts come to, per key
  * Each key's usage counts priced by the one function against the rate card each era was earned under — the figure `GET /keys/{id}/usage` derives. A key whose counts the rate card refused to price is withheld and named under `refused`; every other key whose counts come to a figure, or that carries a billable request, is served: a key whose counts all read at nothing (a plugin's ledger thing no entry prices bills nothing) and that has no billable request is not a row. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
  */
-export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>) => {
+export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact478);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError | string | Record<string, unknown>, ThrowOnError>({
@@ -2107,7 +2107,7 @@ export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = f
 /**
  * This OpenAPI 3.1 document
  */
-export const getApiV1AdminOpenapiJson = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminOpenapiJsonData, ThrowOnError>) => {
+export const getApiV1AdminOpenapiJson = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminOpenapiJsonData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact480);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOpenapiJsonResponse, GetApiV1AdminOpenapiJsonError | string | Record<string, unknown>, ThrowOnError>({
@@ -2131,7 +2131,7 @@ export const getApiV1AdminOpenapiJson = async <ThrowOnError extends boolean = fa
  * One idempotent operation, by its Idempotency-Key
  * The caller's own operation under `Idempotency-Key`: `state` is one of `applied`, `rejected` or `in_flight`, with the status, the request digest, the times, the config generation it ran under, and the stored response. A 404 means the key is unknown or past retention. Only the principal that sent an operation reads it, at every scope: `?principal=` naming the caller is the same read, and naming any other principal is refused 403 `forbidden`, reason `foreign_principal`, before the key or the Store is read.
  */
-export const getApiV1AdminOperationsByKey = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminOperationsByKeyData, ThrowOnError>) => {
+export const getApiV1AdminOperationsByKey = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminOperationsByKeyData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact486);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOperationsByKeyResponse, GetApiV1AdminOperationsByKeyError | string | Record<string, unknown>, ThrowOnError>({
@@ -2154,7 +2154,7 @@ export const getApiV1AdminOperationsByKey = async <ThrowOnError extends boolean 
 /**
  * DISCARD a section's overlay mutations and revert it to base config.yaml (section ∈ groups|hooks|root|plugin_versions|identity-providers|export). Per-section reset: the OTHER sections' overlay survives. A NEW config version; an already-empty section is an idempotent no-op (changed:false)
  */
-export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError>) => {
+export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact490);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError | string | Record<string, unknown>, ThrowOnError>({
@@ -2178,7 +2178,7 @@ export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends bool
  * Upsert one record of a plane this node serves
  * Upserted by `(kind, id)` through the plane-facing store the planes persist through, and only for a `kind` the named plane declares in its `record_kinds` (the plane instance's `runtime.plane.facts` lists them). `body` is stored as its JSON bytes and never decoded by the store; `terminal` is the retention disposition. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first answer.
  */
-export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError>) => {
+export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact496);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError | string | Record<string, unknown>, ThrowOnError>({
@@ -2204,7 +2204,7 @@ export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolea
 /**
  * Plugin catalog by type (compiled-in + external + dynamic-library)
  */
-export const getApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsData, ThrowOnError>) => {
+export const getApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact512);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsResponse, GetApiV1AdminPluginsError | string | Record<string, unknown>, ThrowOnError>({
@@ -2227,7 +2227,7 @@ export const getApiV1AdminPlugins = async <ThrowOnError extends boolean = false>
 /**
  * Install a dynamic-library store plugin: upload the library (base64) + optional signed manifest; the engine RE-VERIFIES against the running trust posture, validates the store ABI, and writes it atomically into the plugins directory. Takes effect on the next store (re)load
  */
-export const postApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsData, ThrowOnError>) => {
+export const postApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact519);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsResponse, PostApiV1AdminPluginsError | string | Record<string, unknown>, ThrowOnError>({
@@ -2253,7 +2253,7 @@ export const postApiV1AdminPlugins = async <ThrowOnError extends boolean = false
 /**
  * Stateless read-only preview of a candidate plugin tarball: verify its signature, parse its manifest, and report its settings schema WITHOUT installing anything
  */
-export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError>) => {
+export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact523);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError | string | Record<string, unknown>, ThrowOnError>({
@@ -2279,7 +2279,7 @@ export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean 
 /**
  * Re-scan the plugins directory and report the reconciled dynamic-library inventory (the sibling of config/reload). A store change takes effect on the next store (re)load
  */
-export const postApiV1AdminPluginsReload = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminPluginsReloadData, ThrowOnError>) => {
+export const postApiV1AdminPluginsReload = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminPluginsReloadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact527);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsReloadResponse, PostApiV1AdminPluginsReloadError | string | Record<string, unknown>, ThrowOnError>({
@@ -2302,7 +2302,7 @@ export const postApiV1AdminPluginsReload = async <ThrowOnError extends boolean =
 /**
  * EXPLICIT, authenticated, audited rollback of a plugin to a PRIOR version (1.5.0). Validates the target artifact (structure + trust) with the anti-downgrade floor lowered to EXACTLY the target's own version; a lower or untrusted artifact still fails (a rollback authenticates the OPERATOR, never the bytes). Persists the version pin to the overlay (survives restart) and hot-swaps via the same rebuild-and-swap path as plugins/reload
  */
-export const postApiV1AdminPluginsRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsRollbackData, ThrowOnError>) => {
+export const postApiV1AdminPluginsRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsRollbackData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact533);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsRollbackResponse, PostApiV1AdminPluginsRollbackError | string | Record<string, unknown>, ThrowOnError>({
@@ -2328,7 +2328,7 @@ export const postApiV1AdminPluginsRollback = async <ThrowOnError extends boolean
 /**
  * Remove a dynamic-library plugin (library + manifest sidecar) from the plugins directory. A loaded store keeps running until the next store (re)load
  */
-export const deleteApiV1AdminPluginsByFile = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminPluginsByFileData, ThrowOnError>) => {
+export const deleteApiV1AdminPluginsByFile = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminPluginsByFileData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact210);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminPluginsByFileResponse, DeleteApiV1AdminPluginsByFileError | string | Record<string, unknown>, ThrowOnError>({
@@ -2351,7 +2351,7 @@ export const deleteApiV1AdminPluginsByFile = async <ThrowOnError extends boolean
 /**
  * Read the settings JSON Schema for a module or configured hook from the current registry. An installed_archive lookup reads the named disk artifact and accepts an optional expected_archive_sha256 fence. The linked_statement selector returns 404.
  */
-export const getApiV1AdminPluginsByFileSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsByFileSchemaData, ThrowOnError>) => {
+export const getApiV1AdminPluginsByFileSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsByFileSchemaData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact535);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsByFileSchemaResponse, GetApiV1AdminPluginsByFileSchemaError | string | Record<string, unknown>, ThrowOnError>({
@@ -2375,7 +2375,7 @@ export const getApiV1AdminPluginsByFileSchema = async <ThrowOnError extends bool
  * Reopen an open plugin instance now (skip the rest of its cooldown)
  * Addressed by the kind's manifest word (`auth`, `store`, `secret`, `hook`, `export`, `plane`, `transport`) and the configured instance name. An OPEN instance (its breaker cooling down after a hang or faults in a row) serves again at once: its breaker closes with its counts kept, and one `plugin.health` row (`reopened`, cause `operator`) is written beside this verb's own `plugin.reopen` row, which names the admin principal. A STOPPED instance (integrity evidence) is never reopened in place: 409, and only a restart or a reload that opens it again from a verified image clears it. The request body is not read. With `Idempotency-Key`, a retry is answered the first answer and reopens nothing again.
  */
-export const postApiV1AdminPluginsByKindByNameReopen = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsByKindByNameReopenData, ThrowOnError>) => {
+export const postApiV1AdminPluginsByKindByNameReopen = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsByKindByNameReopenData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact537);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsByKindByNameReopenResponse, PostApiV1AdminPluginsByKindByNameReopenError | string | Record<string, unknown>, ThrowOnError>({
@@ -2399,7 +2399,7 @@ export const postApiV1AdminPluginsByKindByNameReopen = async <ThrowOnError exten
  * Per-unit records: the sealed audit chain, one record per unit, as a feed
  * A read-time projection of this node's sealed per-unit audit records, oldest first. `next_cursor` is always a string; `complete: true` means caught up. With no cursor the feed starts at the oldest retained record. A request scans at most 10000 sealed records, so a filtered page may be short or empty with a cursor that continues. Records are per node: the `core/process` view `nodes` lists every node. Spend is priced at read by the rule `GET /usage` uses. A record's plane facts are its `attributes`, as its kind's `/kinds` row declares them (`record_attributes`); `attr.<name>=<value>` filters on one exactly, and an attribute no plane declares (or the `kind` filter's plane does not) is refused. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminRecordsData, ThrowOnError>) => {
+export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminRecordsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact577);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsResponse, GetApiV1AdminRecordsError | string | Record<string, unknown>, ThrowOnError>({
@@ -2423,7 +2423,7 @@ export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>
  * Per-unit records as a live event stream
  * Every record `GET /records` serves, in chain order, as each unit is sealed: event `record`, `data` a `UnitRecord` priced as `GET /records` prices it, `id` the cursor that resumes after it. With no `Last-Event-ID`, no cursor and no `from_ms` the stream starts at the oldest retained record. The grant that admits `GET /records` admits it, and no other. Each event is `id`, `event` and one `data` line of compact JSON. With nothing to send for 30 seconds the stream writes a `:` comment line. At most one page is queued ahead of the reader; a reader that takes no event for 30 seconds while that page is full is sent a `close` event (`reason` `slow_reader`) and the stream ends. A stream also ends with a `close` event when the node drains (`draining`), when the chain does not answer (`unavailable`) or when its position is no longer retained (`cursor_expired`). Reconnect with `Last-Event-ID` to read on.
  */
-export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = false>(options?: Omit<Options<GetApiV1AdminRecordsStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }) => {
+export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = false>(...[options]: [options?: Omit<Options<GetApiV1AdminRecordsStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact578);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsStreamResponse, GetApiV1AdminRecordsStreamError | string | Record<string, unknown>, ThrowOnError>({
@@ -2446,7 +2446,7 @@ export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = 
 /**
  * Restart busbar to apply the restart-scoped settings (listen, admin_listen, tls, admin_tls, admin_require_mtls, store). Drains first; the supervisor brings it back
  */
-export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminRestartData, ThrowOnError>) => {
+export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminRestartData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact584);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, PostApiV1AdminRestartError | string | Record<string, unknown>, ThrowOnError>({
@@ -2473,7 +2473,7 @@ export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false
  * Every trust key of the kernel's trust book and its state
  * The counterparties every plane instance this node serves declares, and the items sighted or approved at each: its key, state, what it is approved at and what it was last sighted at. Pages with `cursor` and `limit` like every admin list (`{items, next_cursor}`, ordered by instance, counterparty and item, each counterparty before its items); follow `next_cursor` until null to read all of it. The same projection as the `core/trust` `subjects` and `items` views. A read: it mutates nothing and needs `read-only`.
  */
-export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTrustData, ThrowOnError>) => {
+export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminTrustData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact591);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, GetApiV1AdminTrustError | string | Record<string, unknown>, ThrowOnError>({
@@ -2497,7 +2497,7 @@ export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(o
  * Approve one trust key at the digest the operator reviewed
  * A counterparty is approved at the catalogue hash it last reported, which clears its quarantine; an item at the digest it was last sighted at. Both members of the body are required: `expected_digest` is the digest reviewed from `GET /trust` (omitted: 428 `reviewed_digest_required`; not current: 409 `reviewed_digest_stale`, nothing changes). Approve is strict: `expected_digest` must equal the current `seen`, and `null` is valid only while the key was never sighted. The decision is kept durably before the answer and outlives a restart; every attempt is audited as `trust_approve` or `trust_revoke`, naming the key. `Idempotency-Key` (1..128 of `A-Z a-z 0-9 . _ : -`; it is echoed as the `operation` of the kept decision) makes the request replayable: the same key and bytes answer the original outcome with `idempotent-replayed: true` and never decide again; other bytes are 409 `idempotency_mismatch`, a request still running 409 `idempotency_in_flight`. If a keyed write returns 503 with an unknown outcome, replay the same Idempotency-Key and identical request bytes to check the original receipt. Replay returns 200 when the decision is in force, 409 `outcome_not_applied` when the store proves it never applied, or the original 503 while neither outcome can be proved. If this build cannot read the receipt, it returns 503. In that case, stop replaying the request and inspect the key with `GET /trust` before considering a new decision. Replay never makes a new decision. Never retry automatically with a new key. `x-busbar-trust-effect` classifies the effect of the decision: `applied`, `not_applied` or `unknown`.
  */
-export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError>) => {
+export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact595);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError | string | Record<string, unknown>, ThrowOnError>({
@@ -2524,7 +2524,7 @@ export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = 
  * Revoke one trust key
  * Refused until approved again: a counterparty revoked refuses everything at it, an item revoked refuses it over its configured approval. Both members of the body are required: `expected_digest` is the digest reviewed from `GET /trust` (omitted: 428 `reviewed_digest_required`; not current: 409 `reviewed_digest_stale`, nothing changes). Revoke accepts the current `seen` or the current `approved` digest; `null` matches a null one of them. The decision is kept durably before the answer and outlives a restart; every attempt is audited as `trust_approve` or `trust_revoke`, naming the key. `Idempotency-Key` (1..128 of `A-Z a-z 0-9 . _ : -`; it is echoed as the `operation` of the kept decision) makes the request replayable: the same key and bytes answer the original outcome with `idempotent-replayed: true` and never decide again; other bytes are 409 `idempotency_mismatch`, a request still running 409 `idempotency_in_flight`. If a keyed write returns 503 with an unknown outcome, replay the same Idempotency-Key and identical request bytes to check the original receipt. Replay returns 200 when the decision is in force, 409 `outcome_not_applied` when the store proves it never applied, or the original 503 while neither outcome can be proved. If this build cannot read the receipt, it returns 503. In that case, stop replaying the request and inspect the key with `GET /trust` before considering a new decision. Replay never makes a new decision. Never retry automatically with a new key. `x-busbar-trust-effect` classifies the effect of the decision: `applied`, `not_applied` or `unknown`.
  */
-export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError>) => {
+export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact595);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError | string | Record<string, unknown>, ThrowOnError>({
@@ -2550,7 +2550,7 @@ export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = f
 /**
  * Metering: current UTC-day bucket ({window, as_of, currency, total, by_member, by_key}), raw class counts + derived spend_micros
  */
-export const getApiV1AdminUsage = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminUsageData, ThrowOnError>) => {
+export const getApiV1AdminUsage = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminUsageData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact616);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminUsageResponse, GetApiV1AdminUsageError | string | Record<string, unknown>, ThrowOnError>({
@@ -2574,7 +2574,7 @@ export const getApiV1AdminUsage = async <ThrowOnError extends boolean = false>(o
  * Verify this node's ledger: its priced counts, journal and audit chains
  * The ledger's counts must price under the rate card, journal records must verify at restart, and the amendment chain and the retained and stored audit chains must keep their hash links, record sequence and signatures. No balance checkpoints are sealed on this release (money is computed on every read as rate card x ledger), so `checkpoints`, `since`, `book_verified` and `discrepancies` are not applicable and answer as constants, kept for API stability. A failed verification is still a 200: `ok` is the answer and `findings` says why. A read: it mutates nothing and needs `read-only`.
  */
-export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminVerifyData, ThrowOnError>) => {
+export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminVerifyData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact622);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError | string | Record<string, unknown>, ThrowOnError>({
@@ -2598,7 +2598,7 @@ export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(
  * Who the admin chain says the caller is, and what the caller may do
  * The caller's principal, the credential behind it (`operator`, `key`, `identity_provider`), its scope, and every verb of the closed table it may call, computed with the gate's own predicate. Any identified admin credential may read its own identity, whatever verbs it holds. A read: it mutates nothing. `rate.read.limit` is `0`: reads are not metered.
  */
-export const getApiV1AdminWhoami = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminWhoamiData, ThrowOnError>) => {
+export const getApiV1AdminWhoami = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminWhoamiData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact632);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminWhoamiResponse, GetApiV1AdminWhoamiError | string | Record<string, unknown>, ThrowOnError>({
@@ -2622,7 +2622,7 @@ export const getApiV1AdminWhoami = async <ThrowOnError extends boolean = false>(
  * Approve the item a plane sighted at one of its members, at the reviewed fingerprint
  * Addressed by the root config term a running plane declares (`{term}`) and the member's name. The plane's own sighting of the member records the item it offers and reports its fingerprint, and approves nothing; this approves that item's trust key `<instance>/<name>/<item>` at that fingerprint, the same decision `POST /trust/approve` makes. The fingerprint must equal the item's current sighting: an item that changed since it was reviewed is 409 `reviewed_digest_stale`, and nothing changes. A member with no sighted item under the term is 404 `unknown_resource`; a name that names more than one sighted item key (two instances of the plane, or two items) is 409 `state_conflict` (approve the key through `POST /trust/approve`). The decision is kept durably before the answer; every attempt is audited once, as `trust_approve` naming the key when the trust book decided, else as `member_approve`. `Idempotency-Key` makes the request replayable as on `POST /trust/approve`, the key binding the member the path names with the body: the same key and body for another member is 409 `idempotency_mismatch`. `x-busbar-trust-effect` classifies every answer: `applied`, `not_applied` or `unknown`.
  */
-export const postApiV1AdminByTermByNameApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminByTermByNameApproveData, ThrowOnError>) => {
+export const postApiV1AdminByTermByNameApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminByTermByNameApproveData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: true } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact638);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminByTermByNameApproveResponse, PostApiV1AdminByTermByNameApproveError | string | Record<string, unknown>, ThrowOnError>({
@@ -2648,7 +2648,7 @@ export const postApiV1AdminByTermByNameApprove = async <ThrowOnError extends boo
 /**
  * Serving health: judged from the live seats of this generation, every plane alike. No credential
  */
-export const getHealthz = async <ThrowOnError extends boolean = false>(options?: Options<GetHealthzData, ThrowOnError>) => {
+export const getHealthz = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetHealthzData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact640);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetHealthzResponse, GetHealthzError | string | Record<string, unknown>, ThrowOnError>({
@@ -2665,7 +2665,7 @@ export const getHealthz = async <ThrowOnError extends boolean = false>(options?:
 /**
  * Process liveness, independent of readiness and of shutdown deregistration. No credential
  */
-export const getLivez = async <ThrowOnError extends boolean = false>(options?: Options<GetLivezData, ThrowOnError>) => {
+export const getLivez = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetLivezData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact641);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetLivezResponse, unknown | string | Record<string, unknown>, ThrowOnError>({
@@ -2682,7 +2682,7 @@ export const getLivez = async <ThrowOnError extends boolean = false>(options?: O
 /**
  * Every metric family of the registry: core's and the plugins', in the representation `Accept` selects: text exposition 0.0.4 (absent, `**`, `text/plain` or nothing recognised), OpenMetrics text, or JSON
  */
-export const getMetrics = async <ThrowOnError extends boolean = false>(options?: Options<GetMetricsData, ThrowOnError>) => {
+export const getMetrics = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetMetricsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact654);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsResponse, GetMetricsError | string | Record<string, unknown>, ThrowOnError>({
@@ -2705,7 +2705,7 @@ export const getMetrics = async <ThrowOnError extends boolean = false>(options?:
 /**
  * The metric families the hooks reported through their declared METRIC records, in the representation `Accept` selects: text exposition 0.0.4 (absent, `**`, `text/plain` or nothing recognised), OpenMetrics text, or JSON
  */
-export const getMetricsHooks = async <ThrowOnError extends boolean = false>(options?: Options<GetMetricsHooksData, ThrowOnError>) => {
+export const getMetricsHooks = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetMetricsHooksData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact654);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsHooksResponse, GetMetricsHooksError | string | Record<string, unknown>, ThrowOnError>({
@@ -2728,7 +2728,7 @@ export const getMetricsHooks = async <ThrowOnError extends boolean = false>(opti
 /**
  * Admission readiness: the process admits new work (not stopping, the money journal accepts, every configured plane opened, a walked member usable). No credential
  */
-export const getReadyz = async <ThrowOnError extends boolean = false>(options?: Options<GetReadyzData, ThrowOnError>) => {
+export const getReadyz = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetReadyzData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: true }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact640);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetReadyzResponse, GetReadyzError | string | Record<string, unknown>, ThrowOnError>({

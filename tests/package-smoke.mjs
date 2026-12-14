@@ -5,6 +5,7 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, 
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { performance } from "node:perf_hooks";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 import { createRequire } from "node:module";
@@ -28,7 +29,7 @@ registerAuditRegressions(require("../"), await import("@hey-api/client-fetch"));
 const { registerFastPathTests } = await import("./fast-path-runtime.mjs");
 registerFastPathTests();
 
-test("generated SDK, types, and runtime match a fresh generation", () => {
+test("generated entry point, SDK, types, and runtime match a fresh generation", () => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const work = mkdtempSync(join(tmpdir(), "busbar-generation-parity-"));
   try {
@@ -36,10 +37,13 @@ test("generated SDK, types, and runtime match a fresh generation", () => {
       cpSync(join(root, name), join(work, name), { recursive: true });
     }
     symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "junction");
+    mkdirSync(join(work, "src"));
+    writeFileSync(join(work, "src", "index.ts"), "// Stale entry point\n");
     execFileSync(process.execPath, ["scripts/generate.mjs"], { cwd: work, stdio: "pipe" });
     const source = join(root, "src");
     const fresh = join(work, "src");
-    const generatedFiles = dir => readdirSync(dir).filter(name => name.endsWith(".gen.ts")).sort();
+    assert.ok(existsSync(join(fresh, "index.ts")), "generation must emit src/index.ts");
+    const generatedFiles = dir => readdirSync(dir).filter(name => name === "index.ts" || name.endsWith(".gen.ts")).sort();
     const names = generatedFiles(fresh);
     const message = "Run npm run generate.";
     assert.deepEqual(generatedFiles(source), names, `Generated source file list differs. ${message}`);
@@ -52,18 +56,36 @@ test("generated SDK, types, and runtime match a fresh generation", () => {
   }
 });
 
-test("both packaging paths reject compile errors in examples", () => {
-  const work = mkdtempSync(join(tmpdir(), "busbar-package-typecheck-"));
+function withPackageFixture(run) {
+  const work = mkdtempSync(join(tmpdir(), "busbar-package-fixture-"));
   try {
     const root = fileURLToPath(new URL("..", import.meta.url));
     for (const name of [
       "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json",
-      "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "bench", "examples",
+      "openapi-ts.config.ts", "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "bench", "examples", "tests",
     ]) {
       cpSync(join(root, name), join(work, name), { recursive: true });
     }
-    mkdirSync(join(work, "tests"));
     symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "junction");
+    run(work);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+test("pack-verified stages all inputs needed by package smoke", {
+  // The staged smoke run already has the archive from this command.
+  skip: Boolean(process.env.BUSBAR_JS_PACKED_TARBALL),
+}, () => {
+  withPackageFixture(work => {
+    execFileSync(process.execPath, ["scripts/pack-verified.mjs"], { cwd: work, stdio: "pipe" });
+    const archives = readdirSync(work).filter(name => name.endsWith(".tgz"));
+    assert.equal(archives.length, 1, "pack-verified must publish one verified archive");
+  });
+});
+
+test("both packaging paths reject compile errors in examples", () => {
+  withPackageFixture(work => {
     writeFileSync(join(work, "examples", "packaging-regression.ts"), `
 import { getApiV1AdminInfo } from "../src";
 
@@ -85,9 +107,7 @@ export async function uncheckedErrorCode(): Promise<string | undefined> {
       });
     }
     assert.equal(existsSync(join(work, "dist")), false);
-  } finally {
-    rmSync(work, { recursive: true, force: true });
-  }
+  });
 });
 
 function withGenerationLockFixture(run) {
@@ -551,11 +571,11 @@ test("live readiness stops at its deadline when a peer never sends HTTP headers"
     server.listen(0, "127.0.0.1", resolve);
   });
   try {
-    const deadline = Date.now() + 1_500;
+    const deadline = performance.now() + 1_500;
     const ready = await pollReadiness(`http://127.0.0.1:${server.address().port}/`, {}, deadline, () => false);
     assert.equal(ready, false);
     assert.ok(accepted, "the probe connected to the server");
-    assert.ok(Date.now() < deadline + 1_000, "the probe stopped near the startup deadline");
+    assert.ok(performance.now() < deadline + 1_000, "the probe stopped near the startup deadline");
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise(resolve => server.close(resolve));
@@ -567,7 +587,8 @@ test("live readiness rejects a successful response after exit or deadline", asyn
   let exited;
   let late;
   let responses = 0;
-  t.mock.method(Date, "now", () => now);
+  t.mock.method(performance, "now", () => now);
+  t.mock.method(Date, "now", () => 1_000_000);
   t.mock.method(globalThis, "fetch", async () => {
     await Promise.resolve();
     if (late) now = 200;

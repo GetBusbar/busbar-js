@@ -21,9 +21,9 @@ function publish(output) {
     renameSync(output, destination);
     return;
   }
-  // Keep the existing entry point and any other hand-maintained source files.
+  // Preserve hand-maintained files alongside the generated sources.
   for (const name of readdirSync(destination)) {
-    if (!name.endsWith(".gen.ts")) cpSync(join(destination, name), join(output, name), { recursive: true, verbatimSymlinks: true });
+    if (name !== "index.ts" && !name.endsWith(".gen.ts")) cpSync(join(destination, name), join(output, name), { recursive: true, verbatimSymlinks: true });
   }
   renameSync(destination, backup);
   try {
@@ -112,17 +112,23 @@ async function generate(output) {
       assert(exactOperation, `missing exact plan for ${operationKey}`);
       const operationPlan = planConstant(exactOperation, "operation");
       const streaming = Boolean(exactOperation.streamStatuses?.length);
+      const [parameter] = fn.parameters;
+      assert(fn.parameters.length === 1 && parameter?.name.getText(source) === "options" &&
+        parameter.type && ts.isTypeReferenceNode(parameter.type), "SDK operation must declare options");
+      const optionsType = parameter.type.getText(source);
       if (streaming) {
         const responseType = returned.typeArguments?.[0]?.getText(source);
         assert(responseType?.endsWith("Response"), "SDK stream call must declare a response type");
         streamResponses.set(`${responseType}s`, exactOperation.streamStatuses);
-        const parameterType = fn.parameters[0]?.type;
-        assert(parameterType && ts.isTypeReferenceNode(parameterType), "SDK stream call must declare options");
-        edits.push({
-          start: parameterType.getStart(source), end: parameterType.end,
-          text: `Omit<${parameterType.getText(source)}, "parseAs"> & { parseAs?: "auto" | "stream" }`,
-        });
       }
+      const acceptedOptions = streaming ? `Omit<${optionsType}, "parseAs"> & { parseAs?: "auto" | "stream" }` : optionsType;
+      const requiredFlag = '{ throwOnError: true }';
+      edits.push({
+        start: parameter.getStart(source), end: parameter.end,
+        text: parameter.questionToken
+          ? `...[options]: [options?: ${acceptedOptions}] & (true extends ThrowOnError ? [options: ${requiredFlag}] : unknown)`
+          : `options: ${acceptedOptions} & (true extends ThrowOnError ? ${requiredFlag} : unknown)`,
+      });
       edits.push({ start: fn.getStart(source), end: fn.getStart(source), text: "async " });
       const errorType = returned.typeArguments?.[1];
       assert(errorType && returned.typeArguments.length === 3, "SDK client call must declare an error type");

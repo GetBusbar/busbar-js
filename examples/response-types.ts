@@ -5,6 +5,7 @@ import {
 import type { InfoView, KindsPage, ExactInteger, MetricsDocument } from "../src";
 import { getApiV1AdminPlugins, getApiV1AdminPluginsByFileSchema } from "../src";
 import type { PluginConfiguration, PluginConfigurationSection } from "../src";
+import type { Client } from "@hey-api/client-fetch";
 
 export async function linkedDiscoveryResponseTypes(): Promise<void> {
   const inventory = await getApiV1AdminPlugins({ query: { type: "plane" }, throwOnError: true });
@@ -26,6 +27,32 @@ export async function responseTypes(): Promise<void> {
   const kinds: KindsPage = kindsResult.data;
   void info;
   void kinds;
+}
+
+export async function throwOnErrorResponseTypes(client: Client): Promise<void> {
+  const defaults = await getApiV1AdminInfo();
+  const withClient = await getApiV1AdminInfo({ client });
+  const inferred = await getApiV1AdminInfo({ client, throwOnError: true });
+  const explicit = await getApiV1AdminInfo<true>({ client, throwOnError: true });
+  const success: [InfoView, InfoView] = [inferred.data, explicit.data];
+  const fallible: [
+    Assert<Equal<typeof defaults.data, InfoView | undefined>>,
+    Assert<Equal<typeof withClient.data, InfoView | undefined>>,
+  ] = [true, true];
+  void [success, fallible, defaults.error, withClient.error];
+
+  // @ts-expect-error Explicit true requires options.
+  await getApiV1AdminInfo<true>();
+  // @ts-expect-error Explicit true requires the flag at runtime.
+  await getApiV1AdminInfo<true>({ client });
+  // @ts-expect-error Explicit true cannot disable throwing.
+  await getApiV1AdminInfo<true>({ client, throwOnError: false });
+  // @ts-expect-error A type that includes true requires the flag.
+  await getApiV1AdminInfo<boolean>({ client });
+  // @ts-expect-error Required request options must also carry the flag.
+  await postApiV1AdminKeys<true>({ body: { name: "example" } });
+  // @ts-expect-error Stream options must also carry the flag.
+  await getApiV1AdminAuditStream<true>({ parseAs: "stream" });
 }
 
 type Assert<T extends true> = T;

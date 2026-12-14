@@ -12,7 +12,7 @@ await withGenerationLock(staging => {
   const cwd = join(staging, "package");
   for (const name of [
     "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json",
-    "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "tests", "bench", "examples",
+    "openapi-ts.config.ts", "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "tests", "bench", "examples",
   ]) {
     cpSync(join(root, name), join(cwd, name), { recursive: true });
   }
