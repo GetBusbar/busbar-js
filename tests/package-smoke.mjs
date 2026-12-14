@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 import { createRequire } from "node:module";
 import test from "node:test";
@@ -34,11 +34,20 @@ test("packed archive includes the canonical schema and SDK entry", () => {
   const work = mkdtempSync(join(tmpdir(), "busbar-package-"));
   try {
     const cwd = fileURLToPath(new URL("..", import.meta.url));
-    const [{ filename }] = JSON.parse(execFileSync("npm", ["pack", "--ignore-scripts", "--json", "--pack-destination", work], { cwd }));
+    const npmCli = process.env.npm_execpath;
+    const useNode = /\.[cm]?js$/i.test(npmCli ?? "");
+    const useCmd = !useNode && process.platform === "win32";
+    const npm = useNode ? process.execPath : useCmd ? "npm.cmd" : "npm";
+    const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${work}"` : work];
+    if (useNode) args.unshift(npmCli);
+    const [{ filename }] = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd }));
     const archive = join(work, filename);
-    const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split("\n");
+    const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/);
     assert(entries.includes("package/dist/index.js"));
+    assert(entries.includes("package/dist/package.json"));
     assert(entries.includes("package/openapi.json"));
+    const distManifest = execFileSync("tar", ["-xOzf", archive, "package/dist/package.json"], { encoding: "utf8" });
+    assert.equal(JSON.parse(distManifest).type, "commonjs");
     const canonical = readFileSync(new URL("../openapi.json", import.meta.url));
     const packed = execFileSync("tar", ["-xOzf", archive, "package/openapi.json"], { maxBuffer: canonical.length * 2 });
     assert.deepEqual(packed, canonical);
@@ -55,11 +64,11 @@ test("benchmark resolves its default package directory when the path contains a 
     copyFileSync(new URL("../bench/hot-paths.mjs", import.meta.url), benchmark);
     copyFileSync(new URL("../package.json", import.meta.url), join(work, "package.json"));
     for (const name of ["dist", "node_modules"]) {
-      symlinkSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), join(work, name), "dir");
+      symlinkSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), join(work, name), "junction");
     }
     // Load the benchmark with no package-dir argument and filter out timing loops.
     execFileSync(process.execPath, ["--input-type=module", "-e",
-      "process.argv[3] = 'skip all measurements'; await import(process.argv[1]);", benchmark]);
+      "process.argv[3] = 'skip all measurements'; await import(process.argv[1]);", pathToFileURL(benchmark).href]);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }

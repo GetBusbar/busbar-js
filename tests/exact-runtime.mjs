@@ -598,6 +598,43 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(sdk.stringifyExactJson({ array: Object.assign([], { toJSON: key => key }) }), '{"array":"array"}');
   });
 
+  for (const useOriginalClear of [false, true]) {
+    test(`nested SDK errors stay exact after a response hook calls ${useOriginalClear ? "a saved clear method" : "clear"}`, async () => {
+      const body = '{"seq":9007199254740993}';
+      const expected = sdk.parseExactJson(body);
+      let fetches = 0;
+      const client = clientFor(async () => ++fetches === 1
+        ? Response.json({ version: "test" })
+        : new Response(body, { status: 503 }));
+      const hooks = client.interceptors.response;
+      const { clear, use } = hooks;
+      const seen = [];
+      client.interceptors.error.use(error => {
+        seen.push(error);
+        return error;
+      });
+      let nested;
+      hooks.use(async response => {
+        if (useOriginalClear) clear.call(hooks);
+        else {
+          hooks.clear();
+          assert.equal(hooks._fns.length, 1, "clear preserves the active dispatcher");
+        }
+        nested = await sdk.getApiV1AdminInfo({ client });
+        return response;
+      });
+
+      const result = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+      assert.equal(result.data.version, "test");
+      assert.equal(nested.response.status, 503);
+      assert.deepEqual(nested.error, expected);
+      assert.deepEqual(seen, [expected]);
+      assert.deepEqual(hooks._fns, []);
+      assert.equal(hooks.clear, clear);
+      assert.equal(hooks.use, use);
+    });
+  }
+
   test("facade response replacement reaches native error interceptors with exact tokens and identity", async () => {
     const original = new Response('{"seq":9007199254740993}', { status: 503 });
     let reads = 0;

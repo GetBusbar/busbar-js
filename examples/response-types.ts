@@ -33,9 +33,11 @@ export type InfoResponseRemainsTyped = Assert<
 >;
 
 // detail=true can return live member status through the same list operation.
-type ListedPoolMember = PoolListView["items"][number]["members"][number];
+type PoolListData = NonNullable<Awaited<ReturnType<typeof getApiV1AdminPools>>["data"]>;
+type ListedPoolMember = PoolListData["items"][number]["members"][number];
 export type PoolListIncludesLiveMembers = Assert<
-  Extract<ListedPoolMember, { usable: boolean }> extends never ? false : true
+  IsAny<ListedPoolMember> extends true ? false
+    : Extract<ListedPoolMember, { usable: boolean }> extends never ? false : true
 >;
 
 import {

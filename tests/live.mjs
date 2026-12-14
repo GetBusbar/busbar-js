@@ -155,7 +155,7 @@ if (live) {
     await sdk.putApiV1AdminHooksByName({ client, throwOnError: true, path: { name }, body: { config: { ...config, timeout_ms: 120, priority: 9 } } });
     const replaced = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
     assert.equal(replaced.data.timeout_ms, "120");
-    assert.equal(Number(replaced.data.priority), 9);
+    assert.equal(replaced.data.priority, 9);
     await sdk.deleteApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
     assert.equal((await sdk.getApiV1AdminHooksByName({ client, path: { name } })).response.status, 404);
   });

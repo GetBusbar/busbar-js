@@ -647,12 +647,14 @@ interface ResponseInterceptors {
   _fns?: ResponseHook[];
   use(hook: ResponseHook): void;
   eject(hook: ResponseHook): void;
+  clear?(): void;
+  exists?(hook: ResponseHook): boolean;
 }
 
 interface DispatcherState {
   pendingHooks: number;
   interceptors: ResponseInterceptors;
-  restoreUses: Map<ResponseInterceptors, () => void>;
+  restoreMethods: Map<ResponseInterceptors, () => void>;
   configGetters: Set<Function>;
 }
 
@@ -678,8 +680,10 @@ function exactErrorDispatcher(response: Response, request: Request, options: { f
 
 function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: DispatcherState): () => void {
   const use = interceptors.use;
-  const descriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
-  const wrapped: ResponseInterceptors["use"] = function (this: ResponseInterceptors, hook) {
+  const useDescriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
+  const clear = interceptors.clear;
+  const clearDescriptor = Object.getOwnPropertyDescriptor(interceptors, "clear");
+  const wrappedUse: ResponseInterceptors["use"] = function (this: ResponseInterceptors, hook) {
     const before = Array.isArray(this._fns) ? this._fns : undefined;
     if (this === interceptors && !before && hook !== exactErrorDispatcher) {
       // A facade can reorder registrations made through its own public API.
@@ -697,13 +701,26 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     }
     return result;
   };
-  if (!Reflect.defineProperty(interceptors, "use", {
-    configurable: true, writable: true, enumerable: descriptor?.enumerable ?? false, value: wrapped,
-  })) return () => {};
+  const wrappedClear = typeof clear === "function" ? function (this: ResponseInterceptors) {
+    const result = clear.call(this);
+    if (this === interceptors && state.pendingHooks > 0) state.interceptors.use(exactErrorDispatcher);
+    return result;
+  } : undefined;
+  const useWrapped = Reflect.defineProperty(interceptors, "use", {
+    configurable: true, writable: true, enumerable: useDescriptor?.enumerable ?? false, value: wrappedUse,
+  });
+  const clearWrapped = wrappedClear && Reflect.defineProperty(interceptors, "clear", {
+    configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
+  });
   return () => {
-    if (interceptors.use !== wrapped) return;
-    if (descriptor) Object.defineProperty(interceptors, "use", descriptor);
-    else Reflect.deleteProperty(interceptors, "use");
+    if (useWrapped && interceptors.use === wrappedUse) {
+      if (useDescriptor) Object.defineProperty(interceptors, "use", useDescriptor);
+      else Reflect.deleteProperty(interceptors, "use");
+    }
+    if (clearWrapped && interceptors.clear === wrappedClear) {
+      if (clearDescriptor) Object.defineProperty(interceptors, "clear", clearDescriptor);
+      else Reflect.deleteProperty(interceptors, "clear");
+    }
   };
 }
 
@@ -715,20 +732,23 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
     // Native getConfig returns a fresh snapshot. Facades may forward its
     // client-specific closure even when they hide the underlying interceptor array.
     state = shared && (!fns || fns.includes(exactErrorDispatcher))
-      ? shared : { pendingHooks: 0, interceptors, restoreUses: new Map(), configGetters: new Set() };
+      ? shared : { pendingHooks: 0, interceptors, restoreMethods: new Map(), configGetters: new Set() };
     responseDispatchers.set(interceptors, state);
   }
   if (getConfig && !shared) {
     facadeDispatchers.set(getConfig, state);
     state.configGetters.add(getConfig);
   }
-  if (state.pendingHooks === 0) state.interceptors.use(exactErrorDispatcher);
-  if (!state.restoreUses.has(interceptors)) {
-    state.restoreUses.set(interceptors, keepDispatcherAtTail(interceptors, state));
+  const registered = fns ? fns.includes(exactErrorDispatcher)
+    : typeof state.interceptors.exists === "function" ? state.interceptors.exists(exactErrorDispatcher) : true;
+  if (state.pendingHooks === 0 || !registered) state.interceptors.use(exactErrorDispatcher);
+  if (!state.restoreMethods.has(interceptors)) {
+    state.restoreMethods.set(interceptors, keepDispatcherAtTail(interceptors, state));
   }
-  if (fns && fns[fns.length - 1] !== exactErrorDispatcher) {
-    const index = fns.indexOf(exactErrorDispatcher);
-    if (index !== -1) fns.push(...fns.splice(index, 1));
+  const currentFns = Array.isArray(interceptors._fns) ? interceptors._fns : undefined;
+  if (currentFns && currentFns[currentFns.length - 1] !== exactErrorDispatcher) {
+    const index = currentFns.indexOf(exactErrorDispatcher);
+    if (index !== -1) currentFns.push(...currentFns.splice(index, 1));
   }
   state.pendingHooks++;
   return state;
@@ -761,7 +781,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       if (--state.pendingHooks === 0) {
         try { state.interceptors.eject(exactErrorDispatcher); }
         finally {
-          for (const [owner, restore] of state.restoreUses) {
+          for (const [owner, restore] of state.restoreMethods) {
             restore();
             responseDispatchers.delete(owner);
           }
