@@ -56,12 +56,20 @@ type RecordsStreamParseAs = NonNullable<Parameters<typeof getApiV1AdminRecordsSt
 export type AuditStreamRejectsBufferedDecoding = Assert<Equal<AuditStreamParseAs, "auto" | "stream" | undefined>>;
 export type RecordsStreamRejectsBufferedDecoding = Assert<Equal<RecordsStreamParseAs, "auto" | "stream" | undefined>>;
 export type InfoErrorIncludesFallbacks = Assert<
-  string extends InfoError ? Record<string, never> extends InfoError ? true : false : false
+  string extends InfoError ? Record<string, unknown> extends InfoError ? true : false : false
 >;
 
 export async function infoErrorCode(): Promise<string | undefined> {
   const { error } = await getApiV1AdminInfo();
-  if (error && typeof error === "object") return error.error?.code;
+  if (error && typeof error === "object") {
+    const detail = error.error;
+    // @ts-expect-error An arbitrary HTTP error object can have an untyped error field.
+    const unchecked = (): string | undefined => error.error?.code;
+    void unchecked;
+    if (detail && typeof detail === "object" && "code" in detail && typeof detail.code === "string") {
+      return detail.code;
+    }
+  }
 }
 
 export type InfoResponseRemainsTyped = Assert<

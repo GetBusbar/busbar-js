@@ -1632,9 +1632,12 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     }
   });
 
-  for (const [configured, override] of [[false, false], [false, true], [true, undefined], [true, false]]) {
-    test(`unread custom-client HTTP 502 honors throwOnError (config: ${configured}, call: ${override})`, async () => {
-      const body = '{"seq":9007199254740993}';
+  for (const [configured, override, placeholder] of [
+    [false, false, false], [false, true, false], [true, undefined, false], [true, false, false],
+    [true, false, true], [false, true, true], [true, undefined, true],
+  ]) {
+    test(`unread custom-client HTTP 502 honors throwOnError (config: ${configured}, call: ${override}, placeholder: ${placeholder})`, async () => {
+      const body = '{"message":"upstream unavailable","seq":9007199254740993}';
       const response = new Response(body, { status: 502, headers: { "Content-Type": "application/json" } });
       const base = clientFor(async () => response);
       base.setConfig({ throwOnError: configured });
@@ -1653,7 +1656,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
           for (const hook of hooks._fns) final = await hook(final, request, options);
           assert.equal(final.bodyUsed, false);
           assert.equal(Object.hasOwn(final, "text"), true);
-          return { request, response: final };
+          return { request, response: final, ...(placeholder ? { error: {} } : {}) };
         },
       };
       const expected = sdk.parseExactJson(body);

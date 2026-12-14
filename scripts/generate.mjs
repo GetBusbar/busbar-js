@@ -126,7 +126,7 @@ async function generate(output) {
       edits.push({ start: fn.getStart(source), end: fn.getStart(source), text: "async " });
       const errorType = returned.typeArguments?.[1];
       assert(errorType && returned.typeArguments.length === 3, "SDK client call must declare an error type");
-      edits.push({ start: errorType.end, end: errorType.end, text: " | string | Record<string, never>" });
+      edits.push({ start: errorType.end, end: errorType.end, text: " | string | Record<string, unknown>" });
       edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
       edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: '${streaming ? "stream" : "text"}',\n    ` });
       const receiver = returned.expression.expression;

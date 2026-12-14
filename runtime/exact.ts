@@ -326,7 +326,8 @@ function fastParse(text: string, plan: ExactPlan | undefined, lossless: boolean)
 }
 
 /** Preserve original numeric tokens, including integer spelling required by settings forms. */
-export function parseExactJson(text: string): unknown {
+export function parseExactJson(value: string | String): unknown {
+  const text = value instanceof String ? value.valueOf() : value;
   try { return fastParse(text, undefined, true); } catch { return parseBounded(text); }
 }
 // Strings that need no escaping are quoted directly instead of through JSON.stringify.
@@ -1310,7 +1311,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
         // Some clients return the final error response without reading its body.
-        if (!result.response.bodyUsed && result.error === undefined) {
+        if (!result.response.bodyUsed) {
           const error = (await errorForClient(result.response, operation, false)) || {};
           if (hooks.throwOnError ?? getConfig?.call(client)?.throwOnError) throw error;
           return { ...result, error };

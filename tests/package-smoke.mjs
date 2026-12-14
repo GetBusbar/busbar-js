@@ -28,13 +28,27 @@ registerAuditRegressions(require("../"), await import("@hey-api/client-fetch"));
 const { registerFastPathTests } = await import("./fast-path-runtime.mjs");
 registerFastPathTests();
 
-test("generated runtime sources match their templates", () => {
-  for (const name of ["counts", "exact", "headers"]) {
-    const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const generated = readFileSync(new URL(`../src/runtime-${name}.gen.ts`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
-    const header = `// Generated from runtime/${name}.ts by scripts/generate.mjs.\n`;
-    assert.equal(generated, header + template,
-      `src/runtime-${name}.gen.ts is stale. Run npm run generate.`);
+test("generated SDK, types, and runtime match a fresh generation", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const work = mkdtempSync(join(tmpdir(), "busbar-generation-parity-"));
+  try {
+    for (const name of ["package.json", "openapi.json", "openapi-ts.config.ts", "runtime", "scripts"]) {
+      cpSync(join(root, name), join(work, name), { recursive: true });
+    }
+    symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "junction");
+    execFileSync(process.execPath, ["scripts/generate.mjs"], { cwd: work, stdio: "pipe" });
+    const source = join(root, "src");
+    const fresh = join(work, "src");
+    const generatedFiles = dir => readdirSync(dir).filter(name => name.endsWith(".gen.ts")).sort();
+    const names = generatedFiles(fresh);
+    const message = "Run npm run generate.";
+    assert.deepEqual(generatedFiles(source), names, `Generated source file list differs. ${message}`);
+    for (const name of names) {
+      const read = dir => readFileSync(join(dir, name), "utf8").replace(/\r\n/g, "\n");
+      assert.ok(read(source) === read(fresh), `src/${name} is stale. ${message}`);
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true });
   }
 });
 
@@ -50,7 +64,14 @@ test("both packaging paths reject compile errors in examples", () => {
     }
     mkdirSync(join(work, "tests"));
     symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "junction");
-    writeFileSync(join(work, "examples", "packaging-regression.ts"), 'const invalid: string = 123;\n');
+    writeFileSync(join(work, "examples", "packaging-regression.ts"), `
+import { getApiV1AdminInfo } from "../src";
+
+export async function uncheckedErrorCode(): Promise<string | undefined> {
+  const { error } = await getApiV1AdminInfo();
+  if (error && typeof error === "object") return error.error?.code;
+}
+`);
     for (const entry of ["prepack", "pack-verified"]) {
       assert.throws(() => execFileSync(process.execPath, [`scripts/${entry}.mjs`], {
         cwd: work,
@@ -59,7 +80,7 @@ test("both packaging paths reject compile errors in examples", () => {
       }), error => {
         assert.equal(error.status, 1);
         assert.match(error.stderr, /packaging-regression\.ts/);
-        assert.match(error.stderr, /TS2322/);
+        assert.match(error.stderr, /TS2339/);
         return true;
       });
     }

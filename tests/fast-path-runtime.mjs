@@ -240,6 +240,18 @@ export function registerFastPathTests() {
       sameOutcome(() => runtime.parseExactJson(text), () => parse(text), text);
   });
 
+  test("parseExactJson enforces the same nesting limit for primitive and boxed strings", () => {
+    const allowed = "[".repeat(1024) + "]".repeat(1024);
+    const tooDeep = "[".repeat(1025) + "]".repeat(1025);
+    for (const wrap of [String, text => new String(text)]) {
+      assert.doesNotThrow(() => runtime.parseExactJson(wrap(allowed)));
+      assert.throws(() => runtime.parseExactJson(wrap(tooDeep)), {
+        name: "SyntaxError",
+        message: "JSON nesting depth exceeds limit",
+      });
+    }
+  });
+
   test("an extended Object.prototype changes nothing, and setters run only as before", () => {
     const seen = [];
     Object.defineProperty(Object.prototype, "polluted", { configurable: true, set(value) { seen.push(value); }, get() { return "inherited"; } });
