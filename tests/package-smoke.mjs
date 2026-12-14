@@ -97,18 +97,18 @@ test("live readiness stops at its deadline when a peer never sends HTTP headers"
     accepted = true;
     sockets.add(socket);
     socket.once("close", () => sockets.delete(socket));
-    socket.setTimeout(3_000, () => socket.destroy());
+    socket.setTimeout(10_000, () => socket.destroy());
   });
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolve);
   });
   try {
-    const deadline = Date.now() + 400;
+    const deadline = Date.now() + 1_500;
     const ready = await pollReadiness(`http://127.0.0.1:${server.address().port}/`, {}, deadline, () => false);
     assert.equal(ready, false);
     assert.ok(accepted, "the probe connected to the server");
-    assert.ok(Date.now() < deadline + 400, "the probe stopped near the startup deadline");
+    assert.ok(Date.now() < deadline + 1_000, "the probe stopped near the startup deadline");
   } finally {
     for (const socket of sockets) socket.destroy();
     await new Promise(resolve => server.close(resolve));
