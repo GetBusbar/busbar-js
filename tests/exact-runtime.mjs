@@ -19,7 +19,9 @@ function responseHookFacade(base) {
   return {
     getConfig: base.getConfig,
     get: base.get,
-    interceptors: { response: { use: hooks.use.bind(hooks), eject: hooks.eject.bind(hooks) } },
+    interceptors: { response: {
+      use: hooks.use.bind(hooks), eject: hooks.eject.bind(hooks), exists: hooks.exists.bind(hooks),
+    } },
   };
 }
 
@@ -46,7 +48,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(cancellations, 1);
   });
 
-  test("a later response interceptor failure cancels both unread response bodies", async () => {
+  test("a later response interceptor failure cancels all unread response bodies", async () => {
     const failure = new Error("boom");
     const cancelled = [];
     const streamResponse = name => new Response(new ReadableStream({
@@ -54,24 +56,125 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     }), { status: 503 });
     const original = streamResponse("original");
     const replacement = streamResponse("replacement");
+    const final = streamResponse("final");
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
       fetch: async () => original,
     }));
     const hooks = client.interceptors.response;
     const replace = async () => replacement;
-    const reject = response => {
+    const replaceAgain = response => {
       assert.equal(response, replacement);
+      return final;
+    };
+    const reject = response => {
+      assert.equal(response, final);
       hooks.eject(replace);
-      assert.equal(hooks._fns.length, 2, "eject removes the caller hook during traversal");
+      assert.equal(hooks._fns.length, 3, "eject removes the caller hook during traversal");
       throw failure;
     };
     hooks.use(replace);
+    hooks.use(replaceAgain);
     hooks.use(reject);
 
     await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
+    assert.deepEqual(cancelled.sort(), ["final", "original", "replacement"]);
+    assert.deepEqual(hooks._fns, [replaceAgain, reject]);
+  });
+
+  test("a facade tracks a late replacement and preserves public hook lookup and removal", async () => {
+    const failure = new Error("facade response interceptor failed");
+    const cancelled = [];
+    const original = new Response(new ReadableStream({ cancel() { cancelled.push("original"); } }));
+    const replacement = new Response(new ReadableStream({ cancel() { cancelled.push("replacement"); } }));
+    const base = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: () => {
+        queueMicrotask(() => queueMicrotask(() => {
+          hooks.use(replace);
+          hooks.use(reject);
+        }));
+        return Promise.resolve(original);
+      },
+    }));
+    const client = responseHookFacade(base);
+    const hooks = client.interceptors.response;
+    const replace = () => replacement;
+    const reject = response => {
+      assert.equal(hooks.exists(replace), true);
+      assert.equal(response, replacement);
+      throw failure;
+    };
+
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
     assert.deepEqual(cancelled.sort(), ["original", "replacement"]);
-    assert.deepEqual(hooks._fns, [reject]);
+    assert.equal(hooks.exists(replace), true);
+    hooks.eject(replace);
+    hooks.eject(reject);
+    assert.equal(hooks.exists(replace), false);
+    assert.deepEqual(base.interceptors.response._fns, []);
+  });
+
+  test("a facade tracks hooks already registered on a known base client", async () => {
+    const failure = new Error("base response interceptor failed");
+    const cancelled = [];
+    const streamResponse = name => new Response(new ReadableStream({
+      cancel() { cancelled.push(name); },
+    }));
+    const original = streamResponse("original");
+    const replacement = streamResponse("replacement");
+    const base = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => original,
+    }));
+    await sdk.getApiV1AdminInfo({ client: base, fetch: async () => Response.json({}) });
+    const client = responseHookFacade(base);
+    const replace = () => replacement;
+    const reject = response => {
+      assert.equal(response, replacement);
+      throw failure;
+    };
+    base.interceptors.response.use(replace);
+    base.interceptors.response.use(reject);
+
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
+    assert.deepEqual(cancelled.sort(), ["original", "replacement"]);
+    assert.deepEqual(base.interceptors.response._fns, [replace, reject]);
+  });
+
+  test("unsigned exact URL parameters preserve decimal text and validate all five fields", async () => {
+    const urls = [];
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async request => {
+        urls.push(request.url);
+        return Response.json({}, { status: 400 });
+      },
+    }));
+    const wide = "9007199254740993";
+    const max = "18446744073709551615";
+    const version = v => sdk.getApiV1AdminConfigVersionsByV({ client, path: { v } });
+    const diff = (from, to) => sdk.getApiV1AdminConfigDiff({ client, query: { from, to } });
+    const range = (from, to) => sdk.getApiV1AdminAuditRange({ client, query: { from, to } });
+    await version(wide);
+    await diff(wide, max);
+    await range(wide, max);
+    await version(42);
+    await diff(1, 2);
+    await range(1, 2);
+    for (const invalid of ["-1", "1.5", "18446744073709551616"]) {
+      for (const call of [version, v => diff(v, max), v => diff(wide, v), v => range(v, max), v => range(wide, v)]) {
+        await assert.rejects(call(invalid), /unsigned|integer|range/i);
+      }
+    }
+    assert.deepEqual(urls, [
+      `https://admin.example/api/v1/admin/config/versions/${wide}`,
+      `https://admin.example/api/v1/admin/config/diff?from=${wide}&to=${max}`,
+      `https://admin.example/api/v1/admin/audit/range?from=${wide}&to=${max}`,
+      "https://admin.example/api/v1/admin/config/versions/42",
+      "https://admin.example/api/v1/admin/config/diff?from=1&to=2",
+      "https://admin.example/api/v1/admin/audit/range?from=1&to=2",
+    ]);
   });
 
   test("usage observations preserve exact strings and remain optional", async () => {

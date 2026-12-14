@@ -663,7 +663,7 @@ interface ResponseInterceptors {
 interface DispatcherState {
   pendingHooks: number;
   interceptors: ResponseInterceptors;
-  restoreMethods: Map<ResponseInterceptors, () => void>;
+  restoreMethods: Map<ResponseInterceptors, { trackHooks(): void; restore(): void }>;
   configGetters: Set<Function>;
 }
 
@@ -678,6 +678,9 @@ const requestDispatches = new WeakMap<Request, Dispatch>();
 const adaptedResponses = new WeakSet<Response>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
 const facadeDispatchers = new WeakMap<Function, DispatcherState>();
+const nativeInterceptors = new WeakMap<Function, ResponseInterceptors>();
+const trackedFacadeHooks = new WeakSet<ResponseHook>();
+const facadeWrappers = new WeakMap<ResponseInterceptors, WeakMap<ResponseHook, ResponseHook>>();
 
 function dispatchFor(request: Request, options: { fetch?: Fetcher }): Dispatch | undefined {
   return (options.fetch && activeDispatches.get(options.fetch)) ?? requestDispatches.get(request);
@@ -694,7 +697,49 @@ function exactErrorDispatcher(response: Response, request: Request, options: { f
   return adapted;
 }
 
-function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: DispatcherState): () => void {
+function trackingHook(hook: ResponseHook): ResponseHook {
+  return function (this: unknown, response, request, options) {
+    const dispatch = dispatchFor(request, options);
+    if (!dispatch) return hook.call(this, response, request, options);
+    dispatch.track(response);
+    const track = (replacement: Response) => {
+      if (replacement) dispatch.track(replacement);
+      return replacement;
+    };
+    const result = hook.call(this, response, request, options);
+    return result && "then" in result ? result.then(track) : track(result);
+  };
+}
+
+function wrapFacadeHook(interceptors: ResponseInterceptors, hook: ResponseHook): ResponseHook {
+  let wrappers = facadeWrappers.get(interceptors);
+  if (!wrappers) {
+    const registrations = new WeakMap<ResponseHook, ResponseHook>();
+    // These registrations can outlive a dispatch and the temporary use override.
+    const { eject, exists } = interceptors;
+    interceptors.eject = function (this: ResponseInterceptors, hook) {
+      const wrapped = this === interceptors ? registrations.get(hook) : undefined;
+      return eject.call(this, wrapped && (!exists || exists.call(this, wrapped)) ? wrapped : hook);
+    };
+    if (exists) {
+      interceptors.exists = function (this: ResponseInterceptors, hook) {
+        const wrapped = this === interceptors ? registrations.get(hook) : undefined;
+        return !!(wrapped && exists.call(this, wrapped)) || exists.call(this, hook);
+      };
+    }
+    facadeWrappers.set(interceptors, registrations);
+    wrappers = registrations;
+  }
+  let wrapped = wrappers.get(hook);
+  if (!wrapped) {
+    wrapped = trackingHook(hook);
+    trackedFacadeHooks.add(wrapped);
+    wrappers.set(hook, wrapped);
+  }
+  return wrapped;
+}
+
+function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: DispatcherState) {
   const use = interceptors.use;
   const useDescriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
   const clear = interceptors.clear;
@@ -709,13 +754,10 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     if (!Array.isArray(fns)) return;
     for (let i = 0; i < fns.length; i++) {
       const hook = fns[i];
-      if (typeof hook !== "function" || hook === exactErrorDispatcher || originals.has(hook)) continue;
+      if (typeof hook !== "function" || hook === exactErrorDispatcher || originals.has(hook) || trackedFacadeHooks.has(hook)) continue;
       let wrapped = wrappers.get(hook);
       if (!wrapped) {
-        wrapped = function (this: unknown, response, request, options) {
-          dispatchFor(request, options)?.track(response);
-          return hook.call(this, response, request, options);
-        };
+        wrapped = trackingHook(hook);
         wrappers.set(hook, wrapped);
         originals.set(wrapped, hook);
       }
@@ -747,8 +789,12 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     if (this === interceptors && !before && hook !== exactErrorDispatcher) {
       // A facade can reorder registrations made through its own public API.
       state.interceptors.eject(exactErrorDispatcher);
-      try { return use.call(this, hook); }
-      finally { state.interceptors.use(exactErrorDispatcher); }
+      try {
+        return use.call(this, wrapFacadeHook(interceptors, hook));
+      } finally {
+        state.interceptors.use(exactErrorDispatcher);
+        state.restoreMethods.get(state.interceptors)?.trackHooks();
+      }
     }
     const tail = before ? before.length - 1 : -1;
     const wasAtTail = tail >= 0 && before?.[tail] === exactErrorDispatcher;
@@ -772,8 +818,7 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
   const clearWrapped = wrappedClear && Reflect.defineProperty(interceptors, "clear", {
     configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
   });
-  trackHooks();
-  return () => {
+  const restore = () => {
     const fns = interceptors._fns;
     if (Array.isArray(fns)) {
       for (let i = 0; i < fns.length; i++) fns[i] = originals.get(fns[i]) ?? fns[i];
@@ -788,30 +833,37 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
       else Reflect.deleteProperty(interceptors, "clear");
     }
   };
+  return { trackHooks, restore };
 }
 
 function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Function): DispatcherState {
   const fns = Array.isArray(interceptors._fns) ? interceptors._fns : undefined;
+  // A facade can forward the base client’s getConfig closure across requests.
+  if (getConfig && fns) nativeInterceptors.set(getConfig, interceptors);
+  const native = getConfig && nativeInterceptors.get(getConfig);
   const shared = getConfig && facadeDispatchers.get(getConfig);
   let state = responseDispatchers.get(interceptors);
   if (!state) {
-    // Native getConfig returns a fresh snapshot. Facades may forward its
-    // client-specific closure even when they hide the underlying interceptor array.
     state = shared && (!fns || fns.includes(exactErrorDispatcher))
-      ? shared : { pendingHooks: 0, interceptors, restoreMethods: new Map(), configGetters: new Set() };
+      ? shared : { pendingHooks: 0, interceptors: native || interceptors, restoreMethods: new Map(), configGetters: new Set() };
     responseDispatchers.set(interceptors, state);
   }
+  if (fns && shared === state) state.interceptors = interceptors;
   if (getConfig && !shared) {
     facadeDispatchers.set(getConfig, state);
     state.configGetters.add(getConfig);
   }
-  const registered = fns ? fns.includes(exactErrorDispatcher)
-    : typeof state.interceptors.exists === "function" ? state.interceptors.exists(exactErrorDispatcher) : true;
-  if (state.pendingHooks === 0 || !registered) state.interceptors.use(exactErrorDispatcher);
-  if (!state.restoreMethods.has(interceptors)) {
-    state.restoreMethods.set(interceptors, keepDispatcherAtTail(interceptors, state));
+  const owner = state.interceptors;
+  const currentFns = Array.isArray(owner._fns) ? owner._fns : undefined;
+  const registered = currentFns ? currentFns.includes(exactErrorDispatcher) : owner.exists?.(exactErrorDispatcher) ?? true;
+  if (state.pendingHooks === 0 || !registered) owner.use(exactErrorDispatcher);
+  for (const candidate of [owner, interceptors]) {
+    if (!state.restoreMethods.has(candidate)) {
+      state.restoreMethods.set(candidate, keepDispatcherAtTail(candidate, state));
+      responseDispatchers.set(candidate, state);
+    }
+    state.restoreMethods.get(candidate)?.trackHooks();
   }
-  const currentFns = Array.isArray(interceptors._fns) ? interceptors._fns : undefined;
   if (currentFns && currentFns[currentFns.length - 1] !== exactErrorDispatcher) {
     const index = currentFns.indexOf(exactErrorDispatcher);
     if (index !== -1) currentFns.push(...currentFns.splice(index, 1));
@@ -829,11 +881,10 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
   let release: (() => void) | undefined;
-  let latestResponse: Response | undefined;
-  let rawResponse: Response | undefined;
+  const observedResponses = new Set<Response>();
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
-    rawResponse = response;
+    observedResponses.add(response);
     if (!interceptors) return adaptErrorResponse(response, operation);
 
     const state = acquireDispatcher(interceptors, getConfig);
@@ -844,8 +895,8 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       if (--state.pendingHooks === 0) {
         try { state.interceptors.eject(exactErrorDispatcher); }
         finally {
-          for (const [owner, restore] of state.restoreMethods) {
-            restore();
+          for (const [owner, methods] of state.restoreMethods) {
+            methods.restore();
             responseDispatchers.delete(owner);
           }
           for (const getter of state.configGetters) facadeDispatchers.delete(getter);
@@ -854,7 +905,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     };
     const dispatch: Dispatch = {
       operation,
-      track(response) { latestResponse = response; },
+      track(response) { observedResponses.add(response); },
       release,
     };
     activeDispatches.set(fetch, dispatch);
@@ -864,20 +915,20 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   return (async () => {
     try {
       const result = await call(client, { fetch });
+      if (result.response) observedResponses.add(result.response);
       if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
         if (result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
         // Some clients return the final error response without reading its body.
-        latestResponse = result.response;
         const error = await errorForClient(result.response, operation, false);
         return { ...result, error: error || {} };
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
-      for (const response of new Set([rawResponse, latestResponse])) {
-        const body = response?.body;
-        if (response && body && !response.bodyUsed && !body.locked) {
+      for (const response of observedResponses) {
+        const body = response.body;
+        if (body && !response.bodyUsed && !body.locked) {
           // A cloned response can defer cancellation until its other branch finishes.
           void body.cancel().catch(() => {});
         }

@@ -7039,8 +7039,8 @@ export type GetApiV1AdminConfigDiffData = {
     body?: never;
     path?: never;
     query: {
-        from: number;
-        to: number;
+        from: number | string;
+        to: number | string;
     };
     url: '/api/v1/admin/config/diff';
 };
@@ -7094,7 +7094,7 @@ export type GetApiV1AdminConfigDiffResponse = GetApiV1AdminConfigDiffResponses[k
 export type GetApiV1AdminConfigVersionsByVData = {
     body?: never;
     path: {
-        v: number;
+        v: number | string;
     };
     query?: never;
     url: '/api/v1/admin/config/versions/{v}';
@@ -9582,11 +9582,11 @@ export type GetApiV1AdminAuditRangeData = {
         /**
          * The window's first position, inclusive. Both are required; `from` must not exceed `to`. Retention gaps are explicit; continue with next_cursor until null, including through empty pages.
          */
-        from: number;
+        from: number | string;
         /**
          * The window's last position, inclusive. Both are required; `from` must not exceed `to`. Retention gaps are explicit; continue with next_cursor until null, including through empty pages.
          */
-        to: number;
+        to: number | string;
         /**
          * Opaque next_cursor from this audit range, bound to node/incarnation and the original from/to. The first page pins an upper bound; retention remains live. At most 64 journal positions (256 parts each) are scanned per page; at most 1024 cached records. No retries against concurrent appends.
          */

@@ -156,6 +156,8 @@ if (live) {
     assert.ok(!JSON.stringify(listed.data).includes(created.data.token), "list must not expose the one-time signed token");
     await sdk.patchApiV1AdminKeysById({ client, throwOnError: true, path: { id }, body: { enabled: false } });
     assert.equal((await sdk.getApiV1AdminKeysById({ client, throwOnError: true, path: { id } })).data.state, "disabled");
+    await sdk.postApiV1AdminKeysByIdRevoke({ client, throwOnError: true, path: { id } });
+    assert.equal((await sdk.getApiV1AdminKeysById({ client, throwOnError: true, path: { id } })).data.state, "revoked");
     await sdk.deleteApiV1AdminKeysById({ client, throwOnError: true, path: { id } });
     const gone = await sdk.getApiV1AdminKeysById({ client, path: { id } });
     assert.ok(gone.response.status === 404 || gone.data?.state === "tombstoned", `deleted key answers ${gone.response.status}`);

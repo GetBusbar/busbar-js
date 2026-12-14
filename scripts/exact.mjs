@@ -4,6 +4,18 @@ const INTEGER_FORMATS = ["uint64", "int64", "uint"];
 const INTEGER_TOKEN_REPRESENTATION = "json-integer-token";
 const IDEMPOTENCY_HEADER = "Idempotency-Key";
 
+const UINT64_URL_PARAMETERS = {
+  "/api/v1/admin/config/versions/{v}": ["path:v"],
+  "/api/v1/admin/config/diff": ["query:from", "query:to"],
+  "/api/v1/admin/audit/range": ["query:from", "query:to"],
+};
+
+export function exactUrlParameterSchema(method, path, parameter) {
+  if (method !== "get" || !UINT64_URL_PARAMETERS[path]?.includes(`${parameter.in}:${parameter.name}`)) return;
+  assert.equal(parameter.schema?.type, "integer", `expected an integer schema for ${path} ${parameter.name}`);
+  return { ...parameter.schema, format: "uint64" };
+}
+
 export function exactScalar(schema) {
   const integer = schema?.type === "integer" || Array.isArray(schema?.type) && schema.type.includes("integer");
   const meta = schema?.["x-busbar-exact-number"] ?? (integer && INTEGER_FORMATS.includes(schema.format) ? { representation: INTEGER_TOKEN_REPRESENTATION, integer_format: schema.format } : undefined);
@@ -100,7 +112,7 @@ export function exactOperations(specification) {
     const parameters = {};
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
       if (!["path", "query"].includes(node.in)) continue;
-      const plan = exactPlan(node.schema, specification);
+      const plan = exactPlan(exactUrlParameterSchema(method, path, node) ?? node.schema, specification);
       if (plan) (parameters[node.in] ??= { fields: {} }).fields[node.name] = plan;
     }
     result.set(`${method.toUpperCase()} ${path}`, { responses, ...(bodylessStatuses.length ? { bodylessStatuses } : {}), ...(request ? { jsonBody: true } : {}), ...(body ? { body } : {}), ...parameters });

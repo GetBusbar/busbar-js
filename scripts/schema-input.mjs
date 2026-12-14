@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { browserExactSchemas } from "./exact.mjs";
+import { browserExactSchemas, exactUrlParameterSchema } from "./exact.mjs";
 
 const FORM_EXTENSION = "x-busbar-config-schemas";
 
@@ -38,6 +38,15 @@ export function clientGeneratorInput(specification) {
       stripRetiredAuth(item[method]);
     }
   }
-  if (input["x-busbar-exact-numbers"]) { browserExactSchemas(input.components); browserExactSchemas(input.paths); }
+  if (input["x-busbar-exact-numbers"]) {
+    browserExactSchemas(input.components);
+    browserExactSchemas(input.paths);
+    for (const [path, item] of Object.entries(input.paths ?? {})) {
+      for (const parameter of [...(item.parameters ?? []), ...(item.get?.parameters ?? [])]) {
+        const schema = exactUrlParameterSchema("get", path, parameter);
+        if (schema) parameter.schema = { anyOf: [schema, { type: "string" }] };
+      }
+    }
+  }
   return input;
 }

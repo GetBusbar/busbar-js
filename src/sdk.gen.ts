@@ -263,276 +263,280 @@ const _exact252: ExactPlan = {"fields": _exact251, "values": _exact2, "nullable"
 const _exact253: Record<string, ExactPlan> = {"from": _exact8, "to": _exact8, "hooks": _exact250, "global_hooks": _exact252};
 const _exact254: ExactPlan = {"fields": _exact253, "values": _exact2};
 const _exact255: Record<string, ExactPlan> = {"200": _exact254, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact256: ExactOperation = {"responses": _exact255};
-const _exact257: ExactPlan = {"values": _exact45};
-const _exact258: Record<string, ExactPlan> = {"version": _exact8, "ts": _exact8, "principal": _exact0, "summary": _exact0, "hooks": _exact257, "global_hooks": _exact0};
-const _exact259: ExactPlan = {"fields": _exact258, "values": _exact2};
-const _exact260: Record<string, ExactPlan> = {"200": _exact259, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact261: ExactOperation = {"responses": _exact260};
-const _exact262: ExactPlan = {"values": _exact2, "fields": _exact178};
-const _exact263: ExactOperation = {"responses": _exact201, "jsonBody": true, "body": _exact262};
-const _exact264: Record<string, ExactPlan> = {"name": _exact0, "schema": _exact2};
-const _exact265: ExactPlan = {"fields": _exact264, "values": _exact2};
-const _exact266: Record<string, ExactPlan> = {"200": _exact265, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact267: ExactOperation = {"responses": _exact266};
-const _exact268: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact8};
+const _exact256: Record<string, ExactPlan> = {"from": _exact8, "to": _exact8};
+const _exact257: ExactPlan = {"fields": _exact256};
+const _exact258: ExactOperation = {"responses": _exact255, "query": _exact257};
+const _exact259: ExactPlan = {"values": _exact45};
+const _exact260: Record<string, ExactPlan> = {"version": _exact8, "ts": _exact8, "principal": _exact0, "summary": _exact0, "hooks": _exact259, "global_hooks": _exact0};
+const _exact261: ExactPlan = {"fields": _exact260, "values": _exact2};
+const _exact262: Record<string, ExactPlan> = {"200": _exact261, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact263: Record<string, ExactPlan> = {"v": _exact8};
+const _exact264: ExactPlan = {"fields": _exact263};
+const _exact265: ExactOperation = {"responses": _exact262, "path": _exact264};
+const _exact266: ExactPlan = {"values": _exact2, "fields": _exact178};
+const _exact267: ExactOperation = {"responses": _exact201, "jsonBody": true, "body": _exact266};
+const _exact268: Record<string, ExactPlan> = {"name": _exact0, "schema": _exact2};
 const _exact269: ExactPlan = {"fields": _exact268, "values": _exact2};
-const _exact270: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact4};
-const _exact271: ExactPlan = {"fields": _exact270, "values": _exact2, "nullable": true};
-const _exact272: ExactPlan = {"items": _exact2};
-const _exact273: Record<string, ExactPlan> = {"name": _exact0, "desired": _exact269, "reported": _exact271, "drift": _exact0, "drift_keys": _exact0, "metrics": _exact272, "as_of": _exact8, "source": _exact0, "note": _exact0};
-const _exact274: ExactPlan = {"fields": _exact273, "values": _exact2};
-const _exact275: Record<string, ExactPlan> = {"200": _exact274, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact276: ExactOperation = {"responses": _exact275};
-const _exact277: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "note": _exact0, "reload_to_apply": _exact0};
+const _exact270: Record<string, ExactPlan> = {"200": _exact269, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact271: ExactOperation = {"responses": _exact270};
+const _exact272: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact8};
+const _exact273: ExactPlan = {"fields": _exact272, "values": _exact2};
+const _exact274: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact4};
+const _exact275: ExactPlan = {"fields": _exact274, "values": _exact2, "nullable": true};
+const _exact276: ExactPlan = {"items": _exact2};
+const _exact277: Record<string, ExactPlan> = {"name": _exact0, "desired": _exact273, "reported": _exact275, "drift": _exact0, "drift_keys": _exact0, "metrics": _exact276, "as_of": _exact8, "source": _exact0, "note": _exact0};
 const _exact278: ExactPlan = {"fields": _exact277, "values": _exact2};
-const _exact279: Record<string, ExactPlan> = {"200": _exact278, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact280: Record<string, ExactPlan> = {"config": _exact2, "providers": _exact2};
-const _exact281: ExactPlan = {"fields": _exact280};
-const _exact282: ExactOperation = {"responses": _exact279, "jsonBody": true, "body": _exact281};
-const _exact283: Record<string, ExactPlan> = {"reloaded": _exact0, "config_version": _exact8, "reload_to_apply": _exact0, "note": _exact0};
-const _exact284: ExactPlan = {"fields": _exact283, "values": _exact2};
-const _exact285: Record<string, ExactPlan> = {"200": _exact284, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact286: ExactOperation = {"responses": _exact285};
-const _exact287: Record<string, ExactPlan> = {"restarting": _exact0, "supervisor_detected": _exact0, "note": _exact0};
+const _exact279: Record<string, ExactPlan> = {"200": _exact278, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact280: ExactOperation = {"responses": _exact279};
+const _exact281: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "note": _exact0, "reload_to_apply": _exact0};
+const _exact282: ExactPlan = {"fields": _exact281, "values": _exact2};
+const _exact283: Record<string, ExactPlan> = {"200": _exact282, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact284: Record<string, ExactPlan> = {"config": _exact2, "providers": _exact2};
+const _exact285: ExactPlan = {"fields": _exact284};
+const _exact286: ExactOperation = {"responses": _exact283, "jsonBody": true, "body": _exact285};
+const _exact287: Record<string, ExactPlan> = {"reloaded": _exact0, "config_version": _exact8, "reload_to_apply": _exact0, "note": _exact0};
 const _exact288: ExactPlan = {"fields": _exact287, "values": _exact2};
-const _exact289: Record<string, ExactPlan> = {"202": _exact288, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact290: Record<string, ExactPlan> = {"confirm": _exact0};
-const _exact291: ExactPlan = {"fields": _exact290};
-const _exact292: ExactOperation = {"responses": _exact289, "jsonBody": true, "body": _exact291};
-const _exact293: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "settings": _exact2, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact2, "settings_source": _exact0, "desired_revision": _exact0, "desired_status": _exact0};
-const _exact294: ExactPlan = {"fields": _exact293, "values": _exact2};
-const _exact295: Record<string, ExactPlan> = {"200": _exact294, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact296: ExactOperation = {"responses": _exact295};
-const _exact297: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "settings": _exact2, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact2, "settings_source": _exact0, "desired_revision": _exact0, "desired_status": _exact0, "persisted": _exact0};
+const _exact289: Record<string, ExactPlan> = {"200": _exact288, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact290: ExactOperation = {"responses": _exact289};
+const _exact291: Record<string, ExactPlan> = {"restarting": _exact0, "supervisor_detected": _exact0, "note": _exact0};
+const _exact292: ExactPlan = {"fields": _exact291, "values": _exact2};
+const _exact293: Record<string, ExactPlan> = {"202": _exact292, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact294: Record<string, ExactPlan> = {"confirm": _exact0};
+const _exact295: ExactPlan = {"fields": _exact294};
+const _exact296: ExactOperation = {"responses": _exact293, "jsonBody": true, "body": _exact295};
+const _exact297: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "settings": _exact2, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact2, "settings_source": _exact0, "desired_revision": _exact0, "desired_status": _exact0};
 const _exact298: ExactPlan = {"fields": _exact297, "values": _exact2};
-const _exact299: Record<string, ExactPlan> = {"200": _exact298, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact300: ExactPlan = {"raw": true, "items": _exact2, "nullable": true};
-const _exact301: ExactPlan = {"raw": true, "items": _exact2};
-const _exact302: ExactPlan = {"values": _exact301};
-const _exact303: Record<string, ExactPlan> = {"listen": _exact0, "tls": _exact300, "admin_listen": _exact0, "admin_tls": _exact300, "admin_require_mtls": _exact0, "rate_card": _exact302, "plugin_rate_cards": _exact0, "per_request_fee": _exact217, "store": _exact300, "security": _exact300, "limits": _exact300, "advanced": _exact300, "health": _exact300, "routing": _exact300, "document_patch": _exact177, "providers_patch": _exact177, "reset_providers_paths": _exact0, "reset_document_paths": _exact0};
-const _exact304: ExactPlan = {"fields": _exact303};
-const _exact305: ExactOperation = {"responses": _exact299, "jsonBody": true, "body": _exact304};
-const _exact306: Record<string, ExactPlan> = {"flushed": _exact5};
-const _exact307: ExactPlan = {"fields": _exact306, "values": _exact2};
-const _exact308: Record<string, ExactPlan> = {"200": _exact307, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact309: Record<string, ExactPlan> = {"module": _exact0};
-const _exact310: ExactPlan = {"fields": _exact309, "values": _exact2};
-const _exact311: ExactOperation = {"responses": _exact308, "jsonBody": true, "body": _exact310};
-const _exact312: Record<string, ExactPlan> = {"restored_version": _exact8, "config_version": _exact8};
-const _exact313: ExactPlan = {"fields": _exact312, "values": _exact2};
-const _exact314: Record<string, ExactPlan> = {"200": _exact313, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact315: Record<string, ExactPlan> = {"version": _exact8};
-const _exact316: ExactPlan = {"fields": _exact315, "values": _exact2};
-const _exact317: ExactOperation = {"responses": _exact314, "jsonBody": true, "body": _exact316};
-const _exact318: Record<string, ExactPlan> = {"reset": _exact0, "config_version": _exact8, "changed": _exact0};
-const _exact319: ExactPlan = {"fields": _exact318, "values": _exact2};
-const _exact320: Record<string, ExactPlan> = {"200": _exact319, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact321: ExactOperation = {"responses": _exact320};
-const _exact322: Record<string, ExactPlan> = {"ok": _exact0, "errors": _exact0};
+const _exact299: Record<string, ExactPlan> = {"200": _exact298, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact300: ExactOperation = {"responses": _exact299};
+const _exact301: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "settings": _exact2, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact2, "settings_source": _exact0, "desired_revision": _exact0, "desired_status": _exact0, "persisted": _exact0};
+const _exact302: ExactPlan = {"fields": _exact301, "values": _exact2};
+const _exact303: Record<string, ExactPlan> = {"200": _exact302, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact304: ExactPlan = {"raw": true, "items": _exact2, "nullable": true};
+const _exact305: ExactPlan = {"raw": true, "items": _exact2};
+const _exact306: ExactPlan = {"values": _exact305};
+const _exact307: Record<string, ExactPlan> = {"listen": _exact0, "tls": _exact304, "admin_listen": _exact0, "admin_tls": _exact304, "admin_require_mtls": _exact0, "rate_card": _exact306, "plugin_rate_cards": _exact0, "per_request_fee": _exact217, "store": _exact304, "security": _exact304, "limits": _exact304, "advanced": _exact304, "health": _exact304, "routing": _exact304, "document_patch": _exact177, "providers_patch": _exact177, "reset_providers_paths": _exact0, "reset_document_paths": _exact0};
+const _exact308: ExactPlan = {"fields": _exact307};
+const _exact309: ExactOperation = {"responses": _exact303, "jsonBody": true, "body": _exact308};
+const _exact310: Record<string, ExactPlan> = {"flushed": _exact5};
+const _exact311: ExactPlan = {"fields": _exact310, "values": _exact2};
+const _exact312: Record<string, ExactPlan> = {"200": _exact311, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact313: Record<string, ExactPlan> = {"module": _exact0};
+const _exact314: ExactPlan = {"fields": _exact313, "values": _exact2};
+const _exact315: ExactOperation = {"responses": _exact312, "jsonBody": true, "body": _exact314};
+const _exact316: Record<string, ExactPlan> = {"restored_version": _exact8, "config_version": _exact8};
+const _exact317: ExactPlan = {"fields": _exact316, "values": _exact2};
+const _exact318: Record<string, ExactPlan> = {"200": _exact317, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact319: Record<string, ExactPlan> = {"version": _exact8};
+const _exact320: ExactPlan = {"fields": _exact319, "values": _exact2};
+const _exact321: ExactOperation = {"responses": _exact318, "jsonBody": true, "body": _exact320};
+const _exact322: Record<string, ExactPlan> = {"reset": _exact0, "config_version": _exact8, "changed": _exact0};
 const _exact323: ExactPlan = {"fields": _exact322, "values": _exact2};
-const _exact324: Record<string, ExactPlan> = {"200": _exact323, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact325: ExactOperation = {"responses": _exact324, "jsonBody": true, "body": _exact281};
-const _exact326: Record<string, ExactPlan> = {"200": _exact196, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact327: ExactOperation = {"responses": _exact326, "jsonBody": true, "body": _exact94};
-const _exact328: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0};
-const _exact329: ExactPlan = {"fields": _exact328, "values": _exact2};
-const _exact330: ExactPlan = {"items": _exact329};
-const _exact331: Record<string, ExactPlan> = {"items": _exact330, "next_cursor": _exact0};
-const _exact332: ExactPlan = {"fields": _exact331, "values": _exact2};
-const _exact333: Record<string, ExactPlan> = {"200": _exact332, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact334: ExactOperation = {"responses": _exact333};
-const _exact335: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0, "token": _exact0, "expires_at": _exact8, "group_provisioned": _exact0, "aws_access_key_id": _exact0, "aws_secret_access_key": _exact0};
+const _exact324: Record<string, ExactPlan> = {"200": _exact323, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact325: ExactOperation = {"responses": _exact324};
+const _exact326: Record<string, ExactPlan> = {"ok": _exact0, "errors": _exact0};
+const _exact327: ExactPlan = {"fields": _exact326, "values": _exact2};
+const _exact328: Record<string, ExactPlan> = {"200": _exact327, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact329: ExactOperation = {"responses": _exact328, "jsonBody": true, "body": _exact285};
+const _exact330: Record<string, ExactPlan> = {"200": _exact196, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact331: ExactOperation = {"responses": _exact330, "jsonBody": true, "body": _exact94};
+const _exact332: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0};
+const _exact333: ExactPlan = {"fields": _exact332, "values": _exact2};
+const _exact334: ExactPlan = {"items": _exact333};
+const _exact335: Record<string, ExactPlan> = {"items": _exact334, "next_cursor": _exact0};
 const _exact336: ExactPlan = {"fields": _exact335, "values": _exact2};
-const _exact337: Record<string, ExactPlan> = {"201": _exact336, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact338: Record<string, ExactPlan> = {"name": _exact0, "group": _exact0, "parent": _exact0, "allowed_pools": _exact0, "labels": _exact0, "expires_in": _exact0, "expires_at": _exact4, "audience": _exact0, "issue_aws_credential": _exact0};
-const _exact339: ExactPlan = {"fields": _exact338};
-const _exact340: ExactOperation = {"responses": _exact337, "jsonBody": true, "body": _exact339};
-const _exact341: Record<string, ExactPlan> = {"error": _exact12, "effect": _exact0, "operation": _exact0, "resource": _exact0, "recovery": _exact0, "credential_recoverable": _exact0};
-const _exact342: ExactPlan = {"fields": _exact341, "values": _exact2};
-const _exact343: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact342, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact344: ExactOperation = {"responses": _exact343, "bodylessStatuses": [204]};
-const _exact345: Record<string, ExactPlan> = {"200": _exact329, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact346: ExactOperation = {"responses": _exact345};
-const _exact347: Record<string, ExactPlan> = {"200": _exact329, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact342, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact348: Record<string, ExactPlan> = {"enabled": _exact0, "group": _exact0};
-const _exact349: ExactPlan = {"fields": _exact348};
-const _exact350: ExactOperation = {"responses": _exact347, "jsonBody": true, "body": _exact349};
-const _exact351: Record<string, ExactPlan> = {"id": _exact0, "budget_period": _exact0, "window_start": _exact8, "as_of": _exact8, "group": _exact0, "spend_cents": _exact17, "tokens": _exact112, "requests": _exact8, "rate_headroom": _exact0};
-const _exact352: ExactPlan = {"fields": _exact351, "values": _exact2};
-const _exact353: Record<string, ExactPlan> = {"200": _exact352, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact354: ExactOperation = {"responses": _exact353};
-const _exact355: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0, "token": _exact0, "expires_at": _exact4, "secret": _exact0};
+const _exact337: Record<string, ExactPlan> = {"200": _exact336, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact338: ExactOperation = {"responses": _exact337};
+const _exact339: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0, "token": _exact0, "expires_at": _exact8, "group_provisioned": _exact0, "aws_access_key_id": _exact0, "aws_secret_access_key": _exact0};
+const _exact340: ExactPlan = {"fields": _exact339, "values": _exact2};
+const _exact341: Record<string, ExactPlan> = {"201": _exact340, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact342: Record<string, ExactPlan> = {"name": _exact0, "group": _exact0, "parent": _exact0, "allowed_pools": _exact0, "labels": _exact0, "expires_in": _exact0, "expires_at": _exact4, "audience": _exact0, "issue_aws_credential": _exact0};
+const _exact343: ExactPlan = {"fields": _exact342};
+const _exact344: ExactOperation = {"responses": _exact341, "jsonBody": true, "body": _exact343};
+const _exact345: Record<string, ExactPlan> = {"error": _exact12, "effect": _exact0, "operation": _exact0, "resource": _exact0, "recovery": _exact0, "credential_recoverable": _exact0};
+const _exact346: ExactPlan = {"fields": _exact345, "values": _exact2};
+const _exact347: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact346, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact348: ExactOperation = {"responses": _exact347, "bodylessStatuses": [204]};
+const _exact349: Record<string, ExactPlan> = {"200": _exact333, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact350: ExactOperation = {"responses": _exact349};
+const _exact351: Record<string, ExactPlan> = {"200": _exact333, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact346, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact352: Record<string, ExactPlan> = {"enabled": _exact0, "group": _exact0};
+const _exact353: ExactPlan = {"fields": _exact352};
+const _exact354: ExactOperation = {"responses": _exact351, "jsonBody": true, "body": _exact353};
+const _exact355: Record<string, ExactPlan> = {"id": _exact0, "budget_period": _exact0, "window_start": _exact8, "as_of": _exact8, "group": _exact0, "spend_cents": _exact17, "tokens": _exact112, "requests": _exact8, "rate_headroom": _exact0};
 const _exact356: ExactPlan = {"fields": _exact355, "values": _exact2};
-const _exact357: Record<string, ExactPlan> = {"200": _exact356, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact342, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact357: Record<string, ExactPlan> = {"200": _exact356, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
 const _exact358: ExactOperation = {"responses": _exact357};
-const _exact359: Record<string, ExactPlan> = {"revoked": _exact0};
+const _exact359: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0, "token": _exact0, "expires_at": _exact4, "secret": _exact0};
 const _exact360: ExactPlan = {"fields": _exact359, "values": _exact2};
-const _exact361: Record<string, ExactPlan> = {"200": _exact360, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact361: Record<string, ExactPlan> = {"200": _exact360, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact346, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
 const _exact362: ExactOperation = {"responses": _exact361};
-const _exact363: Record<string, ExactPlan> = {"current_kid": _exact0, "revoke_all": _exact0, "message": _exact0};
+const _exact363: Record<string, ExactPlan> = {"revoked": _exact0};
 const _exact364: ExactPlan = {"fields": _exact363, "values": _exact2};
-const _exact365: Record<string, ExactPlan> = {"200": _exact364, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact365: Record<string, ExactPlan> = {"200": _exact364, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
 const _exact366: ExactOperation = {"responses": _exact365};
-const _exact367: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "wall": _exact8};
-const _exact368: ExactPlan = {"fields": _exact367, "values": _exact2, "nullable": true};
-const _exact369: Record<string, ExactPlan> = {"checkpoints": _exact8, "since": _exact368, "book_verified": _exact0, "findings": _exact0, "identity_holds": _exact0, "discrepancies": _exact8, "ok": _exact0};
-const _exact370: ExactPlan = {"fields": _exact369, "values": _exact2};
-const _exact371: Record<string, ExactPlan> = {"200": _exact370, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact372: ExactOperation = {"responses": _exact371};
-const _exact373: Record<string, ExactPlan> = {"class": _exact0, "family": _exact0};
+const _exact367: Record<string, ExactPlan> = {"current_kid": _exact0, "revoke_all": _exact0, "message": _exact0};
+const _exact368: ExactPlan = {"fields": _exact367, "values": _exact2};
+const _exact369: Record<string, ExactPlan> = {"200": _exact368, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact370: ExactOperation = {"responses": _exact369};
+const _exact371: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "wall": _exact8};
+const _exact372: ExactPlan = {"fields": _exact371, "values": _exact2, "nullable": true};
+const _exact373: Record<string, ExactPlan> = {"checkpoints": _exact8, "since": _exact372, "book_verified": _exact0, "findings": _exact0, "identity_holds": _exact0, "discrepancies": _exact8, "ok": _exact0};
 const _exact374: ExactPlan = {"fields": _exact373, "values": _exact2};
-const _exact375: ExactPlan = {"items": _exact374};
-const _exact376: Record<string, ExactPlan> = {"name": _exact0, "kind": _exact0, "label_keys": _exact0};
-const _exact377: ExactPlan = {"fields": _exact376, "values": _exact2};
-const _exact378: ExactPlan = {"items": _exact377};
-const _exact379: Record<string, ExactPlan> = {"op": _exact0, "name": _exact0};
-const _exact380: ExactPlan = {"fields": _exact379, "values": _exact2};
-const _exact381: ExactPlan = {"items": _exact380};
-const _exact382: Record<string, ExactPlan> = {"plane": _exact0, "fallback": _exact0, "config_section": _exact0, "owned_config_sections": _exact0, "scope_kinds": _exact0, "subject_noun": _exact0, "admin_noun": _exact0, "audit_kind": _exact0, "billable_classes": _exact375, "fee_units": _exact0, "metric_families": _exact378, "served_op_classes": _exact381, "record_kinds": _exact0};
-const _exact383: ExactPlan = {"fields": _exact382, "values": _exact2};
-const _exact384: Record<string, ExactPlan> = {"200": _exact383, "400": _exact14, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact385: ExactOperation = {"responses": _exact384};
-const _exact386: Record<string, ExactPlan> = {"plane": _exact0, "kind": _exact0, "id": _exact0, "parent": _exact0, "terminal": _exact0, "written_at": _exact8};
+const _exact375: Record<string, ExactPlan> = {"200": _exact374, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact376: ExactOperation = {"responses": _exact375};
+const _exact377: Record<string, ExactPlan> = {"class": _exact0, "family": _exact0};
+const _exact378: ExactPlan = {"fields": _exact377, "values": _exact2};
+const _exact379: ExactPlan = {"items": _exact378};
+const _exact380: Record<string, ExactPlan> = {"name": _exact0, "kind": _exact0, "label_keys": _exact0};
+const _exact381: ExactPlan = {"fields": _exact380, "values": _exact2};
+const _exact382: ExactPlan = {"items": _exact381};
+const _exact383: Record<string, ExactPlan> = {"op": _exact0, "name": _exact0};
+const _exact384: ExactPlan = {"fields": _exact383, "values": _exact2};
+const _exact385: ExactPlan = {"items": _exact384};
+const _exact386: Record<string, ExactPlan> = {"plane": _exact0, "fallback": _exact0, "config_section": _exact0, "owned_config_sections": _exact0, "scope_kinds": _exact0, "subject_noun": _exact0, "admin_noun": _exact0, "audit_kind": _exact0, "billable_classes": _exact379, "fee_units": _exact0, "metric_families": _exact382, "served_op_classes": _exact385, "record_kinds": _exact0};
 const _exact387: ExactPlan = {"fields": _exact386, "values": _exact2};
-const _exact388: Record<string, ExactPlan> = {"200": _exact387, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact389: Record<string, ExactPlan> = {"plane": _exact0, "kind": _exact0, "id": _exact0, "parent": _exact0, "terminal": _exact0, "body": _exact2};
-const _exact390: ExactPlan = {"fields": _exact389, "values": _exact2};
-const _exact391: ExactOperation = {"responses": _exact388, "jsonBody": true, "body": _exact390};
-const _exact392: Record<string, ExactPlan> = {"401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact393: ExactOperation = {"responses": _exact392, "bodylessStatuses": [204]};
-const _exact394: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact395: Record<string, ExactPlan> = {"backup_ref": _exact0};
-const _exact396: ExactPlan = {"fields": _exact395, "values": _exact2};
-const _exact397: ExactOperation = {"responses": _exact394, "bodylessStatuses": [204], "jsonBody": true, "body": _exact396};
-const _exact398: Record<string, ExactPlan> = {"committed": _exact0, "committed_at": _exact8, "seq": _exact8, "hash": _exact0};
-const _exact399: ExactPlan = {"fields": _exact398, "values": _exact2};
-const _exact400: Record<string, ExactPlan> = {"200": _exact399, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact401: Record<string, ExactPlan> = {"version": _exact0};
-const _exact402: ExactPlan = {"fields": _exact401, "values": _exact2};
-const _exact403: ExactOperation = {"responses": _exact400, "jsonBody": true, "body": _exact402};
-const _exact404: ExactPlan = {"values": _exact17};
-const _exact405: Record<string, ExactPlan> = {"applied": _exact0, "key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "pool": _exact0, "delta": _exact404, "retry": _exact0, "operation_id": _exact0, "operation": _exact0, "actor": _exact0, "target": _exact0, "fingerprint": _exact0, "reason_hash": _exact0, "effect": _exact0, "recovery": _exact0, "count_scale": _exact0};
+const _exact388: Record<string, ExactPlan> = {"200": _exact387, "400": _exact14, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact389: ExactOperation = {"responses": _exact388};
+const _exact390: Record<string, ExactPlan> = {"plane": _exact0, "kind": _exact0, "id": _exact0, "parent": _exact0, "terminal": _exact0, "written_at": _exact8};
+const _exact391: ExactPlan = {"fields": _exact390, "values": _exact2};
+const _exact392: Record<string, ExactPlan> = {"200": _exact391, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact393: Record<string, ExactPlan> = {"plane": _exact0, "kind": _exact0, "id": _exact0, "parent": _exact0, "terminal": _exact0, "body": _exact2};
+const _exact394: ExactPlan = {"fields": _exact393, "values": _exact2};
+const _exact395: ExactOperation = {"responses": _exact392, "jsonBody": true, "body": _exact394};
+const _exact396: Record<string, ExactPlan> = {"401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact397: ExactOperation = {"responses": _exact396, "bodylessStatuses": [204]};
+const _exact398: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact399: Record<string, ExactPlan> = {"backup_ref": _exact0};
+const _exact400: ExactPlan = {"fields": _exact399, "values": _exact2};
+const _exact401: ExactOperation = {"responses": _exact398, "bodylessStatuses": [204], "jsonBody": true, "body": _exact400};
+const _exact402: Record<string, ExactPlan> = {"committed": _exact0, "committed_at": _exact8, "seq": _exact8, "hash": _exact0};
+const _exact403: ExactPlan = {"fields": _exact402, "values": _exact2};
+const _exact404: Record<string, ExactPlan> = {"200": _exact403, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact405: Record<string, ExactPlan> = {"version": _exact0};
 const _exact406: ExactPlan = {"fields": _exact405, "values": _exact2};
-const _exact407: Record<string, ExactPlan> = {"error": _exact12, "operation_id": _exact0, "operation": _exact0, "actor": _exact0, "target": _exact0, "fingerprint": _exact0, "reason_hash": _exact0, "effect": _exact0, "applied": _exact0, "retry": _exact0, "recovery": _exact0, "count_scale": _exact0};
-const _exact408: ExactPlan = {"fields": _exact407, "values": _exact2};
-const _exact409: Record<string, ExactPlan> = {"200": _exact406, "400": _exact408, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact408, "413": _exact14, "429": _exact14, "503": _exact408, "default": _exact14};
-const _exact410: Record<string, ExactPlan> = {"key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "delta": _exact404, "reason": _exact0, "pool": _exact0};
-const _exact411: ExactPlan = {"fields": _exact410, "values": _exact2};
-const _exact412: ExactPlan = {"kind": "count", "allowString": true};
-const _exact413: ExactPlan = {"values": _exact412};
-const _exact414: Record<string, ExactPlan> = {"key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "delta": _exact413, "reason": _exact0, "pool": _exact0};
+const _exact407: ExactOperation = {"responses": _exact404, "jsonBody": true, "body": _exact406};
+const _exact408: ExactPlan = {"values": _exact17};
+const _exact409: Record<string, ExactPlan> = {"applied": _exact0, "key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "pool": _exact0, "delta": _exact408, "retry": _exact0, "operation_id": _exact0, "operation": _exact0, "actor": _exact0, "target": _exact0, "fingerprint": _exact0, "reason_hash": _exact0, "effect": _exact0, "recovery": _exact0, "count_scale": _exact0};
+const _exact410: ExactPlan = {"fields": _exact409, "values": _exact2};
+const _exact411: Record<string, ExactPlan> = {"error": _exact12, "operation_id": _exact0, "operation": _exact0, "actor": _exact0, "target": _exact0, "fingerprint": _exact0, "reason_hash": _exact0, "effect": _exact0, "applied": _exact0, "retry": _exact0, "recovery": _exact0, "count_scale": _exact0};
+const _exact412: ExactPlan = {"fields": _exact411, "values": _exact2};
+const _exact413: Record<string, ExactPlan> = {"200": _exact410, "400": _exact412, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact412, "413": _exact14, "429": _exact14, "503": _exact412, "default": _exact14};
+const _exact414: Record<string, ExactPlan> = {"key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "delta": _exact408, "reason": _exact0, "pool": _exact0};
 const _exact415: ExactPlan = {"fields": _exact414, "values": _exact2};
-const _exact416: ExactPlan = {"selectHeader": "Idempotency-Key", "absent": _exact411, "present": _exact415};
-const _exact417: ExactOperation = {"responses": _exact409, "jsonBody": true, "body": _exact416};
-const _exact418: Record<string, ExactPlan> = {"history_seq": _exact8, "effective_from": _exact8, "effective_until": _exact4, "amended_at": _exact8, "reason_sha256": _exact0};
+const _exact416: ExactPlan = {"kind": "count", "allowString": true};
+const _exact417: ExactPlan = {"values": _exact416};
+const _exact418: Record<string, ExactPlan> = {"key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "delta": _exact417, "reason": _exact0, "pool": _exact0};
 const _exact419: ExactPlan = {"fields": _exact418, "values": _exact2};
-const _exact420: Record<string, ExactPlan> = {"200": _exact419, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact421: Record<string, ExactPlan> = {"lane": _exact0, "class": _exact0, "micro_per_unit": _exact0};
-const _exact422: ExactPlan = {"fields": _exact421, "values": _exact2};
-const _exact423: ExactPlan = {"items": _exact422};
-const _exact424: Record<string, ExactPlan> = {"effective_from": _exact8, "effective_until": _exact4, "reason": _exact0, "per_request_fee": _exact4, "rates": _exact423};
-const _exact425: ExactPlan = {"fields": _exact424, "values": _exact2};
-const _exact426: ExactOperation = {"responses": _exact420, "jsonBody": true, "body": _exact425};
-const _exact427: Record<string, ExactPlan> = {"owner_node": _exact0, "operation_id": _exact0, "body_fingerprint": _exact0, "recovery_version": _exact8, "kind": _exact0, "state": _exact0, "first_sent_at_ms": _exact4, "can_resolve": _exact0};
-const _exact428: ExactPlan = {"fields": _exact427, "values": _exact2};
-const _exact429: ExactPlan = {"items": _exact428};
-const _exact430: Record<string, ExactPlan> = {"items": _exact429, "next_cursor": _exact0};
-const _exact431: ExactPlan = {"fields": _exact430, "values": _exact2};
-const _exact432: Record<string, ExactPlan> = {"200": _exact431, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact433: ExactPlan = {"kind": "integer", "format": "uint", "nullable": true};
-const _exact434: Record<string, ExactPlan> = {"limit": _exact433, "cursor": _exact0};
-const _exact435: ExactPlan = {"fields": _exact434};
-const _exact436: ExactOperation = {"responses": _exact432, "jsonBody": true, "body": _exact435};
-const _exact437: Record<string, ExactPlan> = {"200": _exact428, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact438: Record<string, ExactPlan> = {"operation_id": _exact0, "body_fingerprint": _exact0, "recovery_version": _exact8, "verdict": _exact0, "reason": _exact0, "sender_quiesced": _exact0, "backend_quiesced": _exact0};
+const _exact420: ExactPlan = {"selectHeader": "Idempotency-Key", "absent": _exact415, "present": _exact419};
+const _exact421: ExactOperation = {"responses": _exact413, "jsonBody": true, "body": _exact420};
+const _exact422: Record<string, ExactPlan> = {"history_seq": _exact8, "effective_from": _exact8, "effective_until": _exact4, "amended_at": _exact8, "reason_sha256": _exact0};
+const _exact423: ExactPlan = {"fields": _exact422, "values": _exact2};
+const _exact424: Record<string, ExactPlan> = {"200": _exact423, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact425: Record<string, ExactPlan> = {"lane": _exact0, "class": _exact0, "micro_per_unit": _exact0};
+const _exact426: ExactPlan = {"fields": _exact425, "values": _exact2};
+const _exact427: ExactPlan = {"items": _exact426};
+const _exact428: Record<string, ExactPlan> = {"effective_from": _exact8, "effective_until": _exact4, "reason": _exact0, "per_request_fee": _exact4, "rates": _exact427};
+const _exact429: ExactPlan = {"fields": _exact428, "values": _exact2};
+const _exact430: ExactOperation = {"responses": _exact424, "jsonBody": true, "body": _exact429};
+const _exact431: Record<string, ExactPlan> = {"owner_node": _exact0, "operation_id": _exact0, "body_fingerprint": _exact0, "recovery_version": _exact8, "kind": _exact0, "state": _exact0, "first_sent_at_ms": _exact4, "can_resolve": _exact0};
+const _exact432: ExactPlan = {"fields": _exact431, "values": _exact2};
+const _exact433: ExactPlan = {"items": _exact432};
+const _exact434: Record<string, ExactPlan> = {"items": _exact433, "next_cursor": _exact0};
+const _exact435: ExactPlan = {"fields": _exact434, "values": _exact2};
+const _exact436: Record<string, ExactPlan> = {"200": _exact435, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact437: ExactPlan = {"kind": "integer", "format": "uint", "nullable": true};
+const _exact438: Record<string, ExactPlan> = {"limit": _exact437, "cursor": _exact0};
 const _exact439: ExactPlan = {"fields": _exact438};
-const _exact440: ExactOperation = {"responses": _exact437, "jsonBody": true, "body": _exact439};
-const _exact441: ExactPlan = {"items": _exact4};
-const _exact442: Record<string, ExactPlan> = {"plane": _exact0, "phase": _exact0, "pool": _exact0, "ingress_protocol": _exact0, "count": _exact0, "errors": _exact0, "client_errors": _exact0, "sum_us": _exact0, "bins": _exact0};
-const _exact443: ExactPlan = {"fields": _exact442, "values": _exact2};
-const _exact444: ExactPlan = {"items": _exact443};
-const _exact445: Record<string, ExactPlan> = {"invalid_duration": _exact0, "integer_overflow": _exact0, "series_capacity": _exact0, "boot_nonce_unavailable": _exact0, "histogram_capacity": _exact0, "unregistered_labels": _exact0};
-const _exact446: ExactPlan = {"fields": _exact445, "values": _exact2};
-const _exact447: Record<string, ExactPlan> = {"process_boot_nonce": _exact0, "uptime_since_start_ms": _exact0, "captured_at_unix_ms": _exact0, "upper_bounds_ms": _exact441, "identities": _exact444, "omitted_identities": _exact0, "truncated": _exact0, "dropped": _exact446};
-const _exact448: ExactPlan = {"fields": _exact447, "values": _exact2};
-const _exact449: Record<string, ExactPlan> = {"200": _exact448, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact450: ExactOperation = {"responses": _exact449};
-const _exact451: Record<string, ExactPlan> = {"key": _exact0, "instance": _exact0, "counterparty": _exact0, "item": _exact0, "state": _exact0, "approved": _exact0, "seen": _exact0};
+const _exact440: ExactOperation = {"responses": _exact436, "jsonBody": true, "body": _exact439};
+const _exact441: Record<string, ExactPlan> = {"200": _exact432, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact442: Record<string, ExactPlan> = {"operation_id": _exact0, "body_fingerprint": _exact0, "recovery_version": _exact8, "verdict": _exact0, "reason": _exact0, "sender_quiesced": _exact0, "backend_quiesced": _exact0};
+const _exact443: ExactPlan = {"fields": _exact442};
+const _exact444: ExactOperation = {"responses": _exact441, "jsonBody": true, "body": _exact443};
+const _exact445: ExactPlan = {"items": _exact4};
+const _exact446: Record<string, ExactPlan> = {"plane": _exact0, "phase": _exact0, "pool": _exact0, "ingress_protocol": _exact0, "count": _exact0, "errors": _exact0, "client_errors": _exact0, "sum_us": _exact0, "bins": _exact0};
+const _exact447: ExactPlan = {"fields": _exact446, "values": _exact2};
+const _exact448: ExactPlan = {"items": _exact447};
+const _exact449: Record<string, ExactPlan> = {"invalid_duration": _exact0, "integer_overflow": _exact0, "series_capacity": _exact0, "boot_nonce_unavailable": _exact0, "histogram_capacity": _exact0, "unregistered_labels": _exact0};
+const _exact450: ExactPlan = {"fields": _exact449, "values": _exact2};
+const _exact451: Record<string, ExactPlan> = {"process_boot_nonce": _exact0, "uptime_since_start_ms": _exact0, "captured_at_unix_ms": _exact0, "upper_bounds_ms": _exact445, "identities": _exact448, "omitted_identities": _exact0, "truncated": _exact0, "dropped": _exact450};
 const _exact452: ExactPlan = {"fields": _exact451, "values": _exact2};
-const _exact453: ExactPlan = {"items": _exact452};
-const _exact454: Record<string, ExactPlan> = {"keys": _exact453};
-const _exact455: ExactPlan = {"fields": _exact454, "values": _exact2};
-const _exact456: Record<string, ExactPlan> = {"200": _exact455, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact457: ExactOperation = {"responses": _exact456};
-const _exact458: Record<string, ExactPlan> = {"200": _exact452, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact459: Record<string, ExactPlan> = {"key": _exact0, "expected_digest": _exact0};
-const _exact460: ExactPlan = {"fields": _exact459, "values": _exact2};
-const _exact461: ExactOperation = {"responses": _exact458, "jsonBody": true, "body": _exact460};
-const _exact462: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact8, "lane": _exact0, "provider": _exact0, "priced_nanos": _exact0, "priced_micros": _exact0, "fee_count": _exact8};
-const _exact463: ExactPlan = {"fields": _exact462, "values": _exact2};
-const _exact464: ExactPlan = {"items": _exact463};
-const _exact465: Record<string, ExactPlan> = {"bucket": _exact0, "dimension": _exact0, "scope": _exact0, "day": _exact8, "lane": _exact0, "refusal": _exact0};
-const _exact466: ExactPlan = {"fields": _exact465, "values": _exact2};
-const _exact467: ExactPlan = {"items": _exact466};
-const _exact468: Record<string, ExactPlan> = {"rows": _exact464, "refused": _exact467};
-const _exact469: ExactPlan = {"fields": _exact468, "values": _exact2};
-const _exact470: Record<string, ExactPlan> = {"200": _exact469, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact471: ExactOperation = {"responses": _exact470};
-const _exact472: Record<string, ExactPlan> = {"node": _exact8, "node_seq": _exact8, "hash": _exact0};
+const _exact453: Record<string, ExactPlan> = {"200": _exact452, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact454: ExactOperation = {"responses": _exact453};
+const _exact455: Record<string, ExactPlan> = {"key": _exact0, "instance": _exact0, "counterparty": _exact0, "item": _exact0, "state": _exact0, "approved": _exact0, "seen": _exact0};
+const _exact456: ExactPlan = {"fields": _exact455, "values": _exact2};
+const _exact457: ExactPlan = {"items": _exact456};
+const _exact458: Record<string, ExactPlan> = {"keys": _exact457};
+const _exact459: ExactPlan = {"fields": _exact458, "values": _exact2};
+const _exact460: Record<string, ExactPlan> = {"200": _exact459, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact461: ExactOperation = {"responses": _exact460};
+const _exact462: Record<string, ExactPlan> = {"200": _exact456, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
+const _exact463: Record<string, ExactPlan> = {"key": _exact0, "expected_digest": _exact0};
+const _exact464: ExactPlan = {"fields": _exact463, "values": _exact2};
+const _exact465: ExactOperation = {"responses": _exact462, "jsonBody": true, "body": _exact464};
+const _exact466: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact8, "lane": _exact0, "provider": _exact0, "priced_nanos": _exact0, "priced_micros": _exact0, "fee_count": _exact8};
+const _exact467: ExactPlan = {"fields": _exact466, "values": _exact2};
+const _exact468: ExactPlan = {"items": _exact467};
+const _exact469: Record<string, ExactPlan> = {"bucket": _exact0, "dimension": _exact0, "scope": _exact0, "day": _exact8, "lane": _exact0, "refusal": _exact0};
+const _exact470: ExactPlan = {"fields": _exact469, "values": _exact2};
+const _exact471: ExactPlan = {"items": _exact470};
+const _exact472: Record<string, ExactPlan> = {"rows": _exact468, "refused": _exact471};
 const _exact473: ExactPlan = {"fields": _exact472, "values": _exact2};
-const _exact474: ExactPlan = {"items": _exact473};
-const _exact475: Record<string, ExactPlan> = {"bucket": _exact0, "dimension": _exact0, "scope": _exact0, "window": _exact8, "budget": _exact0, "drawn": _exact0, "released": _exact0, "settled": _exact0, "open_holds": _exact0, "open_slice_remainders": _exact0, "adjustments": _exact0, "unreconciled": _exact0, "overdraft_carried_in": _exact0, "overdraft_carried_out": _exact0, "cross_window_transfers": _exact0, "disputed": _exact0, "oldest_open_hold_age_secs": _exact8, "open_dispute_count": _exact8, "oldest_dispute_age_secs": _exact8};
-const _exact476: ExactPlan = {"fields": _exact475, "values": _exact2};
-const _exact477: ExactPlan = {"items": _exact476};
-const _exact478: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "wall": _exact8, "backup_watermark": _exact8, "store_seq_high_water": _exact8, "body_hash": _exact0, "body_hash_verifies": _exact0, "signed": _exact0, "heads": _exact474, "totals": _exact477};
-const _exact479: ExactPlan = {"fields": _exact478, "values": _exact2};
-const _exact480: ExactPlan = {"items": _exact479};
-const _exact481: Record<string, ExactPlan> = {"checkpoints": _exact480};
-const _exact482: ExactPlan = {"fields": _exact481, "values": _exact2};
-const _exact483: Record<string, ExactPlan> = {"200": _exact482, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact484: ExactOperation = {"responses": _exact483};
-const _exact485: Record<string, ExactPlan> = {"accounted": _exact0, "drawn": _exact0, "amount": _exact0};
+const _exact474: Record<string, ExactPlan> = {"200": _exact473, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact475: ExactOperation = {"responses": _exact474};
+const _exact476: Record<string, ExactPlan> = {"node": _exact8, "node_seq": _exact8, "hash": _exact0};
+const _exact477: ExactPlan = {"fields": _exact476, "values": _exact2};
+const _exact478: ExactPlan = {"items": _exact477};
+const _exact479: Record<string, ExactPlan> = {"bucket": _exact0, "dimension": _exact0, "scope": _exact0, "window": _exact8, "budget": _exact0, "drawn": _exact0, "released": _exact0, "settled": _exact0, "open_holds": _exact0, "open_slice_remainders": _exact0, "adjustments": _exact0, "unreconciled": _exact0, "overdraft_carried_in": _exact0, "overdraft_carried_out": _exact0, "cross_window_transfers": _exact0, "disputed": _exact0, "oldest_open_hold_age_secs": _exact8, "open_dispute_count": _exact8, "oldest_dispute_age_secs": _exact8};
+const _exact480: ExactPlan = {"fields": _exact479, "values": _exact2};
+const _exact481: ExactPlan = {"items": _exact480};
+const _exact482: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "wall": _exact8, "backup_watermark": _exact8, "store_seq_high_water": _exact8, "body_hash": _exact0, "body_hash_verifies": _exact0, "signed": _exact0, "heads": _exact478, "totals": _exact481};
+const _exact483: ExactPlan = {"fields": _exact482, "values": _exact2};
+const _exact484: ExactPlan = {"items": _exact483};
+const _exact485: Record<string, ExactPlan> = {"checkpoints": _exact484};
 const _exact486: ExactPlan = {"fields": _exact485, "values": _exact2};
-const _exact487: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact8, "lane": _exact0, "provider": _exact0, "residual": _exact486, "ledger_fee_count": _exact8, "legacy_billable_requests": _exact8};
-const _exact488: ExactPlan = {"fields": _exact487, "values": _exact2};
-const _exact489: ExactPlan = {"items": _exact488};
-const _exact490: Record<string, ExactPlan> = {"holds": _exact0, "discrepancies": _exact489, "refused": _exact467};
-const _exact491: ExactPlan = {"fields": _exact490, "values": _exact2};
-const _exact492: Record<string, ExactPlan> = {"200": _exact491, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact493: ExactOperation = {"responses": _exact492};
-const _exact494: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "sealed_at": _exact8, "body_hash": _exact0, "balances": _exact8, "cells_read": _exact8, "rate_card_version": _exact8};
-const _exact495: ExactPlan = {"fields": _exact494, "values": _exact2, "nullable": true};
-const _exact496: Record<string, ExactPlan> = {"migrated": _exact0, "marker": _exact495};
-const _exact497: ExactPlan = {"fields": _exact496, "values": _exact2};
-const _exact498: Record<string, ExactPlan> = {"200": _exact497, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact499: ExactOperation = {"responses": _exact498};
-const _exact500: Record<string, ExactPlan> = {"200": _exact2, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact501: ExactOperation = {"responses": _exact500};
-const _exact502: Record<string, ExactPlan> = {"seq": _exact8, "hash": _exact0, "signature": _exact0, "key_id": _exact0, "wall": _exact8};
-const _exact503: ExactPlan = {"fields": _exact502, "values": _exact2, "nullable": true};
-const _exact504: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "next_seq": _exact8, "head": _exact503};
-const _exact505: ExactPlan = {"fields": _exact504, "values": _exact2};
-const _exact506: Record<string, ExactPlan> = {"200": _exact505, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact507: ExactOperation = {"responses": _exact506};
-const _exact508: Record<string, ExactPlan> = {"hash": _exact0, "signature": _exact0, "key_id": _exact0};
-const _exact509: ExactPlan = {"fields": _exact508};
-const _exact510: ExactPlan = {"items": _exact509};
-const _exact511: ExactPlan = {"fields": _exact251, "values": _exact2};
-const _exact512: ExactPlan = {"items": _exact511};
-const _exact513: Record<string, ExactPlan> = {"ring_from": _exact0, "ring_to": _exact0, "durable_from": _exact0, "durable_from_known": _exact0};
-const _exact514: ExactPlan = {"fields": _exact513, "values": _exact2};
-const _exact515: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "from": _exact8, "to": _exact8, "anchor": _exact503, "records": _exact510, "snapshot_to": _exact0, "semantics": _exact0, "returned_from": _exact0, "returned_to": _exact0, "next_cursor": _exact0, "truncated": _exact0, "complete": _exact0, "incomplete": _exact0, "gaps": _exact512, "retention": _exact514, "scanned_positions": _exact0, "scan_limit": _exact0};
-const _exact516: ExactPlan = {"fields": _exact515, "values": _exact2};
-const _exact517: Record<string, ExactPlan> = {"200": _exact516, "400": _exact14, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact518: ExactOperation = {"responses": _exact517};
-const _exact519: Record<string, ExactPlan> = {"key_id": _exact0, "algorithm": _exact0, "public_key": _exact0};
+const _exact487: Record<string, ExactPlan> = {"200": _exact486, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact488: ExactOperation = {"responses": _exact487};
+const _exact489: Record<string, ExactPlan> = {"accounted": _exact0, "drawn": _exact0, "amount": _exact0};
+const _exact490: ExactPlan = {"fields": _exact489, "values": _exact2};
+const _exact491: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact8, "lane": _exact0, "provider": _exact0, "residual": _exact490, "ledger_fee_count": _exact8, "legacy_billable_requests": _exact8};
+const _exact492: ExactPlan = {"fields": _exact491, "values": _exact2};
+const _exact493: ExactPlan = {"items": _exact492};
+const _exact494: Record<string, ExactPlan> = {"holds": _exact0, "discrepancies": _exact493, "refused": _exact471};
+const _exact495: ExactPlan = {"fields": _exact494, "values": _exact2};
+const _exact496: Record<string, ExactPlan> = {"200": _exact495, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact497: ExactOperation = {"responses": _exact496};
+const _exact498: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "sealed_at": _exact8, "body_hash": _exact0, "balances": _exact8, "cells_read": _exact8, "rate_card_version": _exact8};
+const _exact499: ExactPlan = {"fields": _exact498, "values": _exact2, "nullable": true};
+const _exact500: Record<string, ExactPlan> = {"migrated": _exact0, "marker": _exact499};
+const _exact501: ExactPlan = {"fields": _exact500, "values": _exact2};
+const _exact502: Record<string, ExactPlan> = {"200": _exact501, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact503: ExactOperation = {"responses": _exact502};
+const _exact504: Record<string, ExactPlan> = {"200": _exact2, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact505: ExactOperation = {"responses": _exact504};
+const _exact506: Record<string, ExactPlan> = {"seq": _exact8, "hash": _exact0, "signature": _exact0, "key_id": _exact0, "wall": _exact8};
+const _exact507: ExactPlan = {"fields": _exact506, "values": _exact2, "nullable": true};
+const _exact508: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "next_seq": _exact8, "head": _exact507};
+const _exact509: ExactPlan = {"fields": _exact508, "values": _exact2};
+const _exact510: Record<string, ExactPlan> = {"200": _exact509, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact511: ExactOperation = {"responses": _exact510};
+const _exact512: Record<string, ExactPlan> = {"hash": _exact0, "signature": _exact0, "key_id": _exact0};
+const _exact513: ExactPlan = {"fields": _exact512};
+const _exact514: ExactPlan = {"items": _exact513};
+const _exact515: ExactPlan = {"fields": _exact251, "values": _exact2};
+const _exact516: ExactPlan = {"items": _exact515};
+const _exact517: Record<string, ExactPlan> = {"ring_from": _exact0, "ring_to": _exact0, "durable_from": _exact0, "durable_from_known": _exact0};
+const _exact518: ExactPlan = {"fields": _exact517, "values": _exact2};
+const _exact519: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "from": _exact8, "to": _exact8, "anchor": _exact507, "records": _exact514, "snapshot_to": _exact0, "semantics": _exact0, "returned_from": _exact0, "returned_to": _exact0, "next_cursor": _exact0, "truncated": _exact0, "complete": _exact0, "incomplete": _exact0, "gaps": _exact516, "retention": _exact518, "scanned_positions": _exact0, "scan_limit": _exact0};
 const _exact520: ExactPlan = {"fields": _exact519, "values": _exact2};
-const _exact521: ExactPlan = {"items": _exact520};
-const _exact522: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "keys": _exact521};
-const _exact523: ExactPlan = {"fields": _exact522, "values": _exact2};
-const _exact524: Record<string, ExactPlan> = {"200": _exact523, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact525: ExactOperation = {"responses": _exact524};
+const _exact521: Record<string, ExactPlan> = {"200": _exact520, "400": _exact14, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact522: ExactOperation = {"responses": _exact521, "query": _exact257};
+const _exact523: Record<string, ExactPlan> = {"key_id": _exact0, "algorithm": _exact0, "public_key": _exact0};
+const _exact524: ExactPlan = {"fields": _exact523, "values": _exact2};
+const _exact525: ExactPlan = {"items": _exact524};
+const _exact526: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "keys": _exact525};
+const _exact527: ExactPlan = {"fields": _exact526, "values": _exact2};
+const _exact528: Record<string, ExactPlan> = {"200": _exact527, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact529: ExactOperation = {"responses": _exact528};
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Omit<ClientOptions<TData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" } & {
     /**
@@ -1915,7 +1919,7 @@ export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolea
  */
 export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact256);
+    const exactRequest = prepareExactRequest(exactOptions, _exact258);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -1930,7 +1934,7 @@ export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = fal
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact256, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/diff");
+    }), _exact258, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/diff");
 };
 
 /**
@@ -1938,7 +1942,7 @@ export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = fal
  */
 export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact261);
+    const exactRequest = prepareExactRequest(exactOptions, _exact265);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -1953,7 +1957,7 @@ export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact261, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/versions/{v}");
+    }), _exact265, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/versions/{v}");
 };
 
 /**
@@ -1961,7 +1965,7 @@ export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolea
  */
 export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact263);
+    const exactRequest = prepareExactRequest(exactOptions, _exact267);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -1979,7 +1983,7 @@ export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends bo
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact263, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/hooks/{name}/settings");
+    }), _exact267, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/hooks/{name}/settings");
 };
 
 /**
@@ -1987,7 +1991,7 @@ export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends bo
  */
 export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact267);
+    const exactRequest = prepareExactRequest(exactOptions, _exact271);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2002,7 +2006,7 @@ export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact267, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/schema");
+    }), _exact271, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/schema");
 };
 
 /**
@@ -2010,7 +2014,7 @@ export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolea
  */
 export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact276);
+    const exactRequest = prepareExactRequest(exactOptions, _exact280);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2025,7 +2029,7 @@ export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact276, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/status");
+    }), _exact280, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/status");
 };
 
 /**
@@ -2033,7 +2037,7 @@ export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolea
  */
 export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact282);
+    const exactRequest = prepareExactRequest(exactOptions, _exact286);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2051,7 +2055,7 @@ export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = f
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact282, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/apply");
+    }), _exact286, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/apply");
 };
 
 /**
@@ -2059,7 +2063,7 @@ export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = f
  */
 export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact286);
+    const exactRequest = prepareExactRequest(exactOptions, _exact290);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2074,7 +2078,7 @@ export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact286, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/reload");
+    }), _exact290, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/reload");
 };
 
 /**
@@ -2082,7 +2086,7 @@ export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = 
  */
 export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminRestartData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact292);
+    const exactRequest = prepareExactRequest(exactOptions, _exact296);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, PostApiV1AdminRestartError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2100,7 +2104,7 @@ export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact292, exactOptions, exactRequest.fetch, "POST /api/v1/admin/restart");
+    }), _exact296, exactOptions, exactRequest.fetch, "POST /api/v1/admin/restart");
 };
 
 /**
@@ -2108,7 +2112,7 @@ export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false
  */
 export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact296);
+    const exactRequest = prepareExactRequest(exactOptions, _exact300);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2123,7 +2127,7 @@ export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact296, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/settings");
+    }), _exact300, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/settings");
 };
 
 /**
@@ -2131,7 +2135,7 @@ export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
  */
 export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact305);
+    const exactRequest = prepareExactRequest(exactOptions, _exact309);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2149,7 +2153,7 @@ export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact305, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/config/settings");
+    }), _exact309, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/config/settings");
 };
 
 /**
@@ -2157,7 +2161,7 @@ export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
  */
 export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact311);
+    const exactRequest = prepareExactRequest(exactOptions, _exact315);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2175,7 +2179,7 @@ export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact311, exactOptions, exactRequest.fetch, "POST /api/v1/admin/auth/cache/flush");
+    }), _exact315, exactOptions, exactRequest.fetch, "POST /api/v1/admin/auth/cache/flush");
 };
 
 /**
@@ -2183,7 +2187,7 @@ export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean 
  */
 export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact317);
+    const exactRequest = prepareExactRequest(exactOptions, _exact321);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2201,7 +2205,7 @@ export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact317, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/rollback");
+    }), _exact321, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/rollback");
 };
 
 /**
@@ -2209,7 +2213,7 @@ export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean 
  */
 export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact321);
+    const exactRequest = prepareExactRequest(exactOptions, _exact325);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2224,7 +2228,7 @@ export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends bool
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact321, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/overlay/{section}");
+    }), _exact325, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/overlay/{section}");
 };
 
 /**
@@ -2232,7 +2236,7 @@ export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends bool
  */
 export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact325);
+    const exactRequest = prepareExactRequest(exactOptions, _exact329);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2250,7 +2254,7 @@ export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact325, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/validate");
+    }), _exact329, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/validate");
 };
 
 /**
@@ -2258,7 +2262,7 @@ export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean 
  */
 export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact327);
+    const exactRequest = prepareExactRequest(exactOptions, _exact331);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2276,7 +2280,7 @@ export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact327, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins/inspect");
+    }), _exact331, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins/inspect");
 };
 
 /**
@@ -2284,7 +2288,7 @@ export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean 
  */
 export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminKeysData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact334);
+    const exactRequest = prepareExactRequest(exactOptions, _exact338);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, GetApiV1AdminKeysError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2299,7 +2303,7 @@ export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(op
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact334, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys");
+    }), _exact338, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys");
 };
 
 /**
@@ -2307,7 +2311,7 @@ export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(op
  */
 export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact340);
+    const exactRequest = prepareExactRequest(exactOptions, _exact344);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, PostApiV1AdminKeysError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2325,7 +2329,7 @@ export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(o
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact340, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys");
+    }), _exact344, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys");
 };
 
 /**
@@ -2333,7 +2337,7 @@ export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(o
  */
 export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact344);
+    const exactRequest = prepareExactRequest(exactOptions, _exact348);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2348,7 +2352,7 @@ export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = fa
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact344, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/keys/{id}");
+    }), _exact348, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/keys/{id}");
 };
 
 /**
@@ -2356,7 +2360,7 @@ export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = fa
  */
 export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact346);
+    const exactRequest = prepareExactRequest(exactOptions, _exact350);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2371,7 +2375,7 @@ export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact346, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys/{id}");
+    }), _exact350, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys/{id}");
 };
 
 /**
@@ -2379,7 +2383,7 @@ export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false
  */
 export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact350);
+    const exactRequest = prepareExactRequest(exactOptions, _exact354);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2397,7 +2401,7 @@ export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = fal
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact350, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/keys/{id}");
+    }), _exact354, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/keys/{id}");
 };
 
 /**
@@ -2405,7 +2409,7 @@ export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = fal
  */
 export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact354);
+    const exactRequest = prepareExactRequest(exactOptions, _exact358);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2420,7 +2424,7 @@ export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact354, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys/{id}/usage");
+    }), _exact358, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys/{id}/usage");
 };
 
 /**
@@ -2428,7 +2432,7 @@ export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = 
  */
 export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact358);
+    const exactRequest = prepareExactRequest(exactOptions, _exact362);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2443,7 +2447,7 @@ export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact358, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys/{id}/rotate");
+    }), _exact362, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys/{id}/rotate");
 };
 
 /**
@@ -2451,7 +2455,7 @@ export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean 
  */
 export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact362);
+    const exactRequest = prepareExactRequest(exactOptions, _exact366);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2466,7 +2470,7 @@ export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact362, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys/{id}/revoke");
+    }), _exact366, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys/{id}/revoke");
 };
 
 /**
@@ -2474,7 +2478,7 @@ export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean 
  */
 export const postApiV1AdminSigningKeyRotate = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminSigningKeyRotateData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact366);
+    const exactRequest = prepareExactRequest(exactOptions, _exact370);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminSigningKeyRotateResponse, PostApiV1AdminSigningKeyRotateError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2489,7 +2493,7 @@ export const postApiV1AdminSigningKeyRotate = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact366, exactOptions, exactRequest.fetch, "POST /api/v1/admin/signing-key/rotate");
+    }), _exact370, exactOptions, exactRequest.fetch, "POST /api/v1/admin/signing-key/rotate");
 };
 
 /**
@@ -2498,7 +2502,7 @@ export const postApiV1AdminSigningKeyRotate = async <ThrowOnError extends boolea
  */
 export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminVerifyData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact372);
+    const exactRequest = prepareExactRequest(exactOptions, _exact376);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2513,7 +2517,7 @@ export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact372, exactOptions, exactRequest.fetch, "GET /api/v1/admin/verify");
+    }), _exact376, exactOptions, exactRequest.fetch, "GET /api/v1/admin/verify");
 };
 
 /**
@@ -2522,7 +2526,7 @@ export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(
  */
 export const getApiV1AdminPlaneFacts = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPlaneFactsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact385);
+    const exactRequest = prepareExactRequest(exactOptions, _exact389);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPlaneFactsResponse, GetApiV1AdminPlaneFactsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2537,7 +2541,7 @@ export const getApiV1AdminPlaneFacts = async <ThrowOnError extends boolean = fal
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact385, exactOptions, exactRequest.fetch, "GET /api/v1/admin/plane-facts");
+    }), _exact389, exactOptions, exactRequest.fetch, "GET /api/v1/admin/plane-facts");
 };
 
 /**
@@ -2546,7 +2550,7 @@ export const getApiV1AdminPlaneFacts = async <ThrowOnError extends boolean = fal
  */
 export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact391);
+    const exactRequest = prepareExactRequest(exactOptions, _exact395);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2564,7 +2568,7 @@ export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact391, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plane-record-write");
+    }), _exact395, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plane-record-write");
 };
 
 /**
@@ -2573,7 +2577,7 @@ export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolea
  */
 export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact393);
+    const exactRequest = prepareExactRequest(exactOptions, _exact397);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2588,7 +2592,7 @@ export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = fa
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact393, exactOptions, exactRequest.fetch, "POST /api/v1/admin/chain-break");
+    }), _exact397, exactOptions, exactRequest.fetch, "POST /api/v1/admin/chain-break");
 };
 
 /**
@@ -2597,7 +2601,7 @@ export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = fa
  */
 export const postApiV1AdminStoreRestore = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminStoreRestoreData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact397);
+    const exactRequest = prepareExactRequest(exactOptions, _exact401);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminStoreRestoreResponse, PostApiV1AdminStoreRestoreError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2615,7 +2619,7 @@ export const postApiV1AdminStoreRestore = async <ThrowOnError extends boolean = 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact397, exactOptions, exactRequest.fetch, "POST /api/v1/admin/store-restore");
+    }), _exact401, exactOptions, exactRequest.fetch, "POST /api/v1/admin/store-restore");
 };
 
 /**
@@ -2624,7 +2628,7 @@ export const postApiV1AdminStoreRestore = async <ThrowOnError extends boolean = 
  */
 export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact403);
+    const exactRequest = prepareExactRequest(exactOptions, _exact407);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2642,7 +2646,7 @@ export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean =
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact403, exactOptions, exactRequest.fetch, "POST /api/v1/admin/commit-upgrade");
+    }), _exact407, exactOptions, exactRequest.fetch, "POST /api/v1/admin/commit-upgrade");
 };
 
 /**
@@ -2651,7 +2655,7 @@ export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean =
  */
 export const postApiV1AdminAdjust = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAdjustData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact417);
+    const exactRequest = prepareExactRequest(exactOptions, _exact421);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAdjustResponse, PostApiV1AdminAdjustError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2669,7 +2673,7 @@ export const postApiV1AdminAdjust = async <ThrowOnError extends boolean = false>
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact417, exactOptions, exactRequest.fetch, "POST /api/v1/admin/adjust");
+    }), _exact421, exactOptions, exactRequest.fetch, "POST /api/v1/admin/adjust");
 };
 
 /**
@@ -2678,7 +2682,7 @@ export const postApiV1AdminAdjust = async <ThrowOnError extends boolean = false>
  */
 export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact426);
+    const exactRequest = prepareExactRequest(exactOptions, _exact430);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2696,7 +2700,7 @@ export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact426, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/amend-rate-history");
+    }), _exact430, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/amend-rate-history");
 };
 
 /**
@@ -2705,7 +2709,7 @@ export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends 
  */
 export const postApiV1AdminLedgerRecoveryList = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerRecoveryListData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact436);
+    const exactRequest = prepareExactRequest(exactOptions, _exact440);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerRecoveryListResponse, PostApiV1AdminLedgerRecoveryListError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2723,7 +2727,7 @@ export const postApiV1AdminLedgerRecoveryList = async <ThrowOnError extends bool
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact436, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/recovery/list");
+    }), _exact440, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/recovery/list");
 };
 
 /**
@@ -2732,7 +2736,7 @@ export const postApiV1AdminLedgerRecoveryList = async <ThrowOnError extends bool
  */
 export const postApiV1AdminLedgerRecoveryResolve = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerRecoveryResolveData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact440);
+    const exactRequest = prepareExactRequest(exactOptions, _exact444);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerRecoveryResolveResponse, PostApiV1AdminLedgerRecoveryResolveError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2750,7 +2754,7 @@ export const postApiV1AdminLedgerRecoveryResolve = async <ThrowOnError extends b
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact440, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/recovery/resolve");
+    }), _exact444, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/recovery/resolve");
 };
 
 /**
@@ -2759,7 +2763,7 @@ export const postApiV1AdminLedgerRecoveryResolve = async <ThrowOnError extends b
  */
 export const getApiV1AdminTelemetry = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTelemetryData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact450);
+    const exactRequest = prepareExactRequest(exactOptions, _exact454);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTelemetryResponse, GetApiV1AdminTelemetryError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2774,7 +2778,7 @@ export const getApiV1AdminTelemetry = async <ThrowOnError extends boolean = fals
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact450, exactOptions, exactRequest.fetch, "GET /api/v1/admin/telemetry");
+    }), _exact454, exactOptions, exactRequest.fetch, "GET /api/v1/admin/telemetry");
 };
 
 /**
@@ -2783,7 +2787,7 @@ export const getApiV1AdminTelemetry = async <ThrowOnError extends boolean = fals
  */
 export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTrustData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact457);
+    const exactRequest = prepareExactRequest(exactOptions, _exact461);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, GetApiV1AdminTrustError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2798,7 +2802,7 @@ export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(o
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact457, exactOptions, exactRequest.fetch, "GET /api/v1/admin/trust");
+    }), _exact461, exactOptions, exactRequest.fetch, "GET /api/v1/admin/trust");
 };
 
 /**
@@ -2807,7 +2811,7 @@ export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(o
  */
 export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact461);
+    const exactRequest = prepareExactRequest(exactOptions, _exact465);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2825,7 +2829,7 @@ export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact461, exactOptions, exactRequest.fetch, "POST /api/v1/admin/trust/approve");
+    }), _exact465, exactOptions, exactRequest.fetch, "POST /api/v1/admin/trust/approve");
 };
 
 /**
@@ -2834,7 +2838,7 @@ export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = 
  */
 export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact461);
+    const exactRequest = prepareExactRequest(exactOptions, _exact465);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2852,7 +2856,7 @@ export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = f
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact461, exactOptions, exactRequest.fetch, "POST /api/v1/admin/trust/revoke");
+    }), _exact465, exactOptions, exactRequest.fetch, "POST /api/v1/admin/trust/revoke");
 };
 
 /**
@@ -2861,7 +2865,7 @@ export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = f
  */
 export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact471);
+    const exactRequest = prepareExactRequest(exactOptions, _exact475);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2876,7 +2880,7 @@ export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = f
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact471, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/totals");
+    }), _exact475, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/totals");
 };
 
 /**
@@ -2885,7 +2889,7 @@ export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = f
  */
 export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact484);
+    const exactRequest = prepareExactRequest(exactOptions, _exact488);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2900,7 +2904,7 @@ export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact484, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/checkpoints");
+    }), _exact488, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/checkpoints");
 };
 
 /**
@@ -2909,7 +2913,7 @@ export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolea
  */
 export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact493);
+    const exactRequest = prepareExactRequest(exactOptions, _exact497);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2924,7 +2928,7 @@ export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boo
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact493, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/reconciliation");
+    }), _exact497, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/reconciliation");
 };
 
 /**
@@ -2933,7 +2937,7 @@ export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boo
  */
 export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact499);
+    const exactRequest = prepareExactRequest(exactOptions, _exact503);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2948,7 +2952,7 @@ export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean 
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact499, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/migration");
+    }), _exact503, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/migration");
 };
 
 /**
@@ -2957,7 +2961,7 @@ export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean 
  */
 export const getApiV1AdminLedgerOpenapiJson = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerOpenapiJsonData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact501);
+    const exactRequest = prepareExactRequest(exactOptions, _exact505);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerOpenapiJsonResponse, GetApiV1AdminLedgerOpenapiJsonError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2972,7 +2976,7 @@ export const getApiV1AdminLedgerOpenapiJson = async <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact501, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/openapi.json");
+    }), _exact505, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/openapi.json");
 };
 
 /**
@@ -2981,7 +2985,7 @@ export const getApiV1AdminLedgerOpenapiJson = async <ThrowOnError extends boolea
  */
 export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact507);
+    const exactRequest = prepareExactRequest(exactOptions, _exact511);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2996,7 +3000,7 @@ export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = fals
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact507, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/head");
+    }), _exact511, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/head");
 };
 
 /**
@@ -3005,7 +3009,7 @@ export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = fals
  */
 export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact518);
+    const exactRequest = prepareExactRequest(exactOptions, _exact522);
     return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -3020,7 +3024,7 @@ export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = fal
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact518, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/range");
+    }), _exact522, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/range");
 };
 
 /**
@@ -3029,7 +3033,7 @@ export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = fal
  */
 export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact525);
+    const exactRequest = prepareExactRequest(exactOptions, _exact529);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -3044,5 +3048,5 @@ export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = fals
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact525, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/keys");
+    }), _exact529, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/keys");
 };

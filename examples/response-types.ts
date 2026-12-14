@@ -129,3 +129,20 @@ export type ObservationCountsUseStrings = Assert<ObservationUsageView["counts"][
 export type ObservationSpendUsesStrings = Assert<ObservationUsageView["spend_micros"] extends string ? true : false>;
 export type ObservationTimeUsesStrings = Assert<ObservationUsageView["accounting_time"] extends string ? true : false>;
 export type ObservationsRemainOptional = Assert<undefined extends UsageView["observations"] ? true : false>;
+
+import type {
+  GetApiV1AdminAuditRangeData,
+  GetApiV1AdminConfigDiffData,
+  GetApiV1AdminConfigVersionsByVData,
+} from "../src";
+
+type IsExactInteger<T> = IsAny<T> extends true ? false
+  : [T] extends [ExactInteger] ? [ExactInteger] extends [T] ? true : false : false;
+
+export type AdminUrlParametersAcceptExactIntegers = [
+  Assert<IsExactInteger<GetApiV1AdminConfigVersionsByVData["path"]["v"]>>,
+  Assert<IsExactInteger<GetApiV1AdminConfigDiffData["query"]["from"]>>,
+  Assert<IsExactInteger<GetApiV1AdminConfigDiffData["query"]["to"]>>,
+  Assert<IsExactInteger<GetApiV1AdminAuditRangeData["query"]["from"]>>,
+  Assert<IsExactInteger<GetApiV1AdminAuditRangeData["query"]["to"]>>,
+];
