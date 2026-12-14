@@ -109,3 +109,15 @@ test("generator strips the retired admin scheme from root and operation security
   assert.match(sdk, /scheme:\s*['"]bearer['"]/);
   assert.doesNotMatch(sdk, /x-admin-token/);
 });
+
+test("generator widens repeatable string query parameters to accept string or string[]", () => {
+  const canonical = JSON.parse(readFileSync(canonicalPath));
+  const derived = clientGeneratorInput(canonical);
+  const viewOp = derived.paths["/api/v1/admin/kinds/{kind}/instances/{id}/views/{view}"].get;
+  const filterParam = viewOp.parameters.find(p => p.in === "query" && p.name === "filter");
+  assert.ok(filterParam, "expected view filter query parameter");
+  assert.deepEqual(filterParam.schema.anyOf.map(branch => branch.type), ["string", "array"]);
+  assert.equal(filterParam.schema.anyOf[1].items.type, "string");
+  const types = readFileSync(new URL("../src/types.gen.ts", import.meta.url), "utf8");
+  assert.match(types, /filter\?:\s*(?:string\s*\|\s*Array<string>|Array<string>\s*\|\s*string);/);
+});

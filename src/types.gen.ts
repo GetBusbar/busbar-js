@@ -8935,7 +8935,7 @@ export type GetApiV1AdminKindsByKindInstancesByIdViewsByViewData = {
         /**
          * `<field>:<value>`, repeatable: an exact match on a dimension or id field.
          */
-        filter?: string;
+        filter?: string | Array<string>;
         /**
          * Opaque continuation cursor from `next_cursor`.
          */
