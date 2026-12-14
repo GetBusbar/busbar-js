@@ -22,17 +22,20 @@ test("generator input adapts declared exact browser types while preserving canon
   assert.equal(derived.components.schemas.ClassUsage.properties.count.type, "string");
   assert.equal(canonical.components.schemas.ClassUsage.properties.count.type, "number");
   assert.deepEqual(derived.components.schemas.KeyMeteringView.properties.rate_headroom, canonical.components.schemas.KeyMeteringView.properties.rate_headroom);
-  assert.equal(derived.components.schemas.ExactAdjustReq.properties.delta.additionalProperties.type, "string");
+  assert.equal(derived.components.schemas.UnitCountView.properties.count.type, "string");
   assert.equal(derived.components.schemas.Error.properties.error.properties.code.enum, undefined);
-  assert(Array.isArray(canonical.components.schemas.Error.properties.error.properties.code.enum));
+  assert(Array.isArray(canonical.components.schemas.Error.properties.error.properties.code["x-busbar-known-values"]));
+  assert.deepEqual(derived.components.schemas.Describe.properties.management.properties.reason.type, ["string", "null"]);
+  assert.equal(Object.keys(derived.paths).length, 72);
+  assert.equal(Object.keys(derived.components.schemas).length, 202);
   const methods = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
-  assert.equal(Object.values(derived.paths).flatMap(item => Object.keys(item)).filter(key => methods.has(key)).length, 103);
+  assert.equal(Object.values(derived.paths).flatMap(item => Object.keys(item)).filter(key => methods.has(key)).length, 86);
   function countMarkers(value) {
     if (!value || typeof value !== "object") return 0;
     return (value["x-busbar-count-scale"] === 6 ? 1 : 0) + Object.values(value).reduce((sum, child) => sum + countMarkers(child), 0);
   }
-  assert.equal(countMarkers(derived), 15);
-  assert.equal(countMarkers(canonical), 15);
+  assert.equal(countMarkers(derived), 2);
+  assert.equal(countMarkers(canonical), 2);
   derived.info.title = "generator may mutate its own input";
   assert.deepEqual(canonical, before);
 });
@@ -77,6 +80,8 @@ test("plan merge ignores prototype-polluting keys", () => {
 
 test("generator strips the retired admin scheme from root and operation security", () => {
   const canonical = JSON.parse(readFileSync(canonicalPath));
+  canonical.components.securitySchemes.adminToken = { type: "apiKey", in: "header", name: "x-admin-token" };
+  canonical.paths["/api/v1/admin/info"].get.security.unshift({ adminToken: [] });
   canonical.security = [{ adminToken: [] }, { bearerAuth: [] }];
   const derived = clientGeneratorInput(canonical);
   assert.deepEqual(derived.security, [{ bearerAuth: [] }]);

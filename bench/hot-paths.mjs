@@ -18,18 +18,18 @@ const { createClient, createConfig } = require("@hey-api/client-fetch");
 
 const json = { "content-type": "application/json" };
 const big = n => (9007199254740993n + BigInt(n)).toString();
-const usageRow = i => `{"model":"model-${i}","provider":"provider","tokens_input":${big(i)},"tokens_output":${i}.25,"tokens_cache_read":0,"tokens_cache_creation":0,"requests":${i},"spend_micros":${i * 27},"classes":{"duration":{"count":${i}.5,"cost":27}}}`;
-const usageText = rows => `{"window":{"start":1700000000,"end":1700003600},"as_of":1700003600,"currency":"USD","rate_card_version":"0000000000000000000000000000000000000001","total":{"tokens_input":${big(0)},"tokens_output":0,"tokens_cache_read":0,"tokens_cache_creation":0,"requests":1,"spend_micros":27},"by_model":[${Array.from({ length: rows }, (_, i) => usageRow(i)).join(",")}],"by_key":[],"by_key_truncated":false,"others":null}`;
-const keyRow = i => `{"id":"key_${i.toString(16).padStart(24, "0")}","name":"service key number ${i}","allowed_pools":["default","fast"],"group":"engineering","enabled":true,"created_at":${1700000000 + i},"labels":{"team":"platform","cost_center":"${i % 7}"},"state":"active"}`;
+const usageRow = i => `{"member":"model-${i}","provider":"provider","attributes":{},"requests":${i},"spend_micros":${i * 27},"classes":{"input":{"count":${big(i)},"cost":27},"duration":{"count":${i}.5,"cost":27}}}`;
+const usageText = rows => `{"window":{"start":1700000000,"end":1700003600},"as_of":1700003600,"currency":"USD","rate_card_version":"0000000000000000000000000000000000000001","total":{"classes":{"input":{"count":${big(0)},"cost":27}},"requests":1,"spend_micros":27},"by_member":[${Array.from({ length: rows }, (_, i) => usageRow(i)).join(",")}],"by_key":[],"by_key_truncated":false,"others":null}`;
+const keyRow = i => `{"id":"key_${i.toString(16).padStart(24, "0")}","name":"service key number ${i}","group":"engineering","enabled":true,"created_at":${1700000000 + i},"labels":{"team":"platform","cost_center":"${i % 7}"},"state":"active"}`;
 const keysText = rows => `{"items":[${Array.from({ length: rows }, (_, i) => keyRow(i)).join(",")}],"next_cursor":null}`;
-const infoText = '{"version":"1.6.0","build":{"auth_modules":["header"],"hook_plugins":[],"weighted_floor":true},"uptime_seconds":12345,"started_at":1700000000,"process_boot_nonce":"abc","topology":{"pools":2,"models":4,"providers":2},"config_persistence":"file","config_version":42}';
+const infoText = '{"version":"1.6.0","api_revision":1,"build":{"auth_modules":["keys"],"hook_plugins":[],"weighted_floor":true,"arch":"x86_64","plugins_loaded":[]},"incarnation":"abc","started_at_ms":1700000000000,"config_generation":42,"config_digest":null,"warnings":[],"readiness":{"ready":true,"reasons":[]},"crypto":{"validated_mode":false,"validation":null}}';
 const configNode = (depth, i) => depth === 0 ? `{"name":"leaf ${i}","weight":${i}.5,"limit":${1000 + i},"enabled":true,"tags":["a","b\\n"]}` : `{${Array.from({ length: 4 }, (_, j) => `"k${j}":${configNode(depth - 1, i * 4 + j)}`).join(",")}}`;
-const settingsText = `{"applied":true,"config_version":7,"settings":${configNode(4, 0)},"reload_to_apply":false,"note":"ok","configuration":${configNode(3, 1)},"settings_source":"file","desired_revision":"r1","desired_status":"ok","persisted":true}`;
+const settingsText = `{"applied":true,"config_version":7,"settings":${configNode(4, 0)},"reload_to_apply":[],"note":"ok","configuration":${configNode(3, 1)},"settings_source":"file","desired_revision":"r1","desired_status":"loaded"}`;
 const errorText = '{"error":{"code":"invalid_request","message":"refused: the request is not valid"}}';
 
 const clientFor = (text, status = 200) => createClient(createConfig({
   baseUrl: "https://admin.example",
-  headers: { "x-admin-token": "token" },
+  headers: { Authorization: "Bearer token" },
   fetch: async () => new Response(text, { status, headers: json }),
 }));
 
@@ -37,8 +37,8 @@ const cases = {
   "info (small typed)": [clientFor(infoText), c => sdk.getApiV1AdminInfo({ client: c })],
   "keys list 200 rows": [clientFor(keysText(200)), c => sdk.getApiV1AdminKeys({ client: c })],
   "usage 200 rows (Count)": [clientFor(usageText(200)), c => sdk.getApiV1AdminUsage({ client: c })],
-  "settings put (raw JSON both ways)": [clientFor(settingsText), c => sdk.putApiV1AdminConfigSettings({ client: c, body: { listen: "0.0.0.0:8080", plugins: { a: { weight: 1, limit: 2 } } } })],
-  "keys create (body + 201)": [clientFor('{"id":"key_1","name":"n","allowed_pools":[],"group":"g","enabled":true,"created_at":1,"labels":{},"state":"active","token":"t","expires_at":9007199254740993}', 201), c => sdk.postApiV1AdminKeys({ client: c, body: { name: "n", group: "g", expires_at: "9007199254740993" } })],
+  "settings put (raw JSON both ways)": [clientFor(settingsText), c => sdk.putApiV1AdminConfigSettings({ client: c, body: { listen: "0.0.0.0:8080", limits: { request_body_max_bytes: 5000123 } } })],
+  "keys create (body + 201)": [clientFor('{"id":"key_1","name":"n","group":"g","enabled":true,"created_at":1,"labels":{},"state":"active","token":"t","expires_at":9007199254740993}', 201), c => sdk.postApiV1AdminKeys({ client: c, body: { name: "n", group: "g", expires_at: "9007199254740993" } })],
   "error 400 envelope": [clientFor(errorText, 400), c => sdk.getApiV1AdminKeys({ client: c })],
   "parseExactJson 40 KB config": [null, () => sdk.parseExactJson(settingsText)],
   "stringifyExactJson 40 KB config": [null, (() => { const v = sdk.parseExactJson(settingsText); return () => sdk.stringifyExactJson(v); })()],

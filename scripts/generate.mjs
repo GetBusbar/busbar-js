@@ -97,7 +97,7 @@ for (const statement of source.statements) {
     operations++;
   }
 }
-assert(operations > 0, "SDK generator emitted no operations");
+assert.equal(operations, exact.size, "SDK generator must emit every OpenAPI operation");
 const lastImport = source.statements.filter(ts.isImportDeclaration).at(-1);
 assert(lastImport, "SDK output must import its client");
 edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${planDeclarations.join("\n")}` });

@@ -7,6 +7,13 @@ import { runInNewContext } from "node:vm";
 import { exactOperations, exactPlan } from "../scripts/exact.mjs";
 const require = createRequire(import.meta.url);
 const { parseExactResponse, prepareExactRequest, withExactResponse } = require("../dist/runtime-exact.gen.js");
+const headerSelectedOperation = {
+  responses: {}, jsonBody: true,
+  body: { selectHeader: "Idempotency-Key",
+    absent: { fields: { value: { kind: "integer", format: "int64" } } },
+    present: { fields: { value: {} } } },
+};
+
 function requestWithPlan(client, operation) {
   const config = client.getConfig();
   const request = prepareExactRequest(config, operation);
@@ -142,7 +149,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.deepEqual(base.interceptors.response._fns, [replace, reject]);
   });
 
-  test("unsigned exact URL parameters preserve decimal text and validate all five fields", async () => {
+  test("unsigned exact URL parameters preserve decimal text and validate version, audit and time-range fields", async () => {
     const urls = [];
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
@@ -156,14 +163,25 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const version = v => sdk.getApiV1AdminConfigVersionsByV({ client, path: { v } });
     const diff = (from, to) => sdk.getApiV1AdminConfigDiff({ client, query: { from, to } });
     const range = (from, to) => sdk.getApiV1AdminAuditRange({ client, query: { from, to } });
+    const records = (from_ms, to_ms) => sdk.getApiV1AdminRecords({ client, query: { from_ms, to_ms } });
+    const stream = (from_ms, to_ms) => sdk.getApiV1AdminRecordsStream({ client, query: { from_ms, to_ms } });
+    const view = (from_ms, to_ms, step_s) => sdk.getApiV1AdminKindsByKindInstancesByIdViewsByView({
+      client, path: { kind: "core", id: "process", view: "rate" }, query: { from_ms, to_ms, step_s },
+    });
     await version(wide);
     await diff(wide, max);
     await range(wide, max);
     await version(42);
     await diff(1, 2);
     await range(1, 2);
+    await records(wide, max);
+    await stream(wide, max);
+    await view(wide, max, 60);
     for (const invalid of ["-1", "1.5", "18446744073709551616"]) {
-      for (const call of [version, v => diff(v, max), v => diff(wide, v), v => range(v, max), v => range(wide, v)]) {
+      const calls = [version, v => diff(v, max), v => diff(wide, v), v => range(v, max), v => range(wide, v),
+        v => records(v, max), v => records(wide, v), v => stream(v, max), v => stream(wide, v),
+        v => view(v, max, 60), v => view(wide, v, 60), v => view(wide, max, v)];
+      for (const call of calls) {
         await assert.rejects(call(invalid), /unsigned|integer|range/i);
       }
     }
@@ -174,6 +192,9 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       "https://admin.example/api/v1/admin/config/versions/42",
       "https://admin.example/api/v1/admin/config/diff?from=1&to=2",
       "https://admin.example/api/v1/admin/audit/range?from=1&to=2",
+      `https://admin.example/api/v1/admin/records?from_ms=${wide}&to_ms=${max}`,
+      `https://admin.example/api/v1/admin/records/stream?from_ms=${wide}&to_ms=${max}`,
+      `https://admin.example/api/v1/admin/kinds/core/instances/process/views/rate?from_ms=${wide}&to_ms=${max}&step_s=60`,
     ]);
   });
 
@@ -188,8 +209,8 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     for (const present of [true, false]) {
       const payload = {
         window: { start: 0, end: 1 }, as_of: 1, currency: "USD", rate_card_version: null,
-        total: { tokens_input: 0, tokens_output: 0, tokens_cache_read: 0, tokens_cache_creation: 0, requests: 0, spend_micros: 0 },
-        by_model: [], by_key: [], by_key_truncated: false,
+        total: { requests: 0, spend_micros: 0 },
+        by_member: [], by_key: [], by_key_truncated: false,
         ...(present ? { observations: [observation] } : {}),
       };
       const client = createClient(createConfig({
@@ -207,44 +228,67 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(spec["x-busbar-exact-numbers"].profile, "lossless-number-token-v1");
     assert.equal(spec["x-busbar-settings-profile"], "integer-token-v1");
     const plans = exactOperations(spec);
-    assert.equal(plans.size, 103);
+    assert.equal(plans.size, 86);
     assert.deepEqual(plans.get("DELETE /api/v1/admin/keys/{id}").bodylessStatuses, [204]);
-    assert(plans.get("GET /api/v1/admin/info").responses[200].fields.config_version);
+    assert(plans.get("GET /api/v1/admin/info").responses[200].fields.config_generation);
     assert.equal(spec.components.schemas.CreatedKeyView.properties.expires_at.type, "integer");
     assert.equal(spec.components.schemas.ClassUsage.properties.count.type, "number");
     const typed = exactPlan(spec.components.schemas.CreatedKeyView, spec);
     assert.equal(typed.fields.expires_at.format, "uint64");
   });
 
-  test("exact-number u64 responses retain numeric wire text before binary64 including custom hooks", async () => {
+  test("Engine 1.6.0 info decodes the wire payload before response validation", async () => {
     const seen = [];
+    const expected = {
+      version: "1.6.0",
+      api_revision: 1,
+      build: { auth_modules: ["keys"], hook_plugins: [], weighted_floor: true, arch: "x86_64", plugins_loaded: [] },
+      incarnation: "0123456789abcdef0123456789abcdef",
+      started_at_ms: "9007199254740993",
+      config_generation: "18446744073709551615",
+      config_digest: null,
+      warnings: [{ code: "overlay_ignored", message: "booted with --config-only", since_ms: "9007199254740993" }],
+      readiness: { ready: true, reasons: [] },
+      crypto: { validated_mode: false, validation: null },
+    };
+    const wire = JSON.stringify(expected).replace(/"(9007199254740993|18446744073709551615)"/g, "$1");
     const client = createClient(createConfig({ baseUrl: "https://admin.example",
-      fetch: async () => new Response('{"config_version":18446744073709551615,"started_at":9007199254740993,"uptime_seconds":0}', { headers: { "content-type": "application/json" } }),
-      responseValidator: async value => { seen.push(value.config_version); },
+      fetch: async request => {
+        assert.equal(request.method, "GET");
+        assert.equal(new URL(request.url).pathname, "/api/v1/admin/info");
+        return new Response(wire, { headers: { "content-type": "application/json" } });
+      },
+      responseValidator: async value => { seen.push(value); },
     }));
     const result = await sdk.getApiV1AdminInfo({ client, parseAs: "json", throwOnError: true });
-    assert.equal(result.data.config_version, "18446744073709551615");
-    assert.equal(result.data.started_at, "9007199254740993");
-    assert.equal(result.data.uptime_seconds, "0");
-    assert.deepEqual(seen, ["18446744073709551615"]);
+    assert.deepEqual(result.data, expected);
+    assert.deepEqual(seen, [expected]);
   });
 
-  test("exact-number requests preserve numeric u64 i64 and header-selected decimal-string wire forms", async () => {
-    const requests = [];
-    const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async request => {
-      requests.push({ text: await request.text(), key: request.headers.get("Idempotency-Key") });
-      return Response.json({});
-    } }));
-    const common = { key: "key", lane: "model", entry: "a".repeat(40), card_epoch_ms: "18446744073709551615", reason: "correction", pool: "default" };
-    await sdk.postApiV1AdminAdjust({ client, body: { ...common, delta: { tokens_input: "-9223372036854775808" } } });
-    assert.match(requests[0].text, /"card_epoch_ms":18446744073709551615/);
-    assert.match(requests[0].text, /"tokens_input":-9223372036854775808/);
-    assert.equal(requests[0].key, null);
-    client.setConfig({ headers: { "Idempotency-Key": "exact-action" } });
-    await sdk.postApiV1AdminAdjust({ client, headers: new Headers({ "X-Call": "kept" }), body: { ...common, delta: { tokens_input: "-0.000001" } } });
-    assert.equal(requests[1].key, "exact-action");
-    assert.match(requests[1].text, /"tokens_input":"-0.000001"/);
-    assert.match(requests[1].text, /"card_epoch_ms":18446744073709551615/);
+  test("rate-history amendments serialize exact unsigned integers with or without idempotency", async () => {
+    const client = createClient(createConfig({ baseUrl: "https://admin.example" }));
+    const body = { effective_from: "9007199254740993", effective_until: "18446744073709551615",
+      reason: "correction", rates: [{ lane: "model", class: "input", micro_per_unit: 0.5 }] };
+    for (const key of [null, "exact-action"]) {
+      client.setConfig({ headers: key ? { "Idempotency-Key": key } : {}, fetch: async request => {
+        assert.equal(request.headers.get("Idempotency-Key"), key);
+        assert.equal(request.headers.get("X-Call"), "kept");
+        const wire = await request.text();
+        assert.match(wire, /"effective_from":9007199254740993/);
+        assert.match(wire, /"effective_until":18446744073709551615/);
+        assert.match(wire, /"micro_per_unit":0.5/);
+        return Response.json({});
+      } });
+      await sdk.postApiV1AdminLedgerAmendRateHistory({ client, headers: new Headers({ "X-Call": "kept" }), body, throwOnError: true });
+    }
+  });
+
+  test("header-selected request plans preserve signed integers and decimal strings on the wire", () => {
+    for (const present of [false, true]) {
+      const { bodySerializer } = prepareExactRequest({ headers: present ? { "Idempotency-Key": "request" } : {} }, headerSelectedOperation);
+      const value = present ? "-0.000001" : "-9223372036854775808";
+      assert.equal(bodySerializer({ value }), present ? '{"value":"-0.000001"}' : '{"value":-9223372036854775808}');
+    }
   });
 
   test("exact-number requests reject rounded numbers invalid integer spelling and range before fetch", async () => {
@@ -266,7 +310,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     for (const [value, reason] of [["1.0", /integer token/], ["1e0", /integer token/], ["-0", /cannot be negative/], ["-1", /cannot be negative/], ["18446744073709551616", /exceeds u64/], ['"9007199254740993"', /original numeric token/]])
       assert.throws(() => parseExactResponse(`{"value":${value}}`, plan), reason);
     assert.equal(parseExactResponse('{"value":18446744073709551615}', plan).value, "18446744073709551615");
-    const client = { getConfig: () => ({}), get: async () => ({ data: { config_version: 9007199254740992 }, response: Response.json({}) }) };
+    const client = { getConfig: () => ({}), get: async () => ({ data: { config_generation: 9007199254740992 }, response: Response.json({}) }) };
     await assert.rejects(sdk.getApiV1AdminInfo({ client }), /text decoder|rounded JSON/);
   });
 
@@ -399,17 +443,18 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(hooks._fns.length, callerHooks);
   });
 
-  test("exact-number adjustment 503 preserves known not-applied effects and recovery headers", async () => {
-    const receipt = { operation: "adjust", operation_id: "action-1", actor: "operator", target: "key-1", fingerprint: "request-hash", reason_hash: "reason-hash", effect: "not_applied", applied: false, recovery: "receipt", retry: "same_action_only", count_scale: 6 };
-    const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => Response.json(receipt, { status: 503, headers: { "x-busbar-adjust-effect": "not_applied", "x-busbar-receipt-durable": "false" } }) }));
-    const result = await sdk.postApiV1AdminAdjust({ client, headers: { "Idempotency-Key": "action-1" }, body: { key: "key-1", lane: "model", entry: "a".repeat(40), card_epoch_ms: "0", reason: "correction", delta: { tokens_input: "-0.000001" } } });
+  test("rate-history amendment 503 preserves the error envelope and recovery headers", async () => {
+    const error = { code: "BUSBAR-0001", error: { code: "unavailable", reason: "journal_unavailable",
+      message: "The amendment journal is unavailable", request_id: "request-1", retryable: true, details: {} } };
+    const client = createClient(createConfig({ baseUrl: "https://admin.example",
+      fetch: async () => Response.json(error, { status: 503, headers: { "Retry-After": "2", "X-Request-Id": "request-1", "Cache-Control": "no-store" } }) }));
+    const result = await sdk.postApiV1AdminLedgerAmendRateHistory({ client, headers: { "Idempotency-Key": "action-1" },
+      body: { effective_from: "0", effective_until: "1", reason: "correction", per_request_fee: "0" } });
     assert.equal(result.response.status, 503);
-    assert.equal(result.error.effect, "not_applied");
-    assert.equal(result.error.applied, false);
-    assert.equal(result.error.recovery, "receipt");
-    assert.equal(result.error.retry, "same_action_only");
-    assert.equal(result.response.headers.get("x-busbar-adjust-effect"), "not_applied");
-    assert.equal(result.response.headers.get("x-busbar-receipt-durable"), "false");
+    assert.deepEqual(result.error, error);
+    assert.equal(result.response.headers.get("Retry-After"), "2");
+    assert.equal(result.response.headers.get("X-Request-Id"), error.error.request_id);
+    assert.equal(result.response.headers.get("Cache-Control"), "no-store");
   });
 
   for (const restriction of ["nonextensible", "frozen text"]) {
@@ -523,7 +568,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const sent = [];
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async request => { sent.push(await request.text()); return Response.json({}); } }));
     const when = new Date(Date.UTC(2026, 0, 2, 3, 4, 5));
-    await sdk.patchApiV1AdminExportByNameSettings({ client, path: { name: "metrics" }, body: { settings: { when, nested: { toJSON: () => ({ big: 9007199254740993n }) } } } });
+    await sdk.patchApiV1AdminHooksByNameSettings({ client, path: { name: "metrics" }, body: { settings: { when, nested: { toJSON: () => ({ big: 9007199254740993n }) } } } });
     assert.equal(sent.length, 1);
     assert.equal(sent[0], `{"settings":{"when":"${when.toISOString()}","nested":{"big":9007199254740993}}}`);
   });
@@ -531,7 +576,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   test("exact-number request bodies serialize boxed scalars as JSON scalars, not as records", async () => {
     const sent = [];
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async request => { sent.push(await request.text()); return Response.json({}); } }));
-    await sdk.patchApiV1AdminExportByNameSettings({ client, path: { name: "metrics" }, body: { settings: { n: new Number(5), s: new String("ab"), b: new Boolean(false) } } });
+    await sdk.patchApiV1AdminHooksByNameSettings({ client, path: { name: "metrics" }, body: { settings: { n: new Number(5), s: new String("ab"), b: new Boolean(false) } } });
     assert.equal(sent.length, 1);
     assert.equal(sent[0], '{"settings":{"n":5,"s":"ab","b":false}}');
   });
@@ -562,7 +607,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         return Response.json({});
       },
     }));
-    await sdk.patchApiV1AdminExportByNameSettings({
+    await sdk.patchApiV1AdminHooksByNameSettings({
       client, path: { name: "metrics" }, body: { settings }, throwOnError: true,
     });
     assert.deepEqual(sent, [`{"settings":${expected}}`]);
@@ -595,7 +640,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         return Response.json({});
       },
     }));
-    await sdk.patchApiV1AdminExportByNameSettings({ client, path: { name: "metrics" }, body, throwOnError: true });
+    await sdk.patchApiV1AdminHooksByNameSettings({ client, path: { name: "metrics" }, body, throwOnError: true });
   });
 
   test("exact-number responses keep prototype-named keys as own data", () => {
@@ -648,20 +693,20 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(configuredCalls, 0);
   });
 
-  test("adjustment fails before fetch if a request interceptor changes selector presence", async () => {
+  test("header-selected requests fail before fetch if an interceptor changes selector presence", async () => {
     for (const present of [true, false]) {
-      const client = clientFor(() => assert.fail("mismatched adjustment must never reach fetch"));
+      const client = clientFor(() => assert.fail("mismatched request must never reach fetch"));
       client.interceptors.request.use(request => {
         if (present) request.headers.delete("Idempotency-Key");
         else request.headers.set("Idempotency-Key", "added-by-interceptor");
         return request;
       });
-      await assert.rejects(sdk.postApiV1AdminAdjust({
-        client,
-        headers: present ? { "Idempotency-Key": "original" } : {},
-        body: { key: "key", lane: "model", entry: "a".repeat(40), card_epoch_ms: "0",
-          delta: { tokens_input: present ? "0.5" : "1" }, reason: "correction" },
-      }), /changed Idempotency-Key presence/);
+      const config = { ...client.getConfig(), headers: present ? { "Idempotency-Key": "original" } : {} };
+      const prepared = prepareExactRequest(config, headerSelectedOperation);
+      const body = { value: present ? "0.5" : "1" };
+      await assert.rejects(withExactResponse(client,
+        (custom, transport) => custom.post({ url: "/test", body, headers: config.headers, ...prepared, ...transport }),
+        headerSelectedOperation, config, prepared.fetch, "POST /test"), /changed Idempotency-Key presence/);
     }
   });
 
@@ -740,7 +785,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       assert.equal(await request.text(), expected);
       return Response.json({});
     });
-    await sdk.patchApiV1AdminExportByNameSettings({ client, body, path: { name: "metrics" } });
+    await sdk.patchApiV1AdminHooksByNameSettings({ client, body, path: { name: "metrics" } });
     assert.deepEqual(keys, ["", "same", "child", "0", "child"]);
     assert.equal(sdk.stringifyExactJson({ array: Object.assign([], { toJSON: key => key }) }), '{"array":"array"}');
   });

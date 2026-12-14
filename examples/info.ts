@@ -15,6 +15,6 @@ export async function main(): Promise<void> {
   if (error !== undefined) throw error;
   const info: InfoView = data;              // TYPED — no cast or response guard
   const version: string = info.version;     // .version is string
-  const pools: ExactInteger = info.topology.pools; // nested typed struct
-  console.log(version, pools, info.config_version);
+  const generation: ExactInteger = info.config_generation;
+  console.log(version, info.readiness.ready, generation);
 }

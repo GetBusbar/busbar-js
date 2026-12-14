@@ -28,7 +28,7 @@ builds, including the live-conformance build, reject requests that use only the
 legacy `x-admin-token` header with HTTP 401.
 
 Create a client with your endpoint and token, then call `GET /info` (see
-[`examples/smoke.ts`](./examples/smoke.ts)):
+[`examples/info.ts`](./examples/info.ts)):
 
 ```ts
 import { createClient, createConfig } from "@hey-api/client-fetch";
@@ -45,11 +45,11 @@ const client = createClient(
 const { data, error } = await getApiV1AdminInfo({ client });
 if (error !== undefined) throw error;
 
-// `data` is TYPED as InfoView — editor autocompletes .version, .topology, .build, ...
+// `data` is typed as InfoView.
 const info: InfoView = data;
 console.log("busbar version:", info.version);          // -> "1.6.0"
-console.log("pools:", info.topology.pools);
-console.log("config version:", info.config_version);
+console.log("ready:", info.readiness.ready);
+console.log("config generation:", info.config_generation);
 ```
 
 ## Exact numeric values
@@ -95,7 +95,7 @@ before reading fields such as `error.code`.
 
 The committed client under [`src/`](./src) is generated from `openapi.json`, the
 Busbar 1.6.0 native schema (SHA-256
-`470bc97ae3f4895dce444af9580ec9f22fd263ad94912232ad0faf5a73b86b40`). Operation names continue to derive
+`1f0abe465e8866e15467731c88a86ab6fdd9476c7cd61cde5c59bae9570e2554`). It describes 86 operations across 72 paths and 202 component schemas. Operation names derive
 from HTTP methods and paths, preserving the SDK exports when schema operation IDs
 change. The generation adapter preserves per-request `Headers`, tuple-list, and
 object inputs when merging generated JSON content-type defaults. Its source lives

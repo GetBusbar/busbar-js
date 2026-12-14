@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 import { createRequire } from "node:module";
 import test from "node:test";
+import { gunzipSync } from "node:zlib";
 
 const require = createRequire(import.meta.url);
 
@@ -24,6 +25,139 @@ registerAuditRegressions(require("../"), await import("@hey-api/client-fetch"));
 const { registerFastPathTests } = await import("./fast-path-runtime.mjs");
 registerFastPathTests();
 
+const TAR_BLOCK = 512;
+
+function tarText(bytes) {
+  const end = bytes.indexOf(0);
+  return bytes.subarray(0, end === -1 ? bytes.length : end).toString("utf8");
+}
+
+function tarSize(bytes) {
+  const field = tarText(bytes).trim();
+  assert(/^[0-7]+$/.test(field), "invalid ustar size");
+  return Number.parseInt(field, 8);
+}
+
+function paxFields(bytes) {
+  const fields = new Map();
+  for (let start = 0; start < bytes.length;) {
+    const space = bytes.indexOf(32, start);
+    assert(space > start, "invalid PAX record length");
+    const length = bytes.toString("ascii", start, space);
+    assert(/^[1-9][0-9]*$/.test(length), "invalid PAX record length");
+    const end = start + Number(length);
+    assert(end <= bytes.length && end > space + 2 && bytes[end - 1] === 10, "invalid PAX record");
+    const equals = bytes.indexOf(61, space + 1);
+    assert(equals > space + 1 && equals < end - 1, "invalid PAX field");
+    fields.set(bytes.toString("utf8", space + 1, equals), bytes.toString("utf8", equals + 1, end - 1));
+    start = end;
+  }
+  return fields;
+}
+
+function unpackNpmArchive(archive, destination) {
+  const bytes = gunzipSync(readFileSync(archive));
+  const entries = new Set();
+  let global = new Map();
+  let local = new Map();
+  let longName;
+  for (let offset = 0; offset + TAR_BLOCK <= bytes.length;) {
+    const header = bytes.subarray(offset, offset + TAR_BLOCK);
+    if (header.every(byte => byte === 0)) {
+      assert(bytes.subarray(offset).every(byte => byte === 0), "unexpected data past tar terminator");
+      return entries;
+    }
+    const checksum = header.reduce((sum, byte, i) => sum + (i >= 148 && i < 156 ? 32 : byte), 0);
+    assert.equal(tarSize(header.subarray(148, 156)), checksum, "invalid tar checksum");
+    const type = String.fromCharCode(header[156]);
+    const metadata = ["x", "g", "L"].includes(type);
+    const fields = new Map([...global, ...local]);
+    const paxSize = metadata ? undefined : fields.get("size");
+    if (paxSize !== undefined) assert(/^\d+$/.test(paxSize), "invalid PAX size");
+    const size = paxSize === undefined ? tarSize(header.subarray(124, 136)) : Number(paxSize);
+    const start = offset + TAR_BLOCK;
+    offset = start + Math.ceil(size / TAR_BLOCK) * TAR_BLOCK;
+    assert(Number.isSafeInteger(size) && offset <= bytes.length, "truncated tar entry");
+    const contents = bytes.subarray(start, start + size);
+    if (type === "g") {
+      global = new Map([...global, ...paxFields(contents)]);
+      continue;
+    }
+    if (type === "x") {
+      local = new Map([...local, ...paxFields(contents)]);
+      continue;
+    }
+    if (type === "L") {
+      longName = tarText(contents);
+      continue;
+    }
+
+    assert(type === "0" || type === "\0" || type === "5", "unsupported tar entry type");
+    const prefix = header.toString("ascii", 257, 263) === "ustar\0" ? tarText(header.subarray(345, 500)) : "";
+    const name = tarText(header.subarray(0, 100));
+    const path = fields.get("path") ?? longName ?? (prefix ? `${prefix}/${name}` : name);
+    local.clear();
+    longName = undefined;
+    const parts = (type === "5" ? path.replace(/\/$/, "") : path).split("/");
+    assert(parts[0] === "package" && parts.every(part => part && !/[\\:\x00-\x1f]/.test(part) && !/[. ]$/.test(part)),
+      `unsafe npm archive path: ${JSON.stringify(path)}`);
+    assert(parts.length > 1 || type === "5", "expected an entry beneath package/");
+    assert(parts[1]?.toLowerCase() !== "node_modules", "smoke archive must not bundle dependencies");
+    const target = join(destination, ...parts.slice(1));
+    if (type === "5") {
+      assert.equal(size, 0, "tar directories must be empty");
+      mkdirSync(target, { recursive: true });
+    } else {
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, contents, { flag: "wx" });
+      entries.add(parts.slice(1).join("/"));
+    }
+  }
+  assert.fail("missing tar terminator");
+}
+
+function linkProductionDependencies(cwd, destination, manifest) {
+  const { packages } = JSON.parse(readFileSync(join(cwd, "package-lock.json"), "utf8"));
+  const linked = new Set();
+
+  function linkDependency(name, parent, optional) {
+    assert(/^(?:@[a-z0-9._-]+\/)?[a-z0-9_-][a-z0-9._-]*$/i.test(name) &&
+      !name.split("/").some(part => part.endsWith(".")), `invalid dependency name: ${name}`);
+    let location = parent;
+    while (true) {
+      const candidate = location ? `${location}/node_modules/${name}` : `node_modules/${name}`;
+      if (Object.hasOwn(packages, candidate) && existsSync(join(cwd, candidate, "package.json"))) {
+        if (linked.has(candidate)) return;
+        linked.add(candidate);
+        const metadata = packages[candidate];
+        const source = join(cwd, candidate);
+        const target = join(destination, candidate);
+        mkdirSync(target, { recursive: true });
+        // Keep dependency resolution inside the staged tree, including for nested packages.
+        for (const entry of readdirSync(source, { withFileTypes: true })) {
+          if (entry.name === "node_modules") continue;
+          symlinkSync(join(source, entry.name), join(target, entry.name), entry.isDirectory() ? "junction" : "file");
+        }
+        linkDependencies(metadata.dependencies, metadata.optionalDependencies, candidate);
+        for (const peer of Object.keys(metadata.peerDependencies ?? {}))
+          linkDependency(peer, location, metadata.peerDependenciesMeta?.[peer]?.optional);
+        return;
+      }
+      if (!location) break;
+      const ancestor = location.lastIndexOf("/node_modules/");
+      location = ancestor < 0 ? "" : location.slice(0, ancestor);
+    }
+    assert(optional, `missing installed production dependency ${name}${parent ? ` of ${parent}` : ""}`);
+  }
+
+  function linkDependencies(required, optional, parent) {
+    for (const name of Object.keys({ ...required, ...optional }))
+      linkDependency(name, parent, Object.hasOwn(optional ?? {}, name));
+  }
+
+  linkDependencies(manifest.dependencies, manifest.optionalDependencies, "");
+}
+
 test("packed archive preserves the canonical schema and loads from CommonJS and ESM", () => {
   const work = mkdtempSync(join(tmpdir(), "busbar-package-"));
   try {
@@ -35,18 +169,19 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${work}"` : work];
     if (useNode) args.unshift(npmCli);
     const [{ filename }] = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd }));
-    const archive = join(work, filename);
-    const entries = execFileSync("tar", ["-tzf", archive], { encoding: "utf8" }).split(/\r?\n/);
-    assert(entries.includes("package/dist/index.js"));
-    assert(entries.includes("package/dist/package.json"));
-    assert(entries.includes("package/openapi.json"));
     const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
-    assert(entries.includes(`package/${pkg.types.replace(/^\.\//, "")}`));
     const packageName = pkg.name;
     const installed = join(work, "node_modules", packageName);
     mkdirSync(installed, { recursive: true });
-    execFileSync("tar", ["-xzf", archive, "--strip-components", "1", "-C", installed]);
-    symlinkSync(join(cwd, "node_modules"), join(installed, "node_modules"), "junction");
+    const entries = unpackNpmArchive(join(work, filename), installed);
+    assert(entries.has("dist/index.js"));
+    assert(entries.has("dist/package.json"));
+    assert(entries.has("openapi.json"));
+    assert(entries.has(pkg.types.replace(/^\.\//, "")));
+    const packedManifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
+    assert.deepEqual(packedManifest.dependencies, pkg.dependencies);
+    assert.deepEqual(packedManifest.optionalDependencies, pkg.optionalDependencies);
+    linkProductionDependencies(cwd, installed, packedManifest);
     const distManifest = readFileSync(join(installed, "dist/package.json"), "utf8");
     assert.equal(JSON.parse(distManifest).type, "commonjs");
     const canonical = readFileSync(new URL("../openapi.json", import.meta.url));
@@ -57,13 +192,14 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     assert.ok(digest, "README must pin the schema SHA-256");
     assert.equal(createHash("sha256").update(packed).digest("hex"), digest);
 
-    const consumerRequire = createRequire(join(work, "consumer.cjs"));
-    assert.equal(typeof consumerRequire(packageName).getApiV1AdminInfo, "function");
-    execFileSync(process.execPath, ["--input-type=module", "-e", `
+    execFileSync(process.execPath, ["--preserve-symlinks", "--no-global-search-paths", "--input-type=module", "-e", `
       import assert from "node:assert/strict";
+      import { createRequire } from "node:module";
       import { getApiV1AdminInfo } from ${JSON.stringify(packageName)};
+      const require = createRequire(import.meta.url);
+      assert.equal(typeof require(${JSON.stringify(packageName)}).getApiV1AdminInfo, "function");
       assert.equal(typeof getApiV1AdminInfo, "function");
-    `], { cwd: work });
+    `], { cwd: work, env: { ...process.env, NODE_PATH: "", NODE_OPTIONS: "" } });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -76,11 +212,11 @@ test("benchmark resolves its default package directory when the path contains a 
     const benchmark = join(work, "bench", "hot-paths.mjs");
     copyFileSync(new URL("../bench/hot-paths.mjs", import.meta.url), benchmark);
     copyFileSync(new URL("../package.json", import.meta.url), join(work, "package.json"));
-    for (const name of ["dist", "node_modules"]) {
-      symlinkSync(fileURLToPath(new URL(`../${name}`, import.meta.url)), join(work, name), "junction");
-    }
+    symlinkSync(fileURLToPath(new URL("../dist", import.meta.url)), join(work, "dist"), "junction");
+    const manifest = JSON.parse(readFileSync(join(work, "package.json"), "utf8"));
+    linkProductionDependencies(fileURLToPath(new URL("..", import.meta.url)), work, manifest);
     // Load the benchmark with no package-dir argument and filter out timing loops.
-    execFileSync(process.execPath, ["--input-type=module", "-e",
+    execFileSync(process.execPath, ["--preserve-symlinks", "--input-type=module", "-e",
       "process.argv[3] = 'skip all measurements'; await import(process.argv[1]);", pathToFileURL(benchmark).href]);
   } finally {
     rmSync(work, { recursive: true, force: true });

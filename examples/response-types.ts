@@ -1,5 +1,5 @@
-import { getApiV1AdminInfo, getApiV1AdminPools } from "../src";
-import type { InfoView, PoolListView, ExactInteger } from "../src";
+import { getApiV1AdminInfo, getApiV1AdminKinds } from "../src";
+import type { InfoView, KindsPage, ExactInteger } from "../src";
 import { getApiV1AdminPlugins, getApiV1AdminPluginsByFileSchema } from "../src";
 import type { PluginConfiguration, PluginConfigurationSection } from "../src";
 
@@ -19,10 +19,10 @@ export async function linkedDiscoveryResponseTypes(): Promise<void> {
 export async function responseTypes(): Promise<void> {
   const infoResult = await getApiV1AdminInfo({ throwOnError: true });
   const info: InfoView = infoResult.data;
-  const poolsResult = await getApiV1AdminPools({ throwOnError: true });
-  const pools: PoolListView = poolsResult.data;
+  const kindsResult = await getApiV1AdminKinds({ throwOnError: true });
+  const kinds: KindsPage = kindsResult.data;
   void info;
-  void pools;
+  void kinds;
 }
 
 type Assert<T extends true> = T;
@@ -44,12 +44,10 @@ export type InfoResponseRemainsTyped = Assert<
   IsAny<InfoData> extends true ? false : unknown extends InfoData ? false : true
 >;
 
-// detail=true can return live member status through the same list operation.
-type PoolListData = NonNullable<Awaited<ReturnType<typeof getApiV1AdminPools>>["data"]>;
-type ListedPoolMember = PoolListData["items"][number]["members"][number];
-export type PoolListIncludesLiveMembers = Assert<
-  IsAny<ListedPoolMember> extends true ? false
-    : Extract<ListedPoolMember, { usable: boolean }> extends never ? false : true
+type KindListData = NonNullable<Awaited<ReturnType<typeof getApiV1AdminKinds>>["data"]>;
+type ListedKind = KindListData["items"][number];
+export type KindsListIncludesInstanceCounts = Assert<
+  IsAny<ListedKind> extends true ? false : ListedKind extends { instance_count: number } ? true : false
 >;
 
 import {
@@ -63,42 +61,40 @@ export async function currentResponseTypes(): Promise<void> {
   const created = await postApiV1AdminKeys({ body: { name: "example" }, throwOnError: true });
   const token: string = created.data.token;
   const expiry: ExactInteger = created.data.expires_at;
-  const pools: string[] | null = created.data.allowed_pools;
+  const group: string | null = created.data.group;
   const rotated = await postApiV1AdminKeysByIdRotate({ path: { id: "example" }, throwOnError: true });
   const rotatedToken: string | null | undefined = rotated.data.token;
   const legacySecret: string | null | undefined = rotated.data.secret;
   const status = await getApiV1AdminHooksByNameStatus({ path: { name: "example" }, throwOnError: true });
   const keys: string[] = status.data.desired.settings_keys;
   const reportedKeys: string[] | null | undefined = status.data.reported?.settings_keys;
-  // @ts-expect-error Valid unrestricted key responses carry null.
-  const onlyArray: string[] = created.data.allowed_pools;
-  void [token, expiry, pools, rotatedToken, legacySecret, keys, reportedKeys, onlyArray];
+  // @ts-expect-error Ungrouped key responses carry null.
+  const onlyString: string = created.data.group;
+  void [token, expiry, group, rotatedToken, legacySecret, keys, reportedKeys, onlyString];
 }
 
-export type MintDoesNotPromiseLegacySecret = Assert<"secret" extends keyof CreatedKeyView ? false : true>;
+type DeclaredProperties<T> = { [K in keyof T as string extends K ? never : K]: T[K] };
+export type MintDoesNotPromiseLegacySecret = Assert<
+  "secret" extends keyof DeclaredProperties<CreatedKeyView> ? false : true
+>;
 export type HookReadsDoNotExposeSettings = Assert<"settings" extends keyof HookDesiredStatus ? false : true>;
 
-import {
-  putApiV1AdminExportByName,
-  patchApiV1AdminExportByNameSettings,
-} from "../src";
+import { putApiV1AdminHooksByName, patchApiV1AdminHooksByNameSettings } from "../src";
 
 export async function namedMutationResponseTypes(): Promise<void> {
-  const replaced = await putApiV1AdminExportByName({
-    path: { name: "events" },
-    body: { module: "file", settings: {} },
+  const replaced = await putApiV1AdminHooksByName({
+    path: { name: "example" },
+    body: { config: { kind: "tap", module: "example" } },
     throwOnError: true,
   });
-  const replacedPending: string[] | undefined = replaced.data.reload_to_apply;
-  const replacedNote: string | null | undefined = replaced.data.note;
-  const patched = await patchApiV1AdminExportByNameSettings({
-    path: { name: "events" },
+  const replacedTimeout: ExactInteger = replaced.data.timeout_ms;
+  const patched = await patchApiV1AdminHooksByNameSettings({
+    path: { name: "example" },
     body: { settings: {} },
     throwOnError: true,
   });
-  const patchedPending: string[] | undefined = patched.data.reload_to_apply;
-  const patchedNote: string | null | undefined = patched.data.note;
-  void [replacedPending, replacedNote, patchedPending, patchedNote];
+  const patchedKeys: string[] = patched.data.settings_keys;
+  void [replacedTimeout, patchedKeys];
 }
 
 import { putApiV1AdminConfigSettings } from "../src";
@@ -134,6 +130,9 @@ import type {
   GetApiV1AdminAuditRangeData,
   GetApiV1AdminConfigDiffData,
   GetApiV1AdminConfigVersionsByVData,
+  GetApiV1AdminKindsByKindInstancesByIdViewsByViewData,
+  GetApiV1AdminRecordsData,
+  GetApiV1AdminRecordsStreamData,
 } from "../src";
 
 type IsExactIntegerInput<T> = IsAny<T> extends true ? false
@@ -145,4 +144,7 @@ export type AdminUrlParametersAcceptExactIntegers = [
   Assert<IsExactIntegerInput<GetApiV1AdminConfigDiffData["query"]["to"]>>,
   Assert<IsExactIntegerInput<GetApiV1AdminAuditRangeData["query"]["from"]>>,
   Assert<IsExactIntegerInput<GetApiV1AdminAuditRangeData["query"]["to"]>>,
+  Assert<IsExactIntegerInput<NonNullable<NonNullable<GetApiV1AdminRecordsData["query"]>["from_ms"]>>>,
+  Assert<IsExactIntegerInput<NonNullable<NonNullable<GetApiV1AdminRecordsStreamData["query"]>["to_ms"]>>>,
+  Assert<IsExactIntegerInput<NonNullable<NonNullable<GetApiV1AdminKindsByKindInstancesByIdViewsByViewData["query"]>["step_s"]>>>,
 ];

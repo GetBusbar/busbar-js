@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 
 const INTEGER_FORMATS = ["uint64", "int64", "uint"];
 const INTEGER_TOKEN_REPRESENTATION = "json-integer-token";
-const IDEMPOTENCY_HEADER = "Idempotency-Key";
 
 const UINT64_URL_PARAMETERS = {
   "/api/v1/admin/config/versions/{v}": ["path:v"],
   "/api/v1/admin/config/diff": ["query:from", "query:to"],
   "/api/v1/admin/audit/range": ["query:from", "query:to"],
+  "/api/v1/admin/kinds/{kind}/instances/{id}/views/{view}": ["query:from_ms", "query:to_ms", "query:step_s"],
+  "/api/v1/admin/records": ["query:from_ms", "query:to_ms"],
+  "/api/v1/admin/records/stream": ["query:from_ms", "query:to_ms"],
 };
 
 export function exactUrlParameterSchema(method, path, parameter) {
@@ -102,13 +104,7 @@ export function exactOperations(specification) {
       else if (/^2\d\d$/.test(status) && !Object.keys(response.content ?? {}).length) bodylessStatuses.push(Number(status));
     }
     const request = operation.requestBody?.content?.["application/json"]?.schema;
-    let body = exactPlan(request, specification);
-    // This declared union is explicitly selected by its header, not by JSON shape.
-    if (path === "/api/v1/admin/adjust" && method === "post") {
-      assert.deepEqual(request?.anyOf?.map(node => node.$ref), ["#/components/schemas/AdjustReq", "#/components/schemas/ExactAdjustReq"]);
-      assert(operation.parameters.some(node => node.in === "header" && node.name === IDEMPOTENCY_HEADER));
-      body = { selectHeader: IDEMPOTENCY_HEADER, absent: exactPlan(request.anyOf[0], specification), present: exactPlan(request.anyOf[1], specification) };
-    }
+    const body = exactPlan(request, specification);
     const parameters = {};
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
       if (!["path", "query"].includes(node.in)) continue;
@@ -129,7 +125,9 @@ export function browserExactSchemas(value) {
     for (const key of ["format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "anyOf", "oneOf", "allOf"]) delete value[key];
   }
   if (value["x-busbar-extensible-enum"] === true) {
-    assert.equal(value.type, "string");
+    const types = Array.isArray(value.type) ? value.type : [value.type];
+    assert(types.includes("string") && types.every(type => type === "string" || type === "null"),
+      "extensible enums require a string schema");
     delete value.enum;
   }
   for (const child of Object.values(value)) browserExactSchemas(child);

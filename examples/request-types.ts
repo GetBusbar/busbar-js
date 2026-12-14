@@ -23,7 +23,7 @@ export async function requestTypes(): Promise<void> {
   await postApiV1AdminHooks({ body: { name: "example", config: { kind: "tap", module: "example" } } });
   await putApiV1AdminHooksByName({ path: { name: "example" }, body: { config: { kind: "tap", module: "example" } } });
   await patchApiV1AdminHooksByNameSettings({ path: { name: "example" }, body: { settings: {} } });
-  await postApiV1AdminKeys({ body: { name: "example", allowed_pools: null } });
+  await postApiV1AdminKeys({ body: { name: "example", group: null } });
   await patchApiV1AdminKeysById({ path: { id: "example" }, body: { enabled: false, group: null } });
 
   await postApiV1AdminKeys({ body: { name: "example" }, headers: new Headers({ "Idempotency-Key": "retry-key" }) });

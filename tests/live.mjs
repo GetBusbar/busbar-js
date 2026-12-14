@@ -137,11 +137,22 @@ if (live) {
 
   test("info reports the running engine", async () => {
     const { data } = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
-    assert.match(String(data.version), /^\d+\.\d+\.\d+/);
+    assert.match(data.version, /^1\.6\.\d+/);
+    assert.equal(typeof data.api_revision, "number");
+    assert.match(data.config_generation, /^\d+$/);
+    assert.equal(data.readiness.ready, true);
+    assert(Array.isArray(data.readiness.reasons));
+    assert(Array.isArray(data.build.auth_modules));
+    assert(Array.isArray(data.warnings));
+    assert.equal(typeof data.crypto.validated_mode, "boolean");
+    for (const field of ["incarnation", "config_digest"])
+      assert(data[field] === null || typeof data[field] === "string", field);
+    if (data.started_at_ms !== null) assert.match(data.started_at_ms, /^\d+$/);
+    assert(data.crypto.validation === null || typeof data.crypto.validation === "string");
   });
 
   test("keys: create, read, list, update, revoke, delete", async () => {
-    const created = await sdk.postApiV1AdminKeys({ client, throwOnError: true, body: { name: "js-live-key", allowed_pools: ["*"] } });
+    const created = await sdk.postApiV1AdminKeys({ client, throwOnError: true, body: { name: "js-live-key" } });
     const id = created.data.id;
     assert.match(id, /^vk_[0-9a-f]+$/);
     assert.ok(created.data.token, "the signed token is returned once at create");

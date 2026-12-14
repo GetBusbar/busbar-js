@@ -44,13 +44,13 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     for (const quantity of ["0.1", "27.5", "9007199254740993", "9223372036854.775807", "170141183460469231731687303715884.105727"]) {
       const client = createClient(createConfig({
         baseUrl: "https://admin.example",
-        fetch: async () => new Response(`{"total":{"tokens_input":${quantity},"tokens_output":0,"tokens_cache_read":0,"tokens_cache_creation":0,"requests":1,"spend_micros":27},"by_model":[{"model":"model","provider":"provider","tokens_input":${quantity},"tokens_output":0,"tokens_cache_read":0,"tokens_cache_creation":0,"requests":1,"spend_micros":27,"classes":{"duration":{"count":${quantity},"cost":27}}}],"by_key":[],"rate_card_version":"0000000000000000000000000000000000000001"}`, { headers: { "content-type": "application/json" } }),
+        fetch: async () => new Response(`{"total":{"classes":{"duration":{"count":${quantity},"cost":27},"output":{"count":0,"cost":0}},"requests":1,"spend_micros":27},"by_member":[{"member":"model","provider":"provider","attributes":{},"requests":1,"spend_micros":27,"classes":{"duration":{"count":${quantity},"cost":27}}}],"by_key":[],"rate_card_version":"0000000000000000000000000000000000000001"}`, { headers: { "content-type": "application/json" } }),
       }));
       const result = await getApiV1AdminUsage({ client, parseAs: "json", throwOnError: true });
-      assert.equal(result.data.total.tokens_input, quantity);
-      assert.equal(result.data.total.tokens_output, "0");
-      assert.equal(result.data.by_model[0].tokens_input, quantity);
-      assert.equal(result.data.by_model[0].classes.duration.count, quantity);
+      assert.equal(result.data.total.classes.duration.count, quantity);
+      assert.equal(result.data.total.classes.output.count, "0");
+      assert.equal(result.data.by_member[0].classes.duration.cost, "27");
+      assert.equal(result.data.by_member[0].classes.duration.count, quantity);
       assert.equal(result.data.total.requests, "1");
       assert.equal(result.data.total.spend_micros, "27");
       assert.equal(result.data.rate_card_version, "0000000000000000000000000000000000000001");
@@ -61,12 +61,12 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     const seen = [];
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      fetch: async () => new Response('{"total":{"tokens_input":9007199254740993}}', { headers: { "content-type": "application/json" } }),
-      responseValidator: async data => { seen.push(["validate", data.total.tokens_input]); },
+      fetch: async () => new Response('{"total":{"classes":{"duration":{"count":9007199254740993}}}}', { headers: { "content-type": "application/json" } }),
+      responseValidator: async data => { seen.push(["validate", data.total.classes.duration.count]); },
       responseTransformer: async () => { throw new Error("per-call transformer must override client config"); },
     }));
     const result = await sdk.getApiV1AdminUsage({ client, responseTransformer: async data => {
-      seen.push(["transform", data.total.tokens_input]);
+      seen.push(["transform", data.total.classes.duration.count]);
       return { ...data, transformed: true };
     } });
     assert.deepEqual(seen, [["validate", "9007199254740993"], ["transform", "9007199254740993"]]);
@@ -79,7 +79,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     const { getApiV1AdminUsage } = sdk;
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      fetch: async () => new Response('{"total":{"tokens_input":0.0000001}}', { headers: { "content-type": "application/json" } }),
+      fetch: async () => new Response('{"total":{"classes":{"duration":{"count":0.0000001}}}}', { headers: { "content-type": "application/json" } }),
     }));
     await assert.rejects(getApiV1AdminUsage({ client }), /six decimal places/);
     for (const status of [400, 401, 403, 503]) {
@@ -95,21 +95,21 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
       fetch: async request => new Response(request.url.includes("/groups/")
-        ? '{"name":"group","as_of":1,"buckets":[{"window":"total","tokens":9007199254740993.125,"requests":1,"spend_cents":2,"tokens_cap":42}]}'
-        : '{"id":"key","budget_period":"total","window_start":0,"as_of":1,"group":null,"tokens":27.5,"requests":1,"spend_cents":2,"rate_headroom":0.25}',
+        ? '{"group":"group","enabled":true,"as_of":1,"buckets":[{"window":"total","units":[{"unit":"tokens","count":9007199254740993.125}],"requests":1,"spend_cents":2,"unit_caps":[{"unit":"tokens","cap":42}]}]}'
+        : '{"id":"key","budget_period":"total","window_start":0,"as_of":1,"group":null,"units":[{"unit":"tokens","count":27.5}],"requests":1,"spend_cents":2,"rate_headroom":0.25}',
       { headers: { "content-type": "application/json" } }),
     }));
     const key = await sdk.getApiV1AdminKeysByIdUsage({ client, path: { id: "key" }, throwOnError: true });
-    assert.equal(key.data.tokens, "27.5");
+    assert.equal(key.data.units[0].count, "27.5");
     assert.equal(key.data.rate_headroom, 0.25);
     const group = await sdk.getApiV1AdminGroupsByNameUsage({ client, path: { name: "group" }, throwOnError: true });
-    assert.equal(group.data.buckets[0].tokens, "9007199254740993.125");
-    assert.equal(group.data.buckets[0].tokens_cap, "42");
+    assert.equal(group.data.buckets[0].units[0].count, "9007199254740993.125");
+    assert.equal(group.data.buckets[0].unit_caps[0].cap, "42");
   });
 
   test("SDK sends the configured credential and parses the response", async () => {
     const { getApiV1AdminInfo } = sdk;
-    const expected = { version: "test", topology: { pools: 2 } };
+    const expected = { version: "test", config_generation: 2 };
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
       headers: { "Authorization": "Bearer test-token" },
@@ -120,7 +120,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
       },
     }));
     const { data } = await getApiV1AdminInfo({ client, throwOnError: true });
-    assert.deepEqual(data, { ...expected, topology: { pools: "2" } });
+    assert.deepEqual(data, { ...expected, config_generation: "2" });
   });
 
   test("mint and hook updates serialize JSON bodies with path and concurrency headers", async () => {
@@ -136,12 +136,12 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
           ifMatch: request.headers.get("if-match"),
           body: await request.json(),
         });
-        return Response.json({ token: "minted-token", expires_at: 123, allowed_pools: null });
+        return Response.json({ token: "minted-token", expires_at: 123, group: null });
       },
     }));
-    const minted = await postApiV1AdminKeys({ client, body: { name: "example", allowed_pools: null }, throwOnError: true });
+    const minted = await postApiV1AdminKeys({ client, body: { name: "example", group: null }, throwOnError: true });
     assert.equal(minted.data.token, "minted-token");
-    assert.equal(minted.data.allowed_pools, null);
+    assert.equal(minted.data.group, null);
     await patchApiV1AdminHooksByNameSettings({
       client,
       path: { name: "example hook" },
@@ -155,7 +155,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         url: "https://admin.example/api/v1/admin/keys",
         contentType: "application/json",
         ifMatch: null,
-        body: { name: "example", allowed_pools: null },
+        body: { name: "example", group: null },
       },
       {
         method: "PATCH",
@@ -248,14 +248,14 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     }));
     await sdk.getApiV1AdminInfo({ client, throwOnError: true });
     await sdk.getApiV1AdminInfo({ client, headers, throwOnError: true });
-    const body = { key: "key", lane: "model", entry: "a".repeat(40), card_epoch_ms: "0",
-      delta: { tokens_input: "0.5" }, reason: "correction" };
-    const result = await sdk.postApiV1AdminAdjust({ client, headers, body, throwOnError: true });
+    const body = { effective_from: "0", effective_until: "1", reason: "correction",
+      rates: [{ lane: "model", class: "input", micro_per_unit: 0.5 }] };
+    const result = await sdk.postApiV1AdminLedgerAmendRateHistory({ client, headers, body, throwOnError: true });
     assert.equal(result.response.ok, true);
     assert.deepEqual(seen, [
       { authorization: "Bearer default-token", idempotency: null, body: undefined },
       { authorization: "Bearer cross-realm-token", idempotency: "cross-realm-idem", body: undefined },
-      { authorization: "Bearer cross-realm-token", idempotency: "cross-realm-idem", body: { ...body, card_epoch_ms: 0 } },
+      { authorization: "Bearer cross-realm-token", idempotency: "cross-realm-idem", body: { ...body, effective_from: 0, effective_until: 1 } },
     ]);
   });
 
