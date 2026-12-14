@@ -70,7 +70,7 @@ async function boot() {
     const file = `${f.alias}.tar.gz`;
     const out = join(plugins, file);
     execFileSync(pack, ["pack", "--native", "--lib", f.path, "--name", f.name, "--alias", f.alias, "--kind", f.kind,
-      "--publisher", "busbar-acc", "--license", "Apache-2.0", "--out", out],
+      "--publisher", "busbar", "--license", "Apache-2.0", "--out", out],
     { env: { ...process.env, BUSBAR_SIGN_KEY: priv }, stdio: ["ignore", "ignore", "inherit"] });
     pins.push({ url: `https://plugins.example/${file}`, sha256: createHash("sha256").update(readFileSync(out)).digest("hex") });
     if (f.kind === "hook") host.hookModule = f.alias;
@@ -91,7 +91,7 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
     listen: `127.0.0.1:${dataPort}`,
     listen_insecure_transport: { accept: ["plaintext"], reason: "disposable conformance host on loopback" },
     admin_listen: `127.0.0.1:${adminPort}`,
-    plugins: { enabled: true, dir: plugins, fetch: pins, trust: { publishers: [{ name: "busbar-acc", plugins: fixtures.map((f) => f.name), keys: [{ public_key: pub }] }] } },
+    plugins: { enabled: true, dir: plugins, fetch: pins },
     "identity-providers": { "admin-tokens": { module: "admin-tokens", settings: { sha256: createHash("sha256").update(host.token).digest("hex") } } },
     auth: { signing_key: { env: "BUSBAR_SIGNING_KEY" }, chain: ["keys"], admin_auth: ["admin-tokens"] },
     store: { module: "memory" },
@@ -103,7 +103,7 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
   try {
     host.process = spawn(bin, ["-c", configPath], {
       cwd: host.work, stdio: ["ignore", log, log],
-      env: { ...process.env, BUSBAR_SIGNING_KEY: signing },
+      env: { ...process.env, BUSBAR_SIGNING_KEY: signing, BUSBAR_TEST_HARNESS_FIRST_PARTY_KEY: pub },
     });
     host.process.once("error", error => { spawnError = error; });
   } finally {
