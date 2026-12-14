@@ -10,6 +10,7 @@ import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
+import { exactOperations } from "../scripts/exact.mjs";
 
 const require = createRequire(import.meta.url);
 
@@ -201,18 +202,29 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     const digest = readme.match(/native schema \(SHA-256\s+`([0-9a-f]{64})`\)/)?.[1];
     assert.ok(digest, "README must pin the schema SHA-256");
     assert.equal(createHash("sha256").update(packed).digest("hex"), digest);
+    // The generator derives names from the HTTP method and route, including
+    // a "By" prefix on path parameters.
+    const operations = [...exactOperations(JSON.parse(packed)).keys()].map(key =>
+      key.toLowerCase().replace(/\{([^}]+)\}/g, "by-$1")
+        .replace(/[^a-z0-9]+([a-z0-9])?/g, (_, next) => next?.toUpperCase() ?? ""));
+    assert.equal(operations.length, 86);
+    assert.equal(new Set(operations).size, operations.length, "SDK operation names must be unique");
 
     execFileSync(process.execPath, ["--preserve-symlinks", "--no-global-search-paths", "--input-type=module", "-e", `
       import assert from "node:assert/strict";
       import { createRequire } from "node:module";
-      import { getApiV1AdminInfo, stringifyExactJson } from ${JSON.stringify(packageName)};
+      import * as esm from ${JSON.stringify(packageName)};
       const require = createRequire(import.meta.url);
       const commonjs = require(${JSON.stringify(packageName)});
       const packageRequire = createRequire(require.resolve(${JSON.stringify(packageName)}));
       const { createClient, createConfig } = packageRequire("@hey-api/client-fetch");
       const baseUrl = "https://admin.example";
       const body = '{"api_revision":1,"config_generation":9007199254740993}';
-      for (const sdk of [{ getApiV1AdminInfo, stringifyExactJson }, commonjs]) {
+      const operations = ${JSON.stringify(operations)};
+      for (const [format, sdk] of [["ESM", esm], ["CJS", commonjs]]) {
+        for (const name of operations) {
+          assert.equal(typeof sdk[name], "function", format + " SDK is missing " + name);
+        }
         let calls = 0;
         const mockedFetch = async request => {
           calls++;

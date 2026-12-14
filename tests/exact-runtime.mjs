@@ -820,6 +820,40 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(hooks._fns.length, callerHooks);
   });
 
+  test("a pre-bound native eject removes an async response hook while it is pending", async () => {
+    const entered = deferred();
+    const resume = deferred();
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => Response.json({ version: "test" }),
+    }));
+    const hooks = client.interceptors.response;
+    const nativeEject = hooks.eject.bind(hooks);
+    let calls = 0;
+    const hook = async response => {
+      calls++;
+      entered.resolve();
+      await resume.promise;
+      return response;
+    };
+    hooks.use(hook);
+
+    const request = sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    try {
+      await Promise.race([entered.promise, request]);
+      assert.equal(calls, 1);
+      assert.equal(hooks._fns.includes(hook), true);
+      nativeEject(hook);
+      assert.equal(hooks._fns.includes(hook), false);
+    } finally {
+      resume.resolve();
+      await request;
+    }
+    await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    assert.equal(calls, 1);
+    assert.deepEqual(hooks._fns, []);
+  });
+
   test("rate-history amendment 503 preserves the error envelope and recovery headers", async () => {
     const error = { code: "BUSBAR-0001", error: { code: "unavailable", reason: "journal_unavailable",
       message: "The amendment journal is unavailable", request_id: "request-1", retryable: true, details: {} } };
@@ -1332,7 +1366,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(reads, 1);
   });
 
-  for (const kind of ["direct client", "facade", "underlying client of a facade", "underlying client with cross-realm hooks"]) {
+  for (const kind of ["direct client", "direct client with pre-bound native use", "facade", "underlying client of a facade", "underlying client with cross-realm hooks"]) {
     test(`a response hook queued between fetch resolution and traversal gets exact decoding on a ${kind}`, async () => {
       let cancelled = 0;
       const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
@@ -1343,12 +1377,16 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
         return replacement;
       };
       const base = clientFor(() => {
-        queueMicrotask(() => queueMicrotask(() => hooks.use(replace)));
+        queueMicrotask(() => queueMicrotask(() => {
+          if (nativeUse) nativeUse(replace);
+          else hooks.use(replace);
+        }));
         return Promise.resolve(original);
       });
-      const client = kind === "direct client" ? base : responseHookFacade(base);
+      const client = kind.startsWith("direct client") ? base : responseHookFacade(base);
       const underlying = base.interceptors.response;
       const hooks = kind.startsWith("underlying") ? underlying : client.interceptors.response;
+      const nativeUse = kind === "direct client with pre-bound native use" ? hooks.use.bind(hooks) : undefined;
       if (kind === "underlying client with cross-realm hooks") {
         underlying._fns = runInNewContext(`
           Object.defineProperty(Array.prototype, "indexOf", { writable: false, configurable: false });

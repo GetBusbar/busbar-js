@@ -1,9 +1,9 @@
-import { rmSync } from "node:fs";
+import { realpathSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { withGenerationLock } from "./generation-lock.mjs";
 
-await withGenerationLock(async () => {
+export async function build() {
   rmSync(new URL("../dist", import.meta.url), { recursive: true, force: true });
   const configPath = fileURLToPath(new URL("../tsconfig.build.json", import.meta.url));
   const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, {
@@ -25,4 +25,8 @@ await withGenerationLock(async () => {
   } else {
     await import("./finalize-package.mjs");
   }
-});
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await withGenerationLock(build);
+}
