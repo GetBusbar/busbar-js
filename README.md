@@ -10,10 +10,12 @@ every response is a real interface (`InfoView`, `TopologyInfo`, ...) — not
 ## Versioning
 
 The SDK carries its **own** semantic version, independent of the busbar server /
-OpenAPI `info.version` (currently `1.6.0`). This first cut is **`0.1.0`**. It
+OpenAPI `info.version` (currently `1.6.0`). The current SDK version is **`0.5.0`**. It
 targets the frozen, additive-only `/api/v1/admin` surface.
 
 ## Install
+
+The published SDK requires Node.js 18.13.0 or later when used in Node.js.
 
 ```bash
 npm install @busbar/busbar-admin
@@ -21,10 +23,12 @@ npm install @busbar/busbar-admin
 
 ## Usage
 
-The admin API authenticates with `Authorization: Bearer <admin token>` (1.6.0 refuses the
-old `x-admin-token` header with a 401). Create a client with
-your endpoint and token, then call `GET /info` (see
-[`examples/smoke.ts`](./examples/smoke.ts)):
+Authenticate with `Authorization: Bearer <admin token>`. The canonical
+`openapi.json` snapshot pinned to engine revision `9e99db22c8c1e9d02b099f3660a2f9749e42fe30` and the generated
+SDK both declare `bearerAuth` as the sole authentication scheme.
+
+Create a client with your endpoint and token, then call `GET /info` (see
+[`examples/info.ts`](./examples/info.ts)):
 
 ```ts
 import { createClient, createConfig } from "@hey-api/client-fetch";
@@ -38,14 +42,13 @@ const client = createClient(
   }),
 );
 
-const { data, error } = await getApiV1AdminInfo({ client });
-if (error !== undefined) throw error;
+const { data } = await getApiV1AdminInfo({ client, throwOnError: true });
 
-// `data` is TYPED as InfoView — editor autocompletes .version, .topology, .build, ...
+// `data` is typed as InfoView.
 const info: InfoView = data;
 console.log("busbar version:", info.version);          // -> "1.6.0"
-console.log("pools:", info.topology.pools);
-console.log("config version:", info.config_version);
+console.log("ready:", info.readiness.ready);
+console.log("config generation:", info.config_generation);
 ```
 
 ## Exact numeric values
@@ -75,17 +78,26 @@ For arbitrary configuration JSON, use `parseExactJson(text)` and
 `1.0` and `1e0`) for the server's `integer-token-v1` validation instead of
 normalizing invalid integer spellings into accepted integers. Opaque response
 JSON preserves lossless number objects; these helpers serialize them correctly.
-Error bodies are decoded the same way, before error interceptors run: a generated
-method sends its request through a private client with the caller client's
-configuration and request and response interceptors, then runs the caller's error
-interceptors and `throwOnError` on the exact error value, as the client would.
+Generated operations call the supplied client's HTTP methods. The SDK reads the
+final error response after response interceptors, up to 64 MiB, and passes exact
+values to the client's error interceptors and `throwOnError` handling. JSON
+decoding allows up to 1,024 nested objects or arrays. A success status that
+declares JSON must return a body, and HTTP 204 returns `data: undefined`.
 Custom JSON body serializers must preserve numeric wire types for exact fields.
+`getApiV1AdminAuditStream` and `getApiV1AdminRecordsStream` accept
+`parseAs: "auto"` (the default) or `"stream"` and return a live
+`ReadableStream<Uint8Array>` on success. These operations reject `"json"`
+and `"text"` with a `TypeError`. All other operations accept `"auto"`,
+`"json"`, or `"text"` and use the exact JSON decoder for JSON responses.
+They reject `parseAs: "stream"` with a `TypeError`. A failed HTTP result can contain a
+structured API error, a plain-text string, or an empty object. Check the shape
+before reading fields such as `error.code`.
 
 ## Regenerating the client
 
 The committed client under [`src/`](./src) is generated from `openapi.json`, the
 Busbar 1.6.0 native schema (SHA-256
-`470bc97ae3f4895dce444af9580ec9f22fd263ad94912232ad0faf5a73b86b40`). Operation names continue to derive
+`1f0abe465e8866e15467731c88a86ab6fdd9476c7cd61cde5c59bae9570e2554`). It describes 86 operations across 72 paths and 202 component schemas. Operation names derive
 from HTTP methods and paths, preserving the SDK exports when schema operation IDs
 change. The generation adapter preserves per-request `Headers`, tuple-list, and
 object inputs when merging generated JSON content-type defaults. Its source lives
@@ -95,14 +107,20 @@ exact-number profile (`x-busbar-exact-numbers`, required) drives `scripts/exact.
 The pinned `@hey-api/openapi-ts` 0.64.15 bundler resolves local references inside
 extensions against the OpenAPI root. The `x-busbar-config-schemas` extension is
 instead a standalone JSON Schema with its own `$defs`. `scripts/schema-input.mjs`
-omits only that extension from an isolated generator input after checking that no
-retained OpenAPI reference depends on it. The canonical `openapi.json` shipped in
+omits the extension from an isolated generator input after checking that no
+retained OpenAPI reference depends on it, and filters the retired admin-token
+scheme and its security requirements. The canonical `openapi.json` shipped in
 the package retains the complete extension byte-for-byte; all operations,
-components and exact-number metadata remain represented in the generator input;
+schemas and exact-number metadata remain represented in the generator input;
 only declared exact quantities receive browser string types and extensible error
 enums remain open. Extract the
 extension's `schema` object before using its local references for configuration
 forms.
+
+The pinned generator requires Node.js 18.18 or later in the 18.x line,
+20.9 or later in the 20.x line, or 22.10 or later. The package's `prepack`
+script runs the build and smoke tests on a Node.js version supported by the
+development dependencies.
 
 To re-derive it:
 
@@ -121,7 +139,20 @@ generics can silently change inferred response types. After regenerating, the co
 client must not drift: `git diff --exit-code` must be clean.
 
 The published package contains compiled JavaScript and TypeScript declarations.
-`npm pack` and `npm publish` build and smoke-test it automatically through `prepack`.
+Direct `npm pack` and `npm publish` require exclusive access to the checkout.
+The `prepack` script builds and smoke-tests the package under the generation lock,
+then releases the lock before npm reads `dist/`.
+
+To publish the exact archive that passed smoke testing, build and verify it in
+an isolated staging copy, then publish the resulting tarball.
+
+```bash
+npm run pack:verified
+npm publish ./busbar-busbar-admin-0.5.0.tgz
+```
+
+The verified tarball is written to the package directory by default. Pass an
+existing destination directory with `npm run pack:verified -- <directory>`.
 
 ## License
 

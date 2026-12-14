@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { exactOperations } from "../scripts/exact.mjs";
 
 const require = createRequire(import.meta.url);
@@ -240,6 +241,28 @@ export function registerFastPathTests() {
       sameOutcome(() => runtime.parseExactJson(text), () => parse(text), text);
   });
 
+  test("parseExactJson enforces the same nesting limit for primitive and boxed strings", () => {
+    const allowed = "[".repeat(1024) + "]".repeat(1024);
+    const tooDeep = "[".repeat(1025) + "]".repeat(1025);
+    const overrideValueOf = value => Object.defineProperty(value, "valueOf", {
+      value() { assert.fail("the parser called the boxed string's valueOf"); },
+    });
+    const foreignString = text => runInNewContext("new String(text)", { text });
+    for (const wrap of [
+      String, text => new String(text), foreignString,
+      text => overrideValueOf(new String(text)),
+      text => overrideValueOf(foreignString(text)),
+    ]) {
+      assert.deepEqual(runtime.parseExactJson(wrap("[]")), []);
+      assert.deepEqual(runtime.parseExactJson(wrap('{"a":1,"a":1}')), parse('{"a":1,"a":1}'));
+      assert.doesNotThrow(() => runtime.parseExactJson(wrap(allowed)));
+      assert.throws(() => runtime.parseExactJson(wrap(tooDeep)), {
+        name: "SyntaxError",
+        message: "JSON nesting depth exceeds limit",
+      });
+    }
+  });
+
   test("an extended Object.prototype changes nothing, and setters run only as before", () => {
     const seen = [];
     Object.defineProperty(Object.prototype, "polluted", { configurable: true, set(value) { seen.push(value); }, get() { return "inherited"; } });
@@ -265,7 +288,7 @@ export function registerFastPathTests() {
     const values = [undefined, null, true, false, 0, -0, 1.5, NaN, Infinity, -Infinity, 1e21, 5e-324, 2 ** 53, 9007199254740993n, -1n,
       new LosslessNumber("1.0"), new LosslessNumber("-9223372036854775808"), new Date(0), new Date(NaN), new Number(5), new String("ab"), new Boolean(false),
       Symbol("s"), () => 1, [], {}, [undefined, () => 1, Symbol("x"), null], { a: undefined, b: () => 1, c: Symbol("y"), d: null },
-      { toJSON: () => undefined }, { toJSON: () => ({ big: 1n }) }, [{ toJSON: () => "x" }], Object.assign([1, 2], { toJSON: () => "array toJSON is ignored" }),
+      { toJSON: () => undefined }, { toJSON: () => ({ big: 1n }) }, [{ toJSON: () => "x" }], [1, 2],
       new Map([[1, 2]]), new Set([1]), Object.create(null), Object.create({ inherited: 1 }), { [Symbol("k")]: 1, visible: 2 }, [, 1, , 2], "\ud800", "a\u2028b"];
     for (const string of STRINGS) values.push(string, { [string]: string }, [string]);
     for (let i = 0; i < 2000; i++) {

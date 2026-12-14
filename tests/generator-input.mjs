@@ -22,17 +22,37 @@ test("generator input adapts declared exact browser types while preserving canon
   assert.equal(derived.components.schemas.ClassUsage.properties.count.type, "string");
   assert.equal(canonical.components.schemas.ClassUsage.properties.count.type, "number");
   assert.deepEqual(derived.components.schemas.KeyMeteringView.properties.rate_headroom, canonical.components.schemas.KeyMeteringView.properties.rate_headroom);
-  assert.equal(derived.components.schemas.ExactAdjustReq.properties.delta.additionalProperties.type, "string");
+  assert.equal(derived.components.schemas.UnitCountView.properties.count.type, "string");
   assert.equal(derived.components.schemas.Error.properties.error.properties.code.enum, undefined);
-  assert(Array.isArray(canonical.components.schemas.Error.properties.error.properties.code.enum));
+  assert(Array.isArray(canonical.components.schemas.Error.properties.error.properties.code["x-busbar-known-values"]));
+  assert.deepEqual(derived.components.schemas.Describe.properties.management.properties.reason.type, ["string", "null"]);
+  assert.equal(Object.keys(derived.paths).length, 72);
+  assert.equal(Object.keys(derived.components.schemas).length, 202);
   const methods = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
-  assert.equal(Object.values(derived.paths).flatMap(item => Object.keys(item)).filter(key => methods.has(key)).length, 103);
+  assert.equal(Object.values(derived.paths).flatMap(item => Object.keys(item)).filter(key => methods.has(key)).length, 86);
+  const { bearerAuth } = canonical.components.securitySchemes;
+  assert.equal(bearerAuth.type, "http");
+  assert.equal(bearerAuth.scheme, "bearer");
+  const publicProbes = new Set(["/healthz", "/livez", "/readyz"]);
+  for (const path of publicProbes) {
+    assert.ok(Object.hasOwn(canonical.paths, path), `${path} must exist`);
+    assert.deepEqual(canonical.paths[path].get?.security, [], `GET ${path} must explicitly allow public access`);
+  }
+  for (const [path, item] of Object.entries(canonical.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (!methods.has(method)) continue;
+      if (method === "get" && publicProbes.has(path)) continue;
+      const security = operation.security ?? canonical.security;
+      assert.ok(security?.length && security.every(requirement => Object.hasOwn(requirement, "bearerAuth")),
+        `${method.toUpperCase()} ${path} must require bearerAuth`);
+    }
+  }
   function countMarkers(value) {
     if (!value || typeof value !== "object") return 0;
     return (value["x-busbar-count-scale"] === 6 ? 1 : 0) + Object.values(value).reduce((sum, child) => sum + countMarkers(child), 0);
   }
-  assert.equal(countMarkers(derived), 15);
-  assert.equal(countMarkers(canonical), 15);
+  assert.equal(countMarkers(derived), 2);
+  assert.equal(countMarkers(canonical), 2);
   derived.info.title = "generator may mutate its own input";
   assert.deepEqual(canonical, before);
 });
@@ -73,4 +93,31 @@ test("plan merge ignores prototype-polluting keys", () => {
   assert.equal(Object.hasOwn(merged, "prototype"), false);
   assert.equal(Object.hasOwn(merged.fields, "__proto__"), false);
   assert.deepEqual(Object.keys(merged.fields).sort(), ["a", "ok"]);
+});
+
+test("generator strips the retired admin scheme from root and operation security", () => {
+  const canonical = JSON.parse(readFileSync(canonicalPath));
+  canonical.components.securitySchemes.adminToken = { type: "apiKey", in: "header", name: "x-admin-token" };
+  canonical.paths["/api/v1/admin/info"].get.security.unshift({ adminToken: [] });
+  canonical.security = [{ adminToken: [] }, { bearerAuth: [] }];
+  const derived = clientGeneratorInput(canonical);
+  assert.deepEqual(derived.security, [{ bearerAuth: [] }]);
+  assert.deepEqual(Object.keys(derived.components.securitySchemes), ["bearerAuth"]);
+  assert.deepEqual(derived.paths["/api/v1/admin/info"].get.security, [{ bearerAuth: [] }]);
+  assert(canonical.components.securitySchemes.adminToken);
+  const sdk = readFileSync(new URL("../src/sdk.gen.ts", import.meta.url), "utf8");
+  assert.match(sdk, /scheme:\s*['"]bearer['"]/);
+  assert.doesNotMatch(sdk, /x-admin-token/);
+});
+
+test("generator widens repeatable string query parameters to accept string or string[]", () => {
+  const canonical = JSON.parse(readFileSync(canonicalPath));
+  const derived = clientGeneratorInput(canonical);
+  const viewOp = derived.paths["/api/v1/admin/kinds/{kind}/instances/{id}/views/{view}"].get;
+  const filterParam = viewOp.parameters.find(p => p.in === "query" && p.name === "filter");
+  assert.ok(filterParam, "expected view filter query parameter");
+  assert.deepEqual(filterParam.schema.anyOf.map(branch => branch.type), ["string", "array"]);
+  assert.equal(filterParam.schema.anyOf[1].items.type, "string");
+  const types = readFileSync(new URL("../src/types.gen.ts", import.meta.url), "utf8");
+  assert.match(types, /filter\?:\s*(?:string\s*\|\s*Array<string>|Array<string>\s*\|\s*string);/);
 });

@@ -4,537 +4,666 @@ import { normalizeHeaders } from './runtime-headers.gen';
 import { mergeExactConfig, prepareExactRequest, withExactResponse, type ExactOperation, type ExactPlan } from './runtime-exact.gen';
 
 import type { Options as ClientOptions, TDataShape, Client } from '@hey-api/client-fetch';
-import type { GetApiV1AdminInfoData, GetApiV1AdminInfoResponse, GetApiV1AdminInfoError, GetApiV1AdminPoolsData, GetApiV1AdminPoolsResponse, GetApiV1AdminPoolsError, GetApiV1AdminModelsData, GetApiV1AdminModelsResponse, GetApiV1AdminModelsError, GetApiV1AdminProvidersData, GetApiV1AdminProvidersResponse, GetApiV1AdminProvidersError, GetApiV1AdminHooksData, GetApiV1AdminHooksResponse, GetApiV1AdminHooksError, PostApiV1AdminHooksData, PostApiV1AdminHooksResponse, PostApiV1AdminHooksError, GetApiV1AdminGroupsData, GetApiV1AdminGroupsResponse, GetApiV1AdminGroupsError, PostApiV1AdminGroupsData, PostApiV1AdminGroupsResponse, PostApiV1AdminGroupsError, GetApiV1AdminPluginsData, GetApiV1AdminPluginsResponse, GetApiV1AdminPluginsError, PostApiV1AdminPluginsData, PostApiV1AdminPluginsResponse, PostApiV1AdminPluginsError, GetApiV1AdminAuthData, GetApiV1AdminAuthResponse, GetApiV1AdminAuthError, GetApiV1AdminAdminAuthData, GetApiV1AdminAdminAuthResponse, GetApiV1AdminAdminAuthError, PutApiV1AdminAdminAuthData, PutApiV1AdminAdminAuthResponse, PutApiV1AdminAdminAuthError, GetApiV1AdminUsageData, GetApiV1AdminUsageResponse, GetApiV1AdminUsageError, GetApiV1AdminConfigData, GetApiV1AdminConfigResponse, GetApiV1AdminConfigError, GetApiV1AdminAuditData, GetApiV1AdminAuditResponse, GetApiV1AdminAuditError, GetApiV1AdminConfigVersionsData, GetApiV1AdminConfigVersionsResponse, GetApiV1AdminConfigVersionsError, GetApiV1AdminOpenapiJsonData, GetApiV1AdminOpenapiJsonResponse, GetApiV1AdminOpenapiJsonError, GetApiV1AdminIdentityProvidersData, GetApiV1AdminIdentityProvidersResponse, GetApiV1AdminIdentityProvidersError, DeleteApiV1AdminIdentityProvidersByNameData, DeleteApiV1AdminIdentityProvidersByNameResponse, DeleteApiV1AdminIdentityProvidersByNameError, GetApiV1AdminIdentityProvidersByNameData, GetApiV1AdminIdentityProvidersByNameResponse, GetApiV1AdminIdentityProvidersByNameError, PutApiV1AdminIdentityProvidersByNameData, PutApiV1AdminIdentityProvidersByNameResponse, PutApiV1AdminIdentityProvidersByNameError, PatchApiV1AdminIdentityProvidersByNameSettingsData, PatchApiV1AdminIdentityProvidersByNameSettingsResponse, PatchApiV1AdminIdentityProvidersByNameSettingsError, GetApiV1AdminExportData, GetApiV1AdminExportResponse, GetApiV1AdminExportError, DeleteApiV1AdminExportByNameData, DeleteApiV1AdminExportByNameResponse, DeleteApiV1AdminExportByNameError, GetApiV1AdminExportByNameData, GetApiV1AdminExportByNameResponse, GetApiV1AdminExportByNameError, PutApiV1AdminExportByNameData, PutApiV1AdminExportByNameResponse, PutApiV1AdminExportByNameError, PatchApiV1AdminExportByNameSettingsData, PatchApiV1AdminExportByNameSettingsResponse, PatchApiV1AdminExportByNameSettingsError, GetApiV1AdminToolsData, GetApiV1AdminToolsResponse, GetApiV1AdminToolsError, DeleteApiV1AdminToolsByNameData, DeleteApiV1AdminToolsByNameResponse, DeleteApiV1AdminToolsByNameError, GetApiV1AdminToolsByNameData, GetApiV1AdminToolsByNameResponse, GetApiV1AdminToolsByNameError, PutApiV1AdminToolsByNameData, PutApiV1AdminToolsByNameResponse, PutApiV1AdminToolsByNameError, PatchApiV1AdminToolsByNameSettingsData, PatchApiV1AdminToolsByNameSettingsResponse, PatchApiV1AdminToolsByNameSettingsError, GetApiV1AdminAgentsData, GetApiV1AdminAgentsResponse, GetApiV1AdminAgentsError, DeleteApiV1AdminAgentsByNameData, DeleteApiV1AdminAgentsByNameResponse, DeleteApiV1AdminAgentsByNameError, GetApiV1AdminAgentsByNameData, GetApiV1AdminAgentsByNameResponse, GetApiV1AdminAgentsByNameError, PutApiV1AdminAgentsByNameData, PutApiV1AdminAgentsByNameResponse, PutApiV1AdminAgentsByNameError, PatchApiV1AdminAgentsByNameSettingsData, PatchApiV1AdminAgentsByNameSettingsResponse, PatchApiV1AdminAgentsByNameSettingsError, PostApiV1AdminPluginsReloadData, PostApiV1AdminPluginsReloadResponse, PostApiV1AdminPluginsReloadError, PostApiV1AdminPluginsRollbackData, PostApiV1AdminPluginsRollbackResponse, PostApiV1AdminPluginsRollbackError, DeleteApiV1AdminPluginsByFileData, DeleteApiV1AdminPluginsByFileResponse, DeleteApiV1AdminPluginsByFileError, GetApiV1AdminPluginsByFileSchemaData, GetApiV1AdminPluginsByFileSchemaResponse, GetApiV1AdminPluginsByFileSchemaError, DeleteApiV1AdminHooksByNameData, DeleteApiV1AdminHooksByNameResponse, DeleteApiV1AdminHooksByNameError, GetApiV1AdminHooksByNameData, GetApiV1AdminHooksByNameResponse, GetApiV1AdminHooksByNameError, PutApiV1AdminHooksByNameData, PutApiV1AdminHooksByNameResponse, PutApiV1AdminHooksByNameError, DeleteApiV1AdminGroupsByNameData, DeleteApiV1AdminGroupsByNameResponse, DeleteApiV1AdminGroupsByNameError, GetApiV1AdminGroupsByNameData, GetApiV1AdminGroupsByNameResponse, GetApiV1AdminGroupsByNameError, PatchApiV1AdminGroupsByNameData, PatchApiV1AdminGroupsByNameResponse, PatchApiV1AdminGroupsByNameError, PutApiV1AdminGroupsByNameData, PutApiV1AdminGroupsByNameResponse, PutApiV1AdminGroupsByNameError, GetApiV1AdminPoolsByNameData, GetApiV1AdminPoolsByNameResponse, GetApiV1AdminPoolsByNameError, GetApiV1AdminGroupsByNameUsageData, GetApiV1AdminGroupsByNameUsageResponse, GetApiV1AdminGroupsByNameUsageError, PostApiV1AdminToolsByNameConnectData, PostApiV1AdminToolsByNameConnectResponse, PostApiV1AdminToolsByNameConnectError, GetApiV1AdminToolsByNameChangesData, GetApiV1AdminToolsByNameChangesResponse, GetApiV1AdminToolsByNameChangesError, GetApiV1AdminToolsByNameHealthData, GetApiV1AdminToolsByNameHealthResponse, GetApiV1AdminToolsByNameHealthError, PostApiV1AdminAgentsByNameConnectData, PostApiV1AdminAgentsByNameConnectResponse, PostApiV1AdminAgentsByNameConnectError, PostApiV1AdminAgentsByNameApproveData, PostApiV1AdminAgentsByNameApproveResponse, PostApiV1AdminAgentsByNameApproveError, GetApiV1AdminHooksByNameHealthData, GetApiV1AdminHooksByNameHealthResponse, GetApiV1AdminHooksByNameHealthError, GetApiV1AdminConfigDiffData, GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError, GetApiV1AdminConfigVersionsByVData, GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError, PatchApiV1AdminHooksByNameSettingsData, PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError, GetApiV1AdminHooksByNameSchemaData, GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError, GetApiV1AdminHooksByNameStatusData, GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError, PostApiV1AdminConfigApplyData, PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError, PostApiV1AdminConfigReloadData, PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError, PostApiV1AdminRestartData, PostApiV1AdminRestartResponse, PostApiV1AdminRestartError, GetApiV1AdminConfigSettingsData, GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError, PutApiV1AdminConfigSettingsData, PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError, PostApiV1AdminAuthCacheFlushData, PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError, PostApiV1AdminConfigRollbackData, PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError, DeleteApiV1AdminOverlayBySectionData, DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError, PostApiV1AdminConfigValidateData, PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError, PostApiV1AdminPluginsInspectData, PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError, GetApiV1AdminKeysData, GetApiV1AdminKeysResponse, GetApiV1AdminKeysError, PostApiV1AdminKeysData, PostApiV1AdminKeysResponse, PostApiV1AdminKeysError, DeleteApiV1AdminKeysByIdData, DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError, GetApiV1AdminKeysByIdData, GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError, PatchApiV1AdminKeysByIdData, PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError, GetApiV1AdminKeysByIdUsageData, GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError, PostApiV1AdminKeysByIdRotateData, PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError, PostApiV1AdminKeysByIdRevokeData, PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError, PostApiV1AdminSigningKeyRotateData, PostApiV1AdminSigningKeyRotateResponse, PostApiV1AdminSigningKeyRotateError, GetApiV1AdminVerifyData, GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError, GetApiV1AdminPlaneFactsData, GetApiV1AdminPlaneFactsResponse, GetApiV1AdminPlaneFactsError, PostApiV1AdminPlaneRecordWriteData, PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError, PostApiV1AdminChainBreakData, PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError, PostApiV1AdminStoreRestoreData, PostApiV1AdminStoreRestoreResponse, PostApiV1AdminStoreRestoreError, PostApiV1AdminCommitUpgradeData, PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError, PostApiV1AdminAdjustData, PostApiV1AdminAdjustResponse, PostApiV1AdminAdjustError, PostApiV1AdminLedgerAmendRateHistoryData, PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError, PostApiV1AdminLedgerRecoveryListData, PostApiV1AdminLedgerRecoveryListResponse, PostApiV1AdminLedgerRecoveryListError, PostApiV1AdminLedgerRecoveryResolveData, PostApiV1AdminLedgerRecoveryResolveResponse, PostApiV1AdminLedgerRecoveryResolveError, GetApiV1AdminTelemetryData, GetApiV1AdminTelemetryResponse, GetApiV1AdminTelemetryError, GetApiV1AdminTrustData, GetApiV1AdminTrustResponse, GetApiV1AdminTrustError, PostApiV1AdminTrustApproveData, PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError, PostApiV1AdminTrustRevokeData, PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError, GetApiV1AdminLedgerTotalsData, GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError, GetApiV1AdminLedgerCheckpointsData, GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError, GetApiV1AdminLedgerReconciliationData, GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError, GetApiV1AdminLedgerMigrationData, GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError, GetApiV1AdminLedgerOpenapiJsonData, GetApiV1AdminLedgerOpenapiJsonResponse, GetApiV1AdminLedgerOpenapiJsonError, GetApiV1AdminAuditHeadData, GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError, GetApiV1AdminAuditRangeData, GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError, GetApiV1AdminAuditKeysData, GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError } from './types.gen';
+import type { GetApiV1AdminAdminAuthData, GetApiV1AdminAdminAuthResponse, GetApiV1AdminAdminAuthError, PutApiV1AdminAdminAuthData, PutApiV1AdminAdminAuthResponse, PutApiV1AdminAdminAuthError, GetApiV1AdminAuditData, GetApiV1AdminAuditResponse, GetApiV1AdminAuditError, GetApiV1AdminAuditHeadData, GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError, GetApiV1AdminAuditKeysData, GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError, GetApiV1AdminAuditRangeData, GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError, GetApiV1AdminAuditStreamData, GetApiV1AdminAuditStreamResponse, GetApiV1AdminAuditStreamError, GetApiV1AdminAuthData, GetApiV1AdminAuthResponse, GetApiV1AdminAuthError, PostApiV1AdminAuthCacheFlushData, PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError, PostApiV1AdminChainBreakData, PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError, PostApiV1AdminCommitUpgradeData, PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError, GetApiV1AdminConfigData, GetApiV1AdminConfigResponse, GetApiV1AdminConfigError, PostApiV1AdminConfigApplyData, PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError, GetApiV1AdminConfigDiffData, GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError, PostApiV1AdminConfigReloadData, PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError, PostApiV1AdminConfigRollbackData, PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError, GetApiV1AdminConfigSettingsData, GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError, PutApiV1AdminConfigSettingsData, PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError, GetApiV1AdminConfigTreeData, GetApiV1AdminConfigTreeResponse, GetApiV1AdminConfigTreeError, PostApiV1AdminConfigValidateData, PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError, GetApiV1AdminConfigVersionsData, GetApiV1AdminConfigVersionsResponse, GetApiV1AdminConfigVersionsError, GetApiV1AdminConfigVersionsByVData, GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError, GetApiV1AdminGroupsData, GetApiV1AdminGroupsResponse, GetApiV1AdminGroupsError, PostApiV1AdminGroupsData, PostApiV1AdminGroupsResponse, PostApiV1AdminGroupsError, DeleteApiV1AdminGroupsByNameData, DeleteApiV1AdminGroupsByNameResponse, DeleteApiV1AdminGroupsByNameError, GetApiV1AdminGroupsByNameData, GetApiV1AdminGroupsByNameResponse, GetApiV1AdminGroupsByNameError, PatchApiV1AdminGroupsByNameData, PatchApiV1AdminGroupsByNameResponse, PatchApiV1AdminGroupsByNameError, PutApiV1AdminGroupsByNameData, PutApiV1AdminGroupsByNameResponse, PutApiV1AdminGroupsByNameError, GetApiV1AdminGroupsByNameUsageData, GetApiV1AdminGroupsByNameUsageResponse, GetApiV1AdminGroupsByNameUsageError, GetApiV1AdminHooksData, GetApiV1AdminHooksResponse, GetApiV1AdminHooksError, PostApiV1AdminHooksData, PostApiV1AdminHooksResponse, PostApiV1AdminHooksError, DeleteApiV1AdminHooksByNameData, DeleteApiV1AdminHooksByNameResponse, DeleteApiV1AdminHooksByNameError, GetApiV1AdminHooksByNameData, GetApiV1AdminHooksByNameResponse, GetApiV1AdminHooksByNameError, PutApiV1AdminHooksByNameData, PutApiV1AdminHooksByNameResponse, PutApiV1AdminHooksByNameError, DeleteApiV1AdminHooksByNameAttachmentsByTargetData, DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, DeleteApiV1AdminHooksByNameAttachmentsByTargetError, PutApiV1AdminHooksByNameAttachmentsByTargetData, PutApiV1AdminHooksByNameAttachmentsByTargetResponse, PutApiV1AdminHooksByNameAttachmentsByTargetError, GetApiV1AdminHooksByNameHealthData, GetApiV1AdminHooksByNameHealthResponse, GetApiV1AdminHooksByNameHealthError, GetApiV1AdminHooksByNameSchemaData, GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError, PatchApiV1AdminHooksByNameSettingsData, PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError, GetApiV1AdminHooksByNameStatusData, GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError, GetApiV1AdminInfoData, GetApiV1AdminInfoResponse, GetApiV1AdminInfoError, GetApiV1AdminKeysData, GetApiV1AdminKeysResponse, GetApiV1AdminKeysError, PostApiV1AdminKeysData, PostApiV1AdminKeysResponse, PostApiV1AdminKeysError, DeleteApiV1AdminKeysByIdData, DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError, GetApiV1AdminKeysByIdData, GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError, PatchApiV1AdminKeysByIdData, PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError, PostApiV1AdminKeysByIdRevokeData, PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError, PostApiV1AdminKeysByIdRotateData, PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError, GetApiV1AdminKeysByIdUsageData, GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError, GetApiV1AdminKindsData, GetApiV1AdminKindsResponse, GetApiV1AdminKindsError, GetApiV1AdminKindsByKindInstancesData, GetApiV1AdminKindsByKindInstancesResponse, GetApiV1AdminKindsByKindInstancesError, GetApiV1AdminKindsByKindInstancesByIdData, GetApiV1AdminKindsByKindInstancesByIdResponse, GetApiV1AdminKindsByKindInstancesByIdError, GetApiV1AdminKindsByKindInstancesByIdViewsByViewData, GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, GetApiV1AdminKindsByKindInstancesByIdViewsByViewError, PostApiV1AdminLedgerAmendRateHistoryData, PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError, GetApiV1AdminLedgerCheckpointsData, GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError, GetApiV1AdminLedgerMigrationData, GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError, GetApiV1AdminLedgerRateHistoryData, GetApiV1AdminLedgerRateHistoryResponse, GetApiV1AdminLedgerRateHistoryError, GetApiV1AdminLedgerReconciliationData, GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError, GetApiV1AdminLedgerTotalsData, GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError, GetApiV1AdminOpenapiJsonData, GetApiV1AdminOpenapiJsonResponse, GetApiV1AdminOpenapiJsonError, GetApiV1AdminOperationsByKeyData, GetApiV1AdminOperationsByKeyResponse, GetApiV1AdminOperationsByKeyError, DeleteApiV1AdminOverlayBySectionData, DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError, PostApiV1AdminPlaneRecordWriteData, PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError, GetApiV1AdminPluginsData, GetApiV1AdminPluginsResponse, GetApiV1AdminPluginsError, PostApiV1AdminPluginsData, PostApiV1AdminPluginsResponse, PostApiV1AdminPluginsError, PostApiV1AdminPluginsInspectData, PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError, PostApiV1AdminPluginsReloadData, PostApiV1AdminPluginsReloadResponse, PostApiV1AdminPluginsReloadError, PostApiV1AdminPluginsRollbackData, PostApiV1AdminPluginsRollbackResponse, PostApiV1AdminPluginsRollbackError, DeleteApiV1AdminPluginsByFileData, DeleteApiV1AdminPluginsByFileResponse, DeleteApiV1AdminPluginsByFileError, GetApiV1AdminPluginsByFileSchemaData, GetApiV1AdminPluginsByFileSchemaResponse, GetApiV1AdminPluginsByFileSchemaError, PostApiV1AdminPluginsByKindByNameReopenData, PostApiV1AdminPluginsByKindByNameReopenResponse, PostApiV1AdminPluginsByKindByNameReopenError, GetApiV1AdminRecordsData, GetApiV1AdminRecordsResponse, GetApiV1AdminRecordsError, GetApiV1AdminRecordsStreamData, GetApiV1AdminRecordsStreamResponse, GetApiV1AdminRecordsStreamError, PostApiV1AdminRestartData, PostApiV1AdminRestartResponse, PostApiV1AdminRestartError, GetApiV1AdminTrustData, GetApiV1AdminTrustResponse, GetApiV1AdminTrustError, PostApiV1AdminTrustApproveData, PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError, PostApiV1AdminTrustRevokeData, PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError, GetApiV1AdminUsageData, GetApiV1AdminUsageResponse, GetApiV1AdminUsageError, GetApiV1AdminVerifyData, GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError, GetApiV1AdminWhoamiData, GetApiV1AdminWhoamiResponse, GetApiV1AdminWhoamiError, PostApiV1AdminByTermByNameApproveData, PostApiV1AdminByTermByNameApproveResponse, PostApiV1AdminByTermByNameApproveError, GetHealthzData, GetHealthzResponse, GetHealthzError, GetLivezData, GetLivezResponse, GetMetricsData, GetMetricsResponse, GetMetricsError, GetMetricsHooksData, GetMetricsHooksResponse, GetMetricsHooksError, GetReadyzData, GetReadyzResponse, GetReadyzError } from './types.gen';
 import { client as _heyApiClient } from './client.gen';
 
 const _exact0: ExactPlan = {};
-const _exact1: Record<string, ExactPlan> = {"auth_modules": _exact0, "hook_plugins": _exact0, "weighted_floor": _exact0};
+const _exact1: Record<string, ExactPlan> = {"configured": _exact0, "default": _exact0, "modules": _exact0};
 const _exact2: ExactPlan = {"raw": true};
 const _exact3: ExactPlan = {"fields": _exact1, "values": _exact2};
-const _exact4: ExactPlan = {"kind": "integer", "format": "uint64", "nullable": true};
-const _exact5: ExactPlan = {"kind": "integer", "format": "uint"};
-const _exact6: Record<string, ExactPlan> = {"pools": _exact5, "models": _exact5, "providers": _exact5};
+const _exact4: Record<string, ExactPlan> = {"code": _exact0, "details": _exact2, "message": _exact0, "reason": _exact0, "request_id": _exact0, "retryable": _exact0};
+const _exact5: ExactPlan = {"fields": _exact4, "values": _exact2};
+const _exact6: Record<string, ExactPlan> = {"code": _exact0, "error": _exact5};
 const _exact7: ExactPlan = {"fields": _exact6, "values": _exact2};
-const _exact8: ExactPlan = {"kind": "integer", "format": "uint64"};
-const _exact9: Record<string, ExactPlan> = {"version": _exact0, "build": _exact3, "uptime_seconds": _exact4, "started_at": _exact4, "process_boot_nonce": _exact0, "topology": _exact7, "config_persistence": _exact0, "config_version": _exact8};
-const _exact10: ExactPlan = {"fields": _exact9, "values": _exact2};
-const _exact11: Record<string, ExactPlan> = {"code": _exact0, "message": _exact0};
+const _exact8: Record<string, ExactPlan> = {"200": _exact3, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact9: ExactOperation = {"responses": _exact8};
+const _exact10: ExactPlan = {"kind": "integer", "format": "uint64"};
+const _exact11: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact10, "configured": _exact0, "modules": _exact0, "note": _exact0};
 const _exact12: ExactPlan = {"fields": _exact11, "values": _exact2};
-const _exact13: Record<string, ExactPlan> = {"error": _exact12};
-const _exact14: ExactPlan = {"fields": _exact13, "values": _exact2};
-const _exact15: Record<string, ExactPlan> = {"200": _exact10, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact16: ExactOperation = {"responses": _exact15};
-const _exact17: ExactPlan = {"kind": "integer", "format": "int64"};
-const _exact18: Record<string, ExactPlan> = {"model": _exact0, "weight": _exact0, "usable": _exact0, "cooldown_remaining_seconds": _exact8, "available_concurrency": _exact5, "inflight": _exact17, "latency_ms": _exact0, "ok": _exact8, "err": _exact8, "dead": _exact0, "trip_count": _exact8, "last_trip_at": _exact4};
-const _exact19: ExactPlan = {"fields": _exact18, "values": _exact2};
-const _exact20: ExactPlan = {"items": _exact19};
-const _exact21: Record<string, ExactPlan> = {"name": _exact0, "members": _exact20};
+const _exact13: Record<string, ExactPlan> = {"200": _exact12, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact14: Record<string, ExactPlan> = {"admin_auth": _exact0};
+const _exact15: ExactPlan = {"fields": _exact14};
+const _exact16: ExactOperation = {"responses": _exact13, "jsonBody": true, "body": _exact15};
+const _exact17: Record<string, ExactPlan> = {"chain": _exact0, "head_hash": _exact0, "retained_count": _exact0, "retained_from": _exact0, "retained_to": _exact0};
+const _exact18: ExactPlan = {"fields": _exact17, "values": _exact2};
+const _exact19: ExactPlan = {"items": _exact18};
+const _exact20: ExactPlan = {"kind": "integer", "format": "uint64", "nullable": true};
+const _exact21: Record<string, ExactPlan> = {"action": _exact0, "at_ms": _exact20, "chain": _exact0, "client_request_id": _exact0, "config_generation": _exact0, "data": _exact2, "hash": _exact0, "idempotency_key": _exact0, "instance": _exact0, "kind": _exact0, "message": _exact0, "operation_id": _exact0, "outcome": _exact0, "prev_hash": _exact0, "principal": _exact0, "request_id": _exact0, "resource": _exact0, "scheme": _exact0, "sections_changed": _exact0, "seq": _exact10, "severity": _exact0, "trace_id": _exact0, "ts": _exact10, "unconditional": _exact0};
 const _exact22: ExactPlan = {"fields": _exact21, "values": _exact2};
 const _exact23: ExactPlan = {"items": _exact22};
-const _exact24: Record<string, ExactPlan> = {"items": _exact23, "next_cursor": _exact0};
+const _exact24: Record<string, ExactPlan> = {"chains": _exact19, "complete": _exact0, "items": _exact23, "late": _exact0, "late_rows": _exact0, "missing": _exact0, "next_cursor": _exact0, "overflow": _exact0, "retained_from": _exact0, "retained_to": _exact0, "retention_limit": _exact0, "returned_from": _exact0, "returned_to": _exact0, "semantics": _exact0, "truncated": _exact0};
 const _exact25: ExactPlan = {"fields": _exact24, "values": _exact2};
-const _exact26: Record<string, ExactPlan> = {"200": _exact25, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact26: Record<string, ExactPlan> = {"200": _exact25, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
 const _exact27: ExactOperation = {"responses": _exact26};
-const _exact28: Record<string, ExactPlan> = {"model": _exact0, "provider": _exact0};
-const _exact29: ExactPlan = {"fields": _exact28, "values": _exact2};
-const _exact30: ExactPlan = {"items": _exact29};
-const _exact31: Record<string, ExactPlan> = {"items": _exact30, "next_cursor": _exact0};
-const _exact32: ExactPlan = {"fields": _exact31, "values": _exact2};
-const _exact33: Record<string, ExactPlan> = {"200": _exact32, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact34: ExactOperation = {"responses": _exact33};
-const _exact35: Record<string, ExactPlan> = {"provider": _exact0, "model_count": _exact5};
-const _exact36: ExactPlan = {"fields": _exact35, "values": _exact2};
-const _exact37: ExactPlan = {"items": _exact36};
-const _exact38: Record<string, ExactPlan> = {"items": _exact37, "next_cursor": _exact0};
-const _exact39: ExactPlan = {"fields": _exact38, "values": _exact2};
-const _exact40: Record<string, ExactPlan> = {"200": _exact39, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact41: ExactOperation = {"responses": _exact40};
-const _exact42: Record<string, ExactPlan> = {"kind": _exact0, "target": _exact0};
-const _exact43: ExactPlan = {"fields": _exact42, "values": _exact2};
-const _exact44: Record<string, ExactPlan> = {"name": _exact0, "kind": _exact0, "transport": _exact43, "prompt": _exact0, "user": _exact0, "priority": _exact0, "on_error": _exact0, "on_empty": _exact0, "signals": _exact0, "timeout_ms": _exact8, "settings_keys": _exact0, "global": _exact0, "default": _exact0, "phase": _exact0, "fires_at": _exact0, "groups": _exact0};
-const _exact45: ExactPlan = {"fields": _exact44, "values": _exact2};
-const _exact46: ExactPlan = {"items": _exact45};
-const _exact47: Record<string, ExactPlan> = {"items": _exact46, "next_cursor": _exact0};
-const _exact48: ExactPlan = {"fields": _exact47, "values": _exact2};
-const _exact49: Record<string, ExactPlan> = {"200": _exact48, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact50: ExactOperation = {"responses": _exact49};
-const _exact51: Record<string, ExactPlan> = {"200": _exact45, "201": _exact45, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact52: Record<string, ExactPlan> = {"kind": _exact0, "module": _exact0, "timeout_ms": _exact8, "on_error": _exact0, "prompt": _exact0, "user": _exact0, "priority": _exact0, "on_empty": _exact0, "settings": _exact2, "signals": _exact0, "global": _exact0, "default": _exact0, "groups": _exact0, "phase": _exact0};
-const _exact53: ExactPlan = {"fields": _exact52};
-const _exact54: Record<string, ExactPlan> = {"name": _exact0, "config": _exact53};
-const _exact55: ExactPlan = {"fields": _exact54, "values": _exact2};
-const _exact56: ExactOperation = {"responses": _exact51, "jsonBody": true, "body": _exact55};
-const _exact57: Record<string, ExactPlan> = {"metric": _exact0, "amount": _exact8, "per": _exact0, "pool": _exact0, "on_exhaust": _exact0, "downgrade_to": _exact0, "admission": _exact0, "on_exhaustion": _exact0};
-const _exact58: ExactPlan = {"fields": _exact57, "values": _exact2};
-const _exact59: ExactPlan = {"items": _exact58};
-const _exact60: Record<string, ExactPlan> = {"name": _exact0, "parent": _exact0, "enabled": _exact0, "limits": _exact59, "child_default": _exact59};
-const _exact61: ExactPlan = {"fields": _exact60, "values": _exact2};
-const _exact62: ExactPlan = {"items": _exact61};
-const _exact63: Record<string, ExactPlan> = {"items": _exact62, "next_cursor": _exact0};
-const _exact64: ExactPlan = {"fields": _exact63, "values": _exact2};
-const _exact65: Record<string, ExactPlan> = {"200": _exact64, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact66: ExactOperation = {"responses": _exact65};
-const _exact67: Record<string, ExactPlan> = {"200": _exact61, "201": _exact61, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact68: Record<string, ExactPlan> = {"requests": _exact8, "per": _exact0, "pool": _exact0, "tokens": _exact8, "tokens_input": _exact8, "tokens_output": _exact8, "tokens_cache_read": _exact8, "tokens_cache_write": _exact8, "budget": _exact8, "on_exhaust": _exact0, "downgrade_to": _exact0, "admission": _exact0, "on_exhaustion": _exact0, "concurrent": _exact8};
-const _exact69: ExactPlan = {"fields": _exact68};
-const _exact70: ExactPlan = {"items": _exact69};
-const _exact71: Record<string, ExactPlan> = {"limits": _exact70};
-const _exact72: ExactPlan = {"fields": _exact71, "nullable": true};
-const _exact73: Record<string, ExactPlan> = {"parent": _exact0, "enabled": _exact0, "limits": _exact70, "child_default": _exact72};
-const _exact74: ExactPlan = {"fields": _exact73};
-const _exact75: Record<string, ExactPlan> = {"name": _exact0, "config": _exact74};
-const _exact76: ExactPlan = {"fields": _exact75, "values": _exact2};
-const _exact77: ExactOperation = {"responses": _exact67, "jsonBody": true, "body": _exact76};
-const _exact78: Record<string, ExactPlan> = {"name": _exact0, "declaring": _exact0, "consumed": _exact0, "required": _exact0, "selects": _exact0};
-const _exact79: ExactPlan = {"fields": _exact78, "values": _exact2};
-const _exact80: ExactPlan = {"items": _exact79};
-const _exact81: Record<string, ExactPlan> = {"root_keys": _exact0, "root_source": _exact0, "declaration_source": _exact0, "declaration_availability": _exact0, "sections": _exact80, "claims": _exact0, "settings_schema_scope": _exact0, "input_schema_complete": _exact0, "configuration_shape": _exact0, "host_policy_paths": _exact0};
-const _exact82: ExactPlan = {"fields": _exact81, "values": _exact2, "nullable": true};
-const _exact83: Record<string, ExactPlan> = {"name": _exact0, "type": _exact0, "loader": _exact0, "active": _exact0, "target": _exact0, "file": _exact0, "archive_sha256": _exact0, "has_schema": _exact0, "version": _exact0, "publisher": _exact0, "interface_version": _exact0, "trust": _exact0, "valid": _exact0, "error": _exact0, "schema_url": _exact0, "configuration": _exact82, "schema_error": _exact0};
-const _exact84: ExactPlan = {"fields": _exact83, "values": _exact2};
-const _exact85: ExactPlan = {"items": _exact84};
-const _exact86: Record<string, ExactPlan> = {"items": _exact85, "next_cursor": _exact0};
-const _exact87: ExactPlan = {"fields": _exact86, "values": _exact2};
-const _exact88: Record<string, ExactPlan> = {"200": _exact87, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact89: ExactOperation = {"responses": _exact88};
-const _exact90: Record<string, ExactPlan> = {"file": _exact0, "name": _exact0, "interface_version": _exact0, "trust": _exact0, "version": _exact0, "publisher": _exact0, "note": _exact0};
-const _exact91: ExactPlan = {"fields": _exact90, "values": _exact2};
-const _exact92: Record<string, ExactPlan> = {"201": _exact91, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact93: Record<string, ExactPlan> = {"file": _exact0, "tarball_b64": _exact0};
-const _exact94: ExactPlan = {"fields": _exact93, "values": _exact2};
-const _exact95: ExactOperation = {"responses": _exact92, "jsonBody": true, "body": _exact94};
-const _exact96: Record<string, ExactPlan> = {"chain": _exact0, "upstream_credentials": _exact0, "open": _exact0};
-const _exact97: ExactPlan = {"fields": _exact96, "values": _exact2};
-const _exact98: Record<string, ExactPlan> = {"200": _exact97, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact99: ExactOperation = {"responses": _exact98};
-const _exact100: Record<string, ExactPlan> = {"configured": _exact0, "modules": _exact0};
-const _exact101: ExactPlan = {"fields": _exact100, "values": _exact2};
-const _exact102: Record<string, ExactPlan> = {"200": _exact101, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact103: ExactOperation = {"responses": _exact102};
-const _exact104: Record<string, ExactPlan> = {"configured": _exact0, "modules": _exact0, "applied": _exact0, "config_version": _exact8, "note": _exact0};
+const _exact28: Record<string, ExactPlan> = {"hash": _exact0, "key_id": _exact0, "seq": _exact10, "signature": _exact0, "wall": _exact10};
+const _exact29: ExactPlan = {"fields": _exact28, "values": _exact2, "nullable": true};
+const _exact30: Record<string, ExactPlan> = {"algorithm": _exact0, "head": _exact29, "next_seq": _exact10, "recipe": _exact0, "signature_domain": _exact0};
+const _exact31: ExactPlan = {"fields": _exact30, "values": _exact2};
+const _exact32: Record<string, ExactPlan> = {"200": _exact31, "401": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact33: ExactOperation = {"responses": _exact32};
+const _exact34: Record<string, ExactPlan> = {"algorithm": _exact0, "key_id": _exact0, "public_key": _exact0};
+const _exact35: ExactPlan = {"fields": _exact34, "values": _exact2};
+const _exact36: ExactPlan = {"items": _exact35};
+const _exact37: Record<string, ExactPlan> = {"algorithm": _exact0, "items": _exact36, "next_cursor": _exact0, "recipe": _exact0, "signature_domain": _exact0};
+const _exact38: ExactPlan = {"fields": _exact37, "values": _exact2};
+const _exact39: Record<string, ExactPlan> = {"200": _exact38, "400": _exact7, "401": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact40: ExactOperation = {"responses": _exact39};
+const _exact41: Record<string, ExactPlan> = {"crypto": _exact0, "down_from_ms": _exact10, "down_to_ms": _exact10, "every": _exact10, "fingerprint": _exact0, "from": _exact10, "host": _exact0, "key_cert": _exact10, "key_id": _exact0, "kind": _exact0, "node": _exact10, "node_seq": _exact20, "sealer": _exact10, "sig_alg": _exact0, "signature": _exact0, "stamped_ms": _exact10, "to": _exact10};
+const _exact42: ExactPlan = {"fields": _exact41, "values": _exact2, "nullable": true};
+const _exact43: Record<string, ExactPlan> = {"hash": _exact0, "key_id": _exact0, "signature": _exact0};
+const _exact44: ExactPlan = {"fields": _exact43};
+const _exact45: ExactPlan = {"items": _exact44};
+const _exact46: Record<string, ExactPlan> = {"from": _exact0, "to": _exact0};
+const _exact47: ExactPlan = {"fields": _exact46, "values": _exact2};
+const _exact48: ExactPlan = {"items": _exact47};
+const _exact49: Record<string, ExactPlan> = {"durable_from": _exact0, "durable_from_known": _exact0, "ring_from": _exact0, "ring_to": _exact0};
+const _exact50: ExactPlan = {"fields": _exact49, "values": _exact2};
+const _exact51: Record<string, ExactPlan> = {"crypto": _exact0, "detected_ms": _exact10, "host": _exact0, "journal_from": _exact10, "journal_to": _exact10, "key_id": _exact0, "kind": _exact0, "last_good": _exact10, "node": _exact10, "node_seq": _exact20, "reason": _exact0, "sealer": _exact10, "sig_alg": _exact0, "signature": _exact0, "unsealed_from": _exact10, "unsealed_to": _exact10};
+const _exact52: ExactPlan = {"fields": _exact51, "values": _exact2, "nullable": true};
+const _exact53: Record<string, ExactPlan> = {"break": _exact52, "outcome": _exact0, "sealer": _exact20, "stamp": _exact42, "through": _exact20};
+const _exact54: ExactPlan = {"fields": _exact53, "values": _exact2, "nullable": true};
+const _exact55: Record<string, ExactPlan> = {"crypto": _exact0, "down_from_ms": _exact10, "down_to_ms": _exact10, "every": _exact10, "fingerprint": _exact0, "from": _exact10, "host": _exact0, "key_cert": _exact10, "key_id": _exact0, "kind": _exact0, "node": _exact10, "node_seq": _exact20, "sealer": _exact10, "sig_alg": _exact0, "signature": _exact0, "stamped_ms": _exact10, "to": _exact10, "detected_ms": _exact10, "journal_from": _exact10, "journal_to": _exact10, "last_good": _exact10, "reason": _exact0, "unsealed_from": _exact10, "unsealed_to": _exact10};
+const _exact56: ExactPlan = {"fields": _exact55, "values": _exact2};
+const _exact57: ExactPlan = {"items": _exact56};
+const _exact58: Record<string, ExactPlan> = {"algorithm": _exact0, "anchor": _exact42, "certs": _exact45, "complete": _exact0, "cover": _exact45, "from": _exact10, "gaps": _exact48, "incomplete": _exact0, "next_cursor": _exact0, "recipe": _exact0, "records": _exact45, "retention": _exact50, "returned_from": _exact0, "returned_to": _exact0, "scan_limit": _exact0, "scanned_positions": _exact0, "seal_row": _exact54, "semantics": _exact0, "signature_domain": _exact0, "snapshot_to": _exact0, "stamps": _exact57, "to": _exact10, "truncated": _exact0};
+const _exact59: ExactPlan = {"fields": _exact58, "values": _exact2};
+const _exact60: Record<string, ExactPlan> = {"200": _exact59, "400": _exact7, "401": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact61: Record<string, ExactPlan> = {"from": _exact10, "to": _exact10};
+const _exact62: ExactPlan = {"fields": _exact61};
+const _exact63: ExactOperation = {"responses": _exact60, "query": _exact62};
+const _exact64: Record<string, ExactPlan> = {"400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "410": _exact7, "413": _exact7, "500": _exact7, "default": _exact7};
+const _exact65: ExactOperation = {"responses": _exact64, "streamStatuses": [200]};
+const _exact66: Record<string, ExactPlan> = {"chain": _exact0, "open": _exact0, "upstream_credentials": _exact0};
+const _exact67: ExactPlan = {"fields": _exact66, "values": _exact2};
+const _exact68: Record<string, ExactPlan> = {"200": _exact67, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact69: ExactOperation = {"responses": _exact68};
+const _exact70: ExactPlan = {"kind": "integer", "format": "uint"};
+const _exact71: Record<string, ExactPlan> = {"flushed": _exact70};
+const _exact72: ExactPlan = {"fields": _exact71, "values": _exact2};
+const _exact73: Record<string, ExactPlan> = {"200": _exact72, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact74: Record<string, ExactPlan> = {"module": _exact0};
+const _exact75: ExactPlan = {"fields": _exact74, "values": _exact2};
+const _exact76: ExactOperation = {"responses": _exact73, "jsonBody": true, "body": _exact75};
+const _exact77: Record<string, ExactPlan> = {"401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact78: ExactOperation = {"responses": _exact77, "bodylessStatuses": [204]};
+const _exact79: Record<string, ExactPlan> = {"committed": _exact0, "committed_at": _exact10, "hash": _exact0, "seq": _exact10};
+const _exact80: ExactPlan = {"fields": _exact79, "values": _exact2};
+const _exact81: Record<string, ExactPlan> = {"200": _exact80, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact82: Record<string, ExactPlan> = {"version": _exact0};
+const _exact83: ExactPlan = {"fields": _exact82, "values": _exact2};
+const _exact84: ExactOperation = {"responses": _exact81, "jsonBody": true, "body": _exact83};
+const _exact85: Record<string, ExactPlan> = {"instance": _exact0, "position": _exact0, "target": _exact0};
+const _exact86: ExactPlan = {"fields": _exact85, "values": _exact2};
+const _exact87: ExactPlan = {"items": _exact86};
+const _exact88: Record<string, ExactPlan> = {"kind": _exact0, "target": _exact0};
+const _exact89: ExactPlan = {"fields": _exact88, "values": _exact2};
+const _exact90: Record<string, ExactPlan> = {"detail": _exact0, "name": _exact0, "reachable": _exact0, "transport": _exact89};
+const _exact91: ExactPlan = {"fields": _exact90, "values": _exact2, "nullable": true};
+const _exact92: Record<string, ExactPlan> = {"attachments": _exact87, "default": _exact0, "fires_at": _exact0, "global": _exact0, "groups": _exact0, "health": _exact91, "kind": _exact0, "name": _exact0, "on_empty": _exact0, "on_error": _exact0, "phase": _exact0, "priority": _exact0, "prompt": _exact0, "settings_keys": _exact0, "signals": _exact0, "status": _exact2, "timeout_ms": _exact10, "transport": _exact89, "user": _exact0};
+const _exact93: ExactPlan = {"fields": _exact92, "values": _exact2};
+const _exact94: ExactPlan = {"items": _exact93};
+const _exact95: Record<string, ExactPlan> = {"binding": _exact0, "instance": _exact0};
+const _exact96: ExactPlan = {"fields": _exact95, "values": _exact2};
+const _exact97: Record<string, ExactPlan> = {"accept": _exact0, "reason": _exact0};
+const _exact98: ExactPlan = {"fields": _exact97, "values": _exact2, "nullable": true};
+const _exact99: Record<string, ExactPlan> = {"count": _exact70, "paths": _exact0};
+const _exact100: ExactPlan = {"fields": _exact99, "values": _exact2};
+const _exact101: Record<string, ExactPlan> = {"allow_private": _exact0, "credential": _exact96, "deployed": _exact0, "host": _exact0, "insecure_transport": _exact98, "name": _exact0, "protocol": _exact0, "references": _exact100};
+const _exact102: ExactPlan = {"fields": _exact101, "values": _exact2};
+const _exact103: ExactPlan = {"items": _exact102};
+const _exact104: Record<string, ExactPlan> = {"member_count": _exact70, "provider": _exact0};
 const _exact105: ExactPlan = {"fields": _exact104, "values": _exact2};
-const _exact106: Record<string, ExactPlan> = {"200": _exact105, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact107: Record<string, ExactPlan> = {"admin_auth": _exact0};
-const _exact108: ExactPlan = {"fields": _exact107};
-const _exact109: ExactOperation = {"responses": _exact106, "jsonBody": true, "body": _exact108};
-const _exact110: Record<string, ExactPlan> = {"start": _exact8, "end": _exact8};
-const _exact111: ExactPlan = {"fields": _exact110, "values": _exact2};
-const _exact112: ExactPlan = {"kind": "count"};
-const _exact113: Record<string, ExactPlan> = {"count": _exact112, "cost": _exact17};
-const _exact114: ExactPlan = {"fields": _exact113, "values": _exact2};
-const _exact115: ExactPlan = {"values": _exact114};
-const _exact116: Record<string, ExactPlan> = {"tokens_input": _exact112, "tokens_output": _exact112, "tokens_cache_read": _exact112, "tokens_cache_creation": _exact112, "requests": _exact8, "spend_micros": _exact17, "classes": _exact115};
-const _exact117: ExactPlan = {"fields": _exact116, "values": _exact2};
-const _exact118: Record<string, ExactPlan> = {"model": _exact0, "provider": _exact0, "tokens_input": _exact112, "tokens_output": _exact112, "tokens_cache_read": _exact112, "tokens_cache_creation": _exact112, "requests": _exact8, "spend_micros": _exact17, "classes": _exact115};
+const _exact106: ExactPlan = {"items": _exact105};
+const _exact107: Record<string, ExactPlan> = {"auth": _exact67, "config_digest": _exact0, "config_generation": _exact10, "global_hooks": _exact0, "hooks": _exact94, "library": _exact103, "planes": _exact2, "providers": _exact106, "reload_to_apply": _exact0, "version": _exact10};
+const _exact108: ExactPlan = {"fields": _exact107, "values": _exact2};
+const _exact109: Record<string, ExactPlan> = {"200": _exact108, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact110: ExactOperation = {"responses": _exact109};
+const _exact111: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact10, "note": _exact0, "reload_to_apply": _exact0};
+const _exact112: ExactPlan = {"fields": _exact111, "values": _exact2};
+const _exact113: Record<string, ExactPlan> = {"200": _exact112, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact114: Record<string, ExactPlan> = {"config": _exact2, "providers": _exact2};
+const _exact115: ExactPlan = {"fields": _exact114};
+const _exact116: ExactOperation = {"responses": _exact113, "jsonBody": true, "body": _exact115};
+const _exact117: ExactPlan = {"fields": _exact46, "values": _exact2, "nullable": true};
+const _exact118: Record<string, ExactPlan> = {"added": _exact0, "changed": _exact0, "removed": _exact0};
 const _exact119: ExactPlan = {"fields": _exact118, "values": _exact2};
-const _exact120: ExactPlan = {"items": _exact119};
-const _exact121: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "tokens_input": _exact112, "tokens_output": _exact112, "tokens_cache_read": _exact112, "tokens_cache_creation": _exact112, "requests": _exact8, "spend_micros": _exact17, "classes": _exact115};
-const _exact122: ExactPlan = {"fields": _exact121, "values": _exact2};
-const _exact123: ExactPlan = {"items": _exact122};
-const _exact124: ExactPlan = {"fields": _exact116, "values": _exact2, "nullable": true};
-const _exact125: Record<string, ExactPlan> = {"key_id": _exact0, "group": _exact0, "instance": _exact0, "destination": _exact0, "serving_subject": _exact0, "rated_subject": _exact0, "accounting_time": _exact0, "counts": _exact0, "spend_micros": _exact0};
-const _exact126: ExactPlan = {"fields": _exact125, "values": _exact2};
-const _exact127: ExactPlan = {"items": _exact126};
-const _exact128: Record<string, ExactPlan> = {"window": _exact111, "as_of": _exact8, "currency": _exact0, "rate_card_version": _exact0, "total": _exact117, "by_model": _exact120, "by_key": _exact123, "by_key_truncated": _exact0, "others": _exact124, "observations": _exact127};
+const _exact120: Record<string, ExactPlan> = {"from": _exact10, "global_hooks": _exact117, "hooks": _exact119, "to": _exact10};
+const _exact121: ExactPlan = {"fields": _exact120, "values": _exact2};
+const _exact122: Record<string, ExactPlan> = {"200": _exact121, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact123: ExactOperation = {"responses": _exact122, "query": _exact62};
+const _exact124: Record<string, ExactPlan> = {"config_version": _exact10, "note": _exact0, "reload_to_apply": _exact0, "reloaded": _exact0};
+const _exact125: ExactPlan = {"fields": _exact124, "values": _exact2};
+const _exact126: Record<string, ExactPlan> = {"200": _exact125, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact127: ExactOperation = {"responses": _exact126};
+const _exact128: Record<string, ExactPlan> = {"config_version": _exact10, "restored_version": _exact10};
 const _exact129: ExactPlan = {"fields": _exact128, "values": _exact2};
-const _exact130: Record<string, ExactPlan> = {"200": _exact129, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact131: ExactOperation = {"responses": _exact130};
-const _exact132: Record<string, ExactPlan> = {"model": _exact0, "weight": _exact0};
-const _exact133: ExactPlan = {"fields": _exact132, "values": _exact2};
-const _exact134: ExactPlan = {"items": _exact133};
-const _exact135: Record<string, ExactPlan> = {"name": _exact0, "members": _exact134};
-const _exact136: ExactPlan = {"fields": _exact135, "values": _exact2};
-const _exact137: ExactPlan = {"items": _exact136};
-const _exact138: Record<string, ExactPlan> = {"version": _exact8, "auth": _exact97, "pools": _exact137, "models": _exact30, "providers": _exact37, "hooks": _exact46, "global_hooks": _exact0, "reload_to_apply": _exact0};
+const _exact130: Record<string, ExactPlan> = {"200": _exact129, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact131: Record<string, ExactPlan> = {"version": _exact10};
+const _exact132: ExactPlan = {"fields": _exact131, "values": _exact2};
+const _exact133: ExactOperation = {"responses": _exact130, "jsonBody": true, "body": _exact132};
+const _exact134: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact10, "configuration": _exact2, "desired_revision": _exact0, "desired_status": _exact0, "note": _exact0, "reload_to_apply": _exact0, "settings": _exact2, "settings_source": _exact0};
+const _exact135: ExactPlan = {"fields": _exact134, "values": _exact2};
+const _exact136: Record<string, ExactPlan> = {"200": _exact135, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact137: ExactOperation = {"responses": _exact136};
+const _exact138: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact10, "configuration": _exact2, "desired_revision": _exact0, "desired_status": _exact0, "note": _exact0, "reload_to_apply": _exact0, "settings": _exact2, "settings_source": _exact0, "persisted": _exact0};
 const _exact139: ExactPlan = {"fields": _exact138, "values": _exact2};
-const _exact140: Record<string, ExactPlan> = {"200": _exact139, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact141: ExactOperation = {"responses": _exact140};
-const _exact142: Record<string, ExactPlan> = {"seq": _exact8, "ts": _exact8, "action": _exact0, "resource": _exact0, "outcome": _exact0, "principal": _exact0, "prev_hash": _exact0, "hash": _exact0, "scheme": _exact0};
-const _exact143: ExactPlan = {"fields": _exact142, "values": _exact2};
-const _exact144: ExactPlan = {"items": _exact143};
-const _exact145: Record<string, ExactPlan> = {"items": _exact144, "returned_from": _exact0, "returned_to": _exact0, "retained_from": _exact0, "retained_to": _exact0, "retention_limit": _exact0, "semantics": _exact0, "complete": _exact0, "truncated": _exact0, "next_cursor": _exact0};
-const _exact146: ExactPlan = {"fields": _exact145, "values": _exact2};
-const _exact147: Record<string, ExactPlan> = {"200": _exact146, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact148: ExactOperation = {"responses": _exact147};
-const _exact149: Record<string, ExactPlan> = {"version": _exact8, "ts": _exact8, "principal": _exact0, "summary": _exact0};
+const _exact140: Record<string, ExactPlan> = {"200": _exact139, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact141: ExactPlan = {"raw": true, "items": _exact2, "nullable": true};
+const _exact142: Record<string, ExactPlan> = {"remove": _exact0, "set": _exact2};
+const _exact143: ExactPlan = {"fields": _exact142};
+const _exact144: Record<string, ExactPlan> = {"edit": _exact143, "id": _exact0, "kind": _exact0, "target_revision": _exact0};
+const _exact145: ExactPlan = {"fields": _exact144};
+const _exact146: Record<string, ExactPlan> = {"admin_listen": _exact0, "admin_require_mtls": _exact0, "admin_tls": _exact141, "advanced": _exact141, "health": _exact141, "limits": _exact141, "listen": _exact0, "routing": _exact141, "security": _exact141, "store": _exact141, "tls": _exact141, "document_patch": _exact143, "providers_patch": _exact143, "reset_document_paths": _exact0, "reset_providers_paths": _exact0, "instance_edit": _exact145};
+const _exact147: ExactPlan = {"fields": _exact146};
+const _exact148: ExactOperation = {"responses": _exact140, "jsonBody": true, "body": _exact147};
+const _exact149: Record<string, ExactPlan> = {"document": _exact0, "sections": _exact0};
 const _exact150: ExactPlan = {"fields": _exact149, "values": _exact2};
-const _exact151: ExactPlan = {"items": _exact150};
-const _exact152: Record<string, ExactPlan> = {"items": _exact151, "next_cursor": _exact0};
+const _exact151: ExactPlan = {"values": _exact2};
+const _exact152: Record<string, ExactPlan> = {"config_generation": _exact10, "config_version": _exact10, "digest": _exact150, "layer": _exact0, "layers": _exact151, "meaning": _exact0, "reload_to_apply": _exact0, "sections": _exact2, "state": _exact0, "unavailable_from_resolved": _exact0, "view": _exact0};
 const _exact153: ExactPlan = {"fields": _exact152, "values": _exact2};
-const _exact154: Record<string, ExactPlan> = {"200": _exact153, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact154: Record<string, ExactPlan> = {"200": _exact153, "400": _exact7, "401": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
 const _exact155: ExactOperation = {"responses": _exact154};
-const _exact156: Record<string, ExactPlan> = {"200": _exact2, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact157: ExactOperation = {"responses": _exact156};
-const _exact158: Record<string, ExactPlan> = {"name": _exact0, "module": _exact0, "settings_keys": _exact0, "max_admin_scope": _exact0, "token_configured": _exact0, "browser_login_configured": _exact0, "pin_mechanism": _exact0, "fingerprint_pinned": _exact0, "reverify_ttl": _exact0, "unparseable": _exact0};
-const _exact159: ExactPlan = {"fields": _exact158, "values": _exact2};
-const _exact160: ExactPlan = {"items": _exact159};
-const _exact161: Record<string, ExactPlan> = {"items": _exact160, "next_cursor": _exact0};
-const _exact162: ExactPlan = {"fields": _exact161, "values": _exact2};
-const _exact163: Record<string, ExactPlan> = {"200": _exact162, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact164: ExactOperation = {"responses": _exact163};
-const _exact165: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact156: Record<string, ExactPlan> = {"errors": _exact0, "ok": _exact0};
+const _exact157: ExactPlan = {"fields": _exact156, "values": _exact2};
+const _exact158: Record<string, ExactPlan> = {"200": _exact157, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact159: ExactOperation = {"responses": _exact158, "jsonBody": true, "body": _exact115};
+const _exact160: Record<string, ExactPlan> = {"principal": _exact0, "summary": _exact0, "ts": _exact10, "version": _exact10};
+const _exact161: ExactPlan = {"fields": _exact160, "values": _exact2};
+const _exact162: ExactPlan = {"items": _exact161};
+const _exact163: Record<string, ExactPlan> = {"items": _exact162, "next_cursor": _exact0};
+const _exact164: ExactPlan = {"fields": _exact163, "values": _exact2};
+const _exact165: Record<string, ExactPlan> = {"200": _exact164, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
 const _exact166: ExactOperation = {"responses": _exact165};
-const _exact167: Record<string, ExactPlan> = {"config_version": _exact8, "source": _exact0, "state": _exact0, "settings_public": _exact2};
-const _exact168: ExactPlan = {"fields": _exact167, "values": _exact2, "nullable": true};
-const _exact169: Record<string, ExactPlan> = {"name": _exact0, "module": _exact0, "settings_keys": _exact0, "max_admin_scope": _exact0, "token_configured": _exact0, "browser_login_configured": _exact0, "pin_mechanism": _exact0, "fingerprint_pinned": _exact0, "reverify_ttl": _exact0, "unparseable": _exact0, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact168};
-const _exact170: ExactPlan = {"fields": _exact169, "values": _exact2};
-const _exact171: Record<string, ExactPlan> = {"200": _exact170, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact172: ExactOperation = {"responses": _exact171};
-const _exact173: Record<string, ExactPlan> = {"200": _exact170, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact174: ExactOperation = {"responses": _exact173, "jsonBody": true, "body": _exact2};
-const _exact175: Record<string, ExactPlan> = {"200": _exact170, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact176: Record<string, ExactPlan> = {"set": _exact2, "remove": _exact0};
-const _exact177: ExactPlan = {"fields": _exact176};
-const _exact178: Record<string, ExactPlan> = {"settings": _exact2, "edit": _exact177};
-const _exact179: ExactPlan = {"fields": _exact178, "values": _exact2};
-const _exact180: ExactOperation = {"responses": _exact175, "jsonBody": true, "body": _exact179};
-const _exact181: Record<string, ExactPlan> = {"note": _exact0, "reload_to_apply": _exact0};
-const _exact182: ExactPlan = {"fields": _exact181, "values": _exact2};
-const _exact183: Record<string, ExactPlan> = {"200": _exact182, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact184: ExactOperation = {"responses": _exact183};
-const _exact185: Record<string, ExactPlan> = {"plugins": _exact85, "note": _exact0};
-const _exact186: ExactPlan = {"fields": _exact185, "values": _exact2};
-const _exact187: Record<string, ExactPlan> = {"200": _exact186, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact188: ExactOperation = {"responses": _exact187};
-const _exact189: Record<string, ExactPlan> = {"name": _exact0, "file": _exact0, "version": _exact0, "publisher": _exact0, "config_version": _exact8, "note": _exact0};
-const _exact190: ExactPlan = {"fields": _exact189, "values": _exact2};
-const _exact191: Record<string, ExactPlan> = {"200": _exact190, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact192: Record<string, ExactPlan> = {"file": _exact0, "expected_archive_sha256": _exact0};
-const _exact193: ExactPlan = {"fields": _exact192, "values": _exact2};
-const _exact194: ExactOperation = {"responses": _exact191, "jsonBody": true, "body": _exact193};
-const _exact195: Record<string, ExactPlan> = {"configuration": _exact82, "name": _exact0, "version": _exact0, "schema": _exact2, "schema_error": _exact0, "trust": _exact0, "source": _exact0, "file": _exact0, "archive_sha256": _exact0, "schema_state": _exact0, "kind": _exact0, "restart_required_default": _exact0};
-const _exact196: ExactPlan = {"fields": _exact195, "values": _exact2};
-const _exact197: Record<string, ExactPlan> = {"200": _exact196, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact198: ExactOperation = {"responses": _exact197};
-const _exact199: Record<string, ExactPlan> = {"200": _exact45, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact200: ExactOperation = {"responses": _exact199};
-const _exact201: Record<string, ExactPlan> = {"200": _exact45, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact202: Record<string, ExactPlan> = {"config": _exact53};
-const _exact203: ExactPlan = {"fields": _exact202, "values": _exact2};
-const _exact204: ExactOperation = {"responses": _exact201, "jsonBody": true, "body": _exact203};
-const _exact205: Record<string, ExactPlan> = {"200": _exact61, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact206: ExactOperation = {"responses": _exact205};
-const _exact207: Record<string, ExactPlan> = {"200": _exact61, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact208: ExactPlan = {"items": _exact69, "nullable": true};
-const _exact209: Record<string, ExactPlan> = {"parent": _exact0, "enabled": _exact0, "limits": _exact208, "child_default": _exact72, "clear": _exact0};
-const _exact210: ExactPlan = {"fields": _exact209};
-const _exact211: ExactOperation = {"responses": _exact207, "jsonBody": true, "body": _exact210};
-const _exact212: Record<string, ExactPlan> = {"config": _exact74};
-const _exact213: ExactPlan = {"fields": _exact212, "values": _exact2};
-const _exact214: ExactOperation = {"responses": _exact207, "jsonBody": true, "body": _exact213};
-const _exact215: Record<string, ExactPlan> = {"200": _exact22, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact216: ExactOperation = {"responses": _exact215};
-const _exact217: ExactPlan = {"kind": "integer", "format": "int64", "nullable": true};
-const _exact218: Record<string, ExactPlan> = {"window": _exact0, "pool": _exact0, "requests": _exact8, "tokens": _exact112, "spend_cents": _exact17, "requests_cap": _exact4, "tokens_cap": _exact4, "tokens_input_cap": _exact4, "tokens_output_cap": _exact4, "tokens_cache_read_cap": _exact4, "tokens_cache_write_cap": _exact4, "budget_cap": _exact217, "budget_remaining_cents": _exact217};
+const _exact167: ExactPlan = {"values": _exact93};
+const _exact168: Record<string, ExactPlan> = {"global_hooks": _exact0, "hooks": _exact167, "principal": _exact0, "summary": _exact0, "ts": _exact10, "version": _exact10};
+const _exact169: ExactPlan = {"fields": _exact168, "values": _exact2};
+const _exact170: Record<string, ExactPlan> = {"200": _exact169, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact171: Record<string, ExactPlan> = {"v": _exact10};
+const _exact172: ExactPlan = {"fields": _exact171};
+const _exact173: ExactOperation = {"responses": _exact170, "path": _exact172};
+const _exact174: Record<string, ExactPlan> = {"amount": _exact10, "downgrade_to": _exact0, "member_set": _exact0, "metric": _exact0, "of": _exact0, "on_exhaust": _exact0, "on_exhaustion": _exact0, "per": _exact0};
+const _exact175: ExactPlan = {"fields": _exact174, "values": _exact2};
+const _exact176: ExactPlan = {"items": _exact175};
+const _exact177: ExactPlan = {"kind": "integer", "format": "int64", "nullable": true};
+const _exact178: ExactPlan = {"kind": "integer", "format": "int64"};
+const _exact179: Record<string, ExactPlan> = {"cap": _exact10, "unit": _exact0};
+const _exact180: ExactPlan = {"fields": _exact179, "values": _exact2};
+const _exact181: ExactPlan = {"items": _exact180};
+const _exact182: ExactPlan = {"kind": "count"};
+const _exact183: Record<string, ExactPlan> = {"count": _exact182, "unit": _exact0};
+const _exact184: ExactPlan = {"fields": _exact183, "values": _exact2};
+const _exact185: ExactPlan = {"items": _exact184};
+const _exact186: Record<string, ExactPlan> = {"budget_cap": _exact177, "budget_remaining_cents": _exact177, "member_set": _exact0, "requests": _exact10, "requests_cap": _exact20, "spend_cents": _exact178, "unit_caps": _exact181, "units": _exact185, "window": _exact0};
+const _exact187: ExactPlan = {"fields": _exact186, "values": _exact2};
+const _exact188: ExactPlan = {"items": _exact187};
+const _exact189: Record<string, ExactPlan> = {"as_of": _exact10, "buckets": _exact188, "enabled": _exact0, "group": _exact0};
+const _exact190: ExactPlan = {"fields": _exact189, "values": _exact2, "nullable": true};
+const _exact191: Record<string, ExactPlan> = {"child_default": _exact176, "enabled": _exact0, "limits": _exact176, "name": _exact0, "parent": _exact0, "usage": _exact190};
+const _exact192: ExactPlan = {"fields": _exact191, "values": _exact2};
+const _exact193: ExactPlan = {"items": _exact192};
+const _exact194: Record<string, ExactPlan> = {"items": _exact193, "next_cursor": _exact0};
+const _exact195: ExactPlan = {"fields": _exact194, "values": _exact2};
+const _exact196: Record<string, ExactPlan> = {"200": _exact195, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact197: ExactOperation = {"responses": _exact196};
+const _exact198: Record<string, ExactPlan> = {"200": _exact192, "201": _exact192, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact199: Record<string, ExactPlan> = {"per": _exact0, "pool": _exact0, "requests": _exact10, "tokens": _exact10, "decision": _exact10, "request": _exact10, "input_tokens": _exact10, "output_tokens": _exact10, "input": _exact10, "output": _exact10, "cache_read": _exact10, "cache_write": _exact10, "search_units": _exact10, "classifications": _exact10, "web_fetch_requests": _exact10, "unitemized_tokens": _exact10, "images": _exact10, "audio_ms": _exact10, "guardrail_automated_reasoning_policies": _exact10, "guardrail_automated_reasoning_policy_units": _exact10, "guardrail_content_policy_image_units": _exact10, "guardrail_content_policy_units": _exact10, "guardrail_contextual_grounding_policy_units": _exact10, "guardrail_sensitive_information_policy_free_units": _exact10, "guardrail_sensitive_information_policy_units": _exact10, "guardrail_topic_policy_units": _exact10, "guardrail_word_policy_units": _exact10, "cache_write_30m": _exact10, "cache_write_12h": _exact10, "code_execution_requests": _exact10, "image_tool_uncached_text_input_tokens": _exact10, "image_tool_cached_text_input_tokens": _exact10, "image_tool_text_input_cache_unknown_tokens": _exact10, "image_tool_uncached_image_input_tokens": _exact10, "image_tool_cached_image_input_tokens": _exact10, "image_tool_image_input_cache_unknown_tokens": _exact10, "image_tool_uncached_input_tokens": _exact10, "image_tool_cached_input_tokens": _exact10, "image_tool_input_cache_unknown_tokens": _exact10, "image_tool_text_output_tokens": _exact10, "image_tool_image_output_tokens": _exact10, "image_tool_output_tokens": _exact10, "image_generation_completed_calls": _exact10, "code_interpreter_completed_calls": _exact10, "hosted_shell_completed_calls": _exact10, "characters": _exact10, "tool_use_prompt_tokens": _exact10, "interactions_flex_input_tokens": _exact10, "interactions_flex_output_tokens": _exact10, "interactions_flex_cache_read_tokens": _exact10, "interactions_priority_input_tokens": _exact10, "interactions_priority_output_tokens": _exact10, "interactions_priority_cache_read_tokens": _exact10, "per_request": _exact10, "tool_calls": _exact10, "bytes": _exact10, "audio_tokens_in": _exact10, "audio_tokens_out": _exact10, "text_tokens_in": _exact10, "text_tokens_out": _exact10, "audio_seconds_in": _exact10, "image_tokens_in": _exact10, "video_tokens_in": _exact10, "per_session": _exact10, "session_ms": _exact10, "a2a.request_bytes": _exact10, "a2a.response_bytes": _exact10, "tasks": _exact10, "budget": _exact10, "downgrade_to": _exact0, "of": _exact0, "on_exhaust": _exact0, "on_exhaustion": _exact0, "concurrent": _exact10};
+const _exact200: ExactPlan = {"fields": _exact199};
+const _exact201: ExactPlan = {"items": _exact200};
+const _exact202: Record<string, ExactPlan> = {"limits": _exact201};
+const _exact203: ExactPlan = {"fields": _exact202, "nullable": true};
+const _exact204: Record<string, ExactPlan> = {"child_default": _exact203, "enabled": _exact0, "limits": _exact201, "parent": _exact0};
+const _exact205: ExactPlan = {"fields": _exact204};
+const _exact206: Record<string, ExactPlan> = {"config": _exact205, "name": _exact0};
+const _exact207: ExactPlan = {"fields": _exact206, "values": _exact2};
+const _exact208: ExactOperation = {"responses": _exact198, "jsonBody": true, "body": _exact207};
+const _exact209: Record<string, ExactPlan> = {"400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact210: ExactOperation = {"responses": _exact209, "bodylessStatuses": [204]};
+const _exact211: Record<string, ExactPlan> = {"200": _exact192, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact212: ExactOperation = {"responses": _exact211};
+const _exact213: Record<string, ExactPlan> = {"200": _exact192, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact214: ExactPlan = {"items": _exact200, "nullable": true};
+const _exact215: Record<string, ExactPlan> = {"child_default": _exact203, "clear": _exact0, "enabled": _exact0, "limits": _exact214, "parent": _exact0};
+const _exact216: ExactPlan = {"fields": _exact215};
+const _exact217: ExactOperation = {"responses": _exact213, "jsonBody": true, "body": _exact216};
+const _exact218: Record<string, ExactPlan> = {"config": _exact205};
 const _exact219: ExactPlan = {"fields": _exact218, "values": _exact2};
-const _exact220: ExactPlan = {"items": _exact219};
-const _exact221: Record<string, ExactPlan> = {"group": _exact0, "enabled": _exact0, "buckets": _exact220, "as_of": _exact8};
-const _exact222: ExactPlan = {"fields": _exact221, "values": _exact2};
-const _exact223: Record<string, ExactPlan> = {"200": _exact222, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact224: ExactOperation = {"responses": _exact223};
-const _exact225: Record<string, ExactPlan> = {"approved_digest": _exact0, "status": _exact0, "tool": _exact0};
-const _exact226: ExactPlan = {"fields": _exact225, "values": _exact2};
-const _exact227: ExactPlan = {"items": _exact226};
-const _exact228: Record<string, ExactPlan> = {"added": _exact0, "capabilities": _exact227, "changed": _exact0, "failure": _exact0, "name": _exact0, "observed_tools": _exact5, "pin_changed": _exact0, "pin_mechanism": _exact0, "removed": _exact0, "state": _exact0};
-const _exact229: ExactPlan = {"fields": _exact228, "values": _exact2};
-const _exact230: Record<string, ExactPlan> = {"200": _exact229, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact231: ExactOperation = {"responses": _exact230};
-const _exact232: Record<string, ExactPlan> = {"200": _exact229, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact233: ExactOperation = {"responses": _exact232};
-const _exact234: Record<string, ExactPlan> = {"contacted": _exact0, "failure": _exact0, "name": _exact0, "observed_tools": _exact5, "serving": _exact0, "state": _exact0};
-const _exact235: ExactPlan = {"fields": _exact234, "values": _exact2};
-const _exact236: Record<string, ExactPlan> = {"200": _exact235, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact237: ExactOperation = {"responses": _exact236};
-const _exact238: Record<string, ExactPlan> = {"added": _exact0, "changed": _exact0, "failure": _exact0, "fingerprint": _exact0, "name": _exact0, "observed_skills": _exact5, "pin_changed": _exact0, "pin_mechanism": _exact0, "removed": _exact0, "state": _exact0};
-const _exact239: ExactPlan = {"fields": _exact238, "values": _exact2};
-const _exact240: Record<string, ExactPlan> = {"200": _exact239, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
+const _exact220: ExactOperation = {"responses": _exact213, "jsonBody": true, "body": _exact219};
+const _exact221: ExactPlan = {"fields": _exact189, "values": _exact2};
+const _exact222: Record<string, ExactPlan> = {"200": _exact221, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact223: ExactOperation = {"responses": _exact222};
+const _exact224: Record<string, ExactPlan> = {"items": _exact94, "next_cursor": _exact0};
+const _exact225: ExactPlan = {"fields": _exact224, "values": _exact2};
+const _exact226: Record<string, ExactPlan> = {"200": _exact225, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact227: ExactOperation = {"responses": _exact226};
+const _exact228: Record<string, ExactPlan> = {"200": _exact93, "201": _exact93, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact229: Record<string, ExactPlan> = {"default": _exact0, "global": _exact0, "groups": _exact0, "kind": _exact0, "module": _exact0, "on_empty": _exact0, "on_error": _exact0, "output_window_bytes": _exact20, "phase": _exact0, "priority": _exact0, "prompt": _exact0, "settings": _exact2, "signals": _exact0, "timeout_ms": _exact10, "user": _exact0};
+const _exact230: ExactPlan = {"fields": _exact229};
+const _exact231: Record<string, ExactPlan> = {"config": _exact230, "name": _exact0};
+const _exact232: ExactPlan = {"fields": _exact231, "values": _exact2};
+const _exact233: ExactOperation = {"responses": _exact228, "jsonBody": true, "body": _exact232};
+const _exact234: Record<string, ExactPlan> = {"200": _exact93, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact235: ExactOperation = {"responses": _exact234};
+const _exact236: Record<string, ExactPlan> = {"200": _exact93, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact237: Record<string, ExactPlan> = {"config": _exact230};
+const _exact238: ExactPlan = {"fields": _exact237, "values": _exact2};
+const _exact239: ExactOperation = {"responses": _exact236, "jsonBody": true, "body": _exact238};
+const _exact240: Record<string, ExactPlan> = {"200": _exact93, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
 const _exact241: ExactOperation = {"responses": _exact240};
-const _exact242: Record<string, ExactPlan> = {"fingerprint": _exact0};
+const _exact242: Record<string, ExactPlan> = {"position": _exact0};
 const _exact243: ExactPlan = {"fields": _exact242};
 const _exact244: ExactOperation = {"responses": _exact240, "jsonBody": true, "body": _exact243};
-const _exact245: Record<string, ExactPlan> = {"name": _exact0, "transport": _exact43, "reachable": _exact0, "detail": _exact0};
-const _exact246: ExactPlan = {"fields": _exact245, "values": _exact2};
-const _exact247: Record<string, ExactPlan> = {"200": _exact246, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact248: ExactOperation = {"responses": _exact247};
-const _exact249: Record<string, ExactPlan> = {"added": _exact0, "removed": _exact0, "changed": _exact0};
-const _exact250: ExactPlan = {"fields": _exact249, "values": _exact2};
-const _exact251: Record<string, ExactPlan> = {"from": _exact0, "to": _exact0};
-const _exact252: ExactPlan = {"fields": _exact251, "values": _exact2, "nullable": true};
-const _exact253: Record<string, ExactPlan> = {"from": _exact8, "to": _exact8, "hooks": _exact250, "global_hooks": _exact252};
-const _exact254: ExactPlan = {"fields": _exact253, "values": _exact2};
-const _exact255: Record<string, ExactPlan> = {"200": _exact254, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact256: ExactOperation = {"responses": _exact255};
-const _exact257: ExactPlan = {"values": _exact45};
-const _exact258: Record<string, ExactPlan> = {"version": _exact8, "ts": _exact8, "principal": _exact0, "summary": _exact0, "hooks": _exact257, "global_hooks": _exact0};
-const _exact259: ExactPlan = {"fields": _exact258, "values": _exact2};
-const _exact260: Record<string, ExactPlan> = {"200": _exact259, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact261: ExactOperation = {"responses": _exact260};
-const _exact262: ExactPlan = {"values": _exact2, "fields": _exact178};
-const _exact263: ExactOperation = {"responses": _exact201, "jsonBody": true, "body": _exact262};
-const _exact264: Record<string, ExactPlan> = {"name": _exact0, "schema": _exact2};
+const _exact245: ExactPlan = {"fields": _exact90, "values": _exact2};
+const _exact246: Record<string, ExactPlan> = {"200": _exact245, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact247: ExactOperation = {"responses": _exact246};
+const _exact248: Record<string, ExactPlan> = {"name": _exact0, "schema": _exact2};
+const _exact249: ExactPlan = {"fields": _exact248, "values": _exact2};
+const _exact250: Record<string, ExactPlan> = {"200": _exact249, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact251: ExactOperation = {"responses": _exact250};
+const _exact252: Record<string, ExactPlan> = {"edit": _exact143, "settings": _exact2};
+const _exact253: ExactPlan = {"values": _exact2, "fields": _exact252};
+const _exact254: ExactOperation = {"responses": _exact236, "jsonBody": true, "body": _exact253};
+const _exact255: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact10};
+const _exact256: ExactPlan = {"fields": _exact255, "values": _exact2};
+const _exact257: ExactPlan = {"items": _exact2};
+const _exact258: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact20};
+const _exact259: ExactPlan = {"fields": _exact258, "values": _exact2, "nullable": true};
+const _exact260: Record<string, ExactPlan> = {"as_of": _exact10, "desired": _exact256, "drift": _exact0, "drift_keys": _exact0, "metrics": _exact257, "name": _exact0, "note": _exact0, "reported": _exact259, "source": _exact0};
+const _exact261: ExactPlan = {"fields": _exact260, "values": _exact2};
+const _exact262: Record<string, ExactPlan> = {"200": _exact261, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact263: ExactOperation = {"responses": _exact262};
+const _exact264: Record<string, ExactPlan> = {"archive_sha256": _exact0, "file": _exact0, "kind": _exact0, "name": _exact0, "version": _exact0};
 const _exact265: ExactPlan = {"fields": _exact264, "values": _exact2};
-const _exact266: Record<string, ExactPlan> = {"200": _exact265, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact267: ExactOperation = {"responses": _exact266};
-const _exact268: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact8};
-const _exact269: ExactPlan = {"fields": _exact268, "values": _exact2};
-const _exact270: Record<string, ExactPlan> = {"settings_keys": _exact0, "settings_version": _exact4};
-const _exact271: ExactPlan = {"fields": _exact270, "values": _exact2, "nullable": true};
-const _exact272: ExactPlan = {"items": _exact2};
-const _exact273: Record<string, ExactPlan> = {"name": _exact0, "desired": _exact269, "reported": _exact271, "drift": _exact0, "drift_keys": _exact0, "metrics": _exact272, "as_of": _exact8, "source": _exact0, "note": _exact0};
+const _exact266: ExactPlan = {"items": _exact265};
+const _exact267: Record<string, ExactPlan> = {"arch": _exact0, "auth_modules": _exact0, "executable_sha256": _exact0, "hook_plugins": _exact0, "plugins_loaded": _exact266, "weighted_floor": _exact0};
+const _exact268: ExactPlan = {"fields": _exact267, "values": _exact2};
+const _exact269: Record<string, ExactPlan> = {"validated_mode": _exact0, "validation": _exact0};
+const _exact270: ExactPlan = {"fields": _exact269, "values": _exact2};
+const _exact271: Record<string, ExactPlan> = {"identity": _exact0, "observed_at_ms": _exact10, "public_key": _exact0, "signature": _exact0};
+const _exact272: ExactPlan = {"fields": _exact271, "values": _exact2, "nullable": true};
+const _exact273: Record<string, ExactPlan> = {"code": _exact0, "since_ms": _exact10};
 const _exact274: ExactPlan = {"fields": _exact273, "values": _exact2};
-const _exact275: Record<string, ExactPlan> = {"200": _exact274, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact276: ExactOperation = {"responses": _exact275};
-const _exact277: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "note": _exact0, "reload_to_apply": _exact0};
-const _exact278: ExactPlan = {"fields": _exact277, "values": _exact2};
-const _exact279: Record<string, ExactPlan> = {"200": _exact278, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact280: Record<string, ExactPlan> = {"config": _exact2, "providers": _exact2};
-const _exact281: ExactPlan = {"fields": _exact280};
-const _exact282: ExactOperation = {"responses": _exact279, "jsonBody": true, "body": _exact281};
-const _exact283: Record<string, ExactPlan> = {"reloaded": _exact0, "config_version": _exact8, "reload_to_apply": _exact0, "note": _exact0};
-const _exact284: ExactPlan = {"fields": _exact283, "values": _exact2};
-const _exact285: Record<string, ExactPlan> = {"200": _exact284, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact286: ExactOperation = {"responses": _exact285};
-const _exact287: Record<string, ExactPlan> = {"restarting": _exact0, "supervisor_detected": _exact0, "note": _exact0};
+const _exact275: ExactPlan = {"items": _exact274};
+const _exact276: Record<string, ExactPlan> = {"ready": _exact0, "reasons": _exact275};
+const _exact277: ExactPlan = {"fields": _exact276, "values": _exact2};
+const _exact278: Record<string, ExactPlan> = {"code": _exact0, "message": _exact0, "since_ms": _exact10};
+const _exact279: ExactPlan = {"fields": _exact278, "values": _exact2};
+const _exact280: ExactPlan = {"items": _exact279};
+const _exact281: Record<string, ExactPlan> = {"api_revision": _exact0, "build": _exact268, "config_digest": _exact0, "config_generation": _exact10, "crypto": _exact270, "deployment_id": _exact0, "engine_identity": _exact272, "incarnation": _exact0, "node_id": _exact0, "readiness": _exact277, "started_at_ms": _exact20, "version": _exact0, "warnings": _exact280};
+const _exact282: ExactPlan = {"fields": _exact281, "values": _exact2};
+const _exact283: Record<string, ExactPlan> = {"200": _exact282, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact284: ExactOperation = {"responses": _exact283};
+const _exact285: Record<string, ExactPlan> = {"scope": _exact0, "verbs": _exact0, "verbs_all": _exact0};
+const _exact286: ExactPlan = {"fields": _exact285, "values": _exact2, "nullable": true};
+const _exact287: Record<string, ExactPlan> = {"created_at": _exact10, "kind": _exact0, "public_id": _exact0, "slot": _exact0};
 const _exact288: ExactPlan = {"fields": _exact287, "values": _exact2};
-const _exact289: Record<string, ExactPlan> = {"202": _exact288, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact290: Record<string, ExactPlan> = {"confirm": _exact0};
-const _exact291: ExactPlan = {"fields": _exact290};
-const _exact292: ExactOperation = {"responses": _exact289, "jsonBody": true, "body": _exact291};
-const _exact293: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "settings": _exact2, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact2, "settings_source": _exact0, "desired_revision": _exact0, "desired_status": _exact0};
-const _exact294: ExactPlan = {"fields": _exact293, "values": _exact2};
-const _exact295: Record<string, ExactPlan> = {"200": _exact294, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact296: ExactOperation = {"responses": _exact295};
-const _exact297: Record<string, ExactPlan> = {"applied": _exact0, "config_version": _exact8, "settings": _exact2, "reload_to_apply": _exact0, "note": _exact0, "configuration": _exact2, "settings_source": _exact0, "desired_revision": _exact0, "desired_status": _exact0, "persisted": _exact0};
+const _exact289: ExactPlan = {"items": _exact288};
+const _exact290: Record<string, ExactPlan> = {"at": _exact10, "reason": _exact0};
+const _exact291: ExactPlan = {"fields": _exact290, "values": _exact2, "nullable": true};
+const _exact292: Record<string, ExactPlan> = {"count": _exact0, "generation": _exact0, "rotated_at": _exact20};
+const _exact293: ExactPlan = {"fields": _exact292, "values": _exact2};
+const _exact294: Record<string, ExactPlan> = {"admin": _exact286, "allow_caller_credential": _exact0, "aud": _exact0, "binding_mode": _exact0, "created_at": _exact10, "credentials": _exact289, "deleted_at": _exact20, "enabled": _exact0, "etag": _exact0, "expires_at": _exact20, "group": _exact0, "id": _exact0, "idp_subject": _exact0, "labels": _exact0, "minted_by": _exact0, "minted_via": _exact0, "name": _exact0, "origin": _exact2, "revocation": _exact291, "rotation": _exact293, "state": _exact0};
+const _exact295: ExactPlan = {"fields": _exact294};
+const _exact296: ExactPlan = {"items": _exact295};
+const _exact297: Record<string, ExactPlan> = {"items": _exact296, "next_cursor": _exact0};
 const _exact298: ExactPlan = {"fields": _exact297, "values": _exact2};
-const _exact299: Record<string, ExactPlan> = {"200": _exact298, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact300: ExactPlan = {"raw": true, "items": _exact2, "nullable": true};
-const _exact301: ExactPlan = {"raw": true, "items": _exact2};
-const _exact302: ExactPlan = {"values": _exact301};
-const _exact303: Record<string, ExactPlan> = {"listen": _exact0, "tls": _exact300, "admin_listen": _exact0, "admin_tls": _exact300, "admin_require_mtls": _exact0, "rate_card": _exact302, "plugin_rate_cards": _exact0, "per_request_fee": _exact217, "store": _exact300, "security": _exact300, "limits": _exact300, "advanced": _exact300, "health": _exact300, "routing": _exact300, "document_patch": _exact177, "providers_patch": _exact177, "reset_providers_paths": _exact0, "reset_document_paths": _exact0};
-const _exact304: ExactPlan = {"fields": _exact303};
-const _exact305: ExactOperation = {"responses": _exact299, "jsonBody": true, "body": _exact304};
-const _exact306: Record<string, ExactPlan> = {"flushed": _exact5};
-const _exact307: ExactPlan = {"fields": _exact306, "values": _exact2};
-const _exact308: Record<string, ExactPlan> = {"200": _exact307, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact309: Record<string, ExactPlan> = {"module": _exact0};
-const _exact310: ExactPlan = {"fields": _exact309, "values": _exact2};
-const _exact311: ExactOperation = {"responses": _exact308, "jsonBody": true, "body": _exact310};
-const _exact312: Record<string, ExactPlan> = {"restored_version": _exact8, "config_version": _exact8};
+const _exact299: Record<string, ExactPlan> = {"200": _exact298, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact300: ExactOperation = {"responses": _exact299};
+const _exact301: Record<string, ExactPlan> = {"kind": _exact0, "public_id": _exact0, "secret": _exact0};
+const _exact302: ExactPlan = {"fields": _exact301, "values": _exact2};
+const _exact303: ExactPlan = {"items": _exact302};
+const _exact304: Record<string, ExactPlan> = {"admin": _exact286, "allow_caller_credential": _exact0, "aud": _exact0, "binding_mode": _exact0, "created_at": _exact10, "credentials": _exact289, "deleted_at": _exact20, "enabled": _exact0, "etag": _exact0, "expires_at": _exact10, "group": _exact0, "group_provisioned": _exact0, "id": _exact0, "idp_subject": _exact0, "issued": _exact303, "labels": _exact0, "minted_by": _exact0, "minted_via": _exact0, "name": _exact0, "origin": _exact2, "revocation": _exact291, "rotation": _exact293, "state": _exact0, "token": _exact0};
+const _exact305: ExactPlan = {"fields": _exact304};
+const _exact306: Record<string, ExactPlan> = {"201": _exact305, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact307: Record<string, ExactPlan> = {"scope": _exact0, "verbs": _exact0};
+const _exact308: ExactPlan = {"fields": _exact307, "nullable": true};
+const _exact309: Record<string, ExactPlan> = {"admin": _exact308, "allow_caller_credential": _exact0, "audience": _exact0, "expires_at": _exact20, "expires_in": _exact0, "group": _exact0, "issue": _exact0, "labels": _exact0, "name": _exact0, "parent": _exact0};
+const _exact310: ExactPlan = {"fields": _exact309};
+const _exact311: ExactOperation = {"responses": _exact306, "jsonBody": true, "body": _exact310};
+const _exact312: Record<string, ExactPlan> = {"code": _exact0, "error": _exact5, "credential_recoverable": _exact0, "effect": _exact0, "operation": _exact0, "recovery": _exact0, "resource": _exact0};
 const _exact313: ExactPlan = {"fields": _exact312, "values": _exact2};
-const _exact314: Record<string, ExactPlan> = {"200": _exact313, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact315: Record<string, ExactPlan> = {"version": _exact8};
-const _exact316: ExactPlan = {"fields": _exact315, "values": _exact2};
-const _exact317: ExactOperation = {"responses": _exact314, "jsonBody": true, "body": _exact316};
-const _exact318: Record<string, ExactPlan> = {"reset": _exact0, "config_version": _exact8, "changed": _exact0};
-const _exact319: ExactPlan = {"fields": _exact318, "values": _exact2};
-const _exact320: Record<string, ExactPlan> = {"200": _exact319, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact321: ExactOperation = {"responses": _exact320};
-const _exact322: Record<string, ExactPlan> = {"ok": _exact0, "errors": _exact0};
+const _exact314: Record<string, ExactPlan> = {"400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact313, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact315: ExactOperation = {"responses": _exact314, "bodylessStatuses": [204]};
+const _exact316: Record<string, ExactPlan> = {"200": _exact295, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact317: ExactOperation = {"responses": _exact316};
+const _exact318: Record<string, ExactPlan> = {"200": _exact295, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact313, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact319: Record<string, ExactPlan> = {"allow_caller_credential": _exact0, "enabled": _exact0, "expires_at": _exact20, "group": _exact0, "labels": _exact0};
+const _exact320: ExactPlan = {"fields": _exact319};
+const _exact321: ExactOperation = {"responses": _exact318, "jsonBody": true, "body": _exact320};
+const _exact322: Record<string, ExactPlan> = {"revoked": _exact0};
 const _exact323: ExactPlan = {"fields": _exact322, "values": _exact2};
-const _exact324: Record<string, ExactPlan> = {"200": _exact323, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact325: ExactOperation = {"responses": _exact324, "jsonBody": true, "body": _exact281};
-const _exact326: Record<string, ExactPlan> = {"200": _exact196, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact327: ExactOperation = {"responses": _exact326, "jsonBody": true, "body": _exact94};
-const _exact328: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0};
-const _exact329: ExactPlan = {"fields": _exact328, "values": _exact2};
-const _exact330: ExactPlan = {"items": _exact329};
-const _exact331: Record<string, ExactPlan> = {"items": _exact330, "next_cursor": _exact0};
-const _exact332: ExactPlan = {"fields": _exact331, "values": _exact2};
-const _exact333: Record<string, ExactPlan> = {"200": _exact332, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact334: ExactOperation = {"responses": _exact333};
-const _exact335: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0, "token": _exact0, "expires_at": _exact8, "group_provisioned": _exact0, "aws_access_key_id": _exact0, "aws_secret_access_key": _exact0};
-const _exact336: ExactPlan = {"fields": _exact335, "values": _exact2};
-const _exact337: Record<string, ExactPlan> = {"201": _exact336, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact338: Record<string, ExactPlan> = {"name": _exact0, "group": _exact0, "parent": _exact0, "allowed_pools": _exact0, "labels": _exact0, "expires_in": _exact0, "expires_at": _exact4, "audience": _exact0, "issue_aws_credential": _exact0};
-const _exact339: ExactPlan = {"fields": _exact338};
-const _exact340: ExactOperation = {"responses": _exact337, "jsonBody": true, "body": _exact339};
-const _exact341: Record<string, ExactPlan> = {"error": _exact12, "effect": _exact0, "operation": _exact0, "resource": _exact0, "recovery": _exact0, "credential_recoverable": _exact0};
-const _exact342: ExactPlan = {"fields": _exact341, "values": _exact2};
-const _exact343: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact342, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact344: ExactOperation = {"responses": _exact343};
-const _exact345: Record<string, ExactPlan> = {"200": _exact329, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact346: ExactOperation = {"responses": _exact345};
-const _exact347: Record<string, ExactPlan> = {"200": _exact329, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact342, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact348: Record<string, ExactPlan> = {"enabled": _exact0, "group": _exact0};
-const _exact349: ExactPlan = {"fields": _exact348};
-const _exact350: ExactOperation = {"responses": _exact347, "jsonBody": true, "body": _exact349};
-const _exact351: Record<string, ExactPlan> = {"id": _exact0, "budget_period": _exact0, "window_start": _exact8, "as_of": _exact8, "group": _exact0, "spend_cents": _exact17, "tokens": _exact112, "requests": _exact8, "rate_headroom": _exact0};
-const _exact352: ExactPlan = {"fields": _exact351, "values": _exact2};
-const _exact353: Record<string, ExactPlan> = {"200": _exact352, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact354: ExactOperation = {"responses": _exact353};
-const _exact355: Record<string, ExactPlan> = {"id": _exact0, "name": _exact0, "allowed_pools": _exact0, "group": _exact0, "enabled": _exact0, "created_at": _exact8, "labels": _exact0, "state": _exact0, "token": _exact0, "expires_at": _exact4, "secret": _exact0};
-const _exact356: ExactPlan = {"fields": _exact355, "values": _exact2};
-const _exact357: Record<string, ExactPlan> = {"200": _exact356, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact342, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact358: ExactOperation = {"responses": _exact357};
-const _exact359: Record<string, ExactPlan> = {"revoked": _exact0};
+const _exact324: Record<string, ExactPlan> = {"200": _exact323, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact325: ExactOperation = {"responses": _exact324};
+const _exact326: Record<string, ExactPlan> = {"admin": _exact286, "allow_caller_credential": _exact0, "aud": _exact0, "binding_mode": _exact0, "created_at": _exact10, "credentials": _exact289, "deleted_at": _exact20, "enabled": _exact0, "etag": _exact0, "expires_at": _exact20, "group": _exact0, "id": _exact0, "idp_subject": _exact0, "labels": _exact0, "minted_by": _exact0, "minted_via": _exact0, "name": _exact0, "origin": _exact2, "revocation": _exact291, "rotation": _exact293, "secret": _exact0, "state": _exact0, "token": _exact0};
+const _exact327: ExactPlan = {"fields": _exact326};
+const _exact328: Record<string, ExactPlan> = {"200": _exact327, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact313, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact329: ExactOperation = {"responses": _exact328};
+const _exact330: Record<string, ExactPlan> = {"as_of": _exact10, "budget_period": _exact0, "group": _exact0, "id": _exact0, "rate_headroom": _exact0, "requests": _exact10, "spend_cents": _exact178, "units": _exact185, "window_start": _exact10};
+const _exact331: ExactPlan = {"fields": _exact330, "values": _exact2};
+const _exact332: Record<string, ExactPlan> = {"200": _exact331, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact333: ExactOperation = {"responses": _exact332};
+const _exact334: Record<string, ExactPlan> = {"description": _exact0, "label": _exact0, "plural": _exact0};
+const _exact335: ExactPlan = {"fields": _exact334, "values": _exact2};
+const _exact336: Record<string, ExactPlan> = {"category": _exact0, "descriptors_uniform": _exact0, "display": _exact335, "etag": _exact0, "grant_field": _exact0, "instance_count": _exact0, "kind": _exact0, "plane": _exact0, "record_attributes": _exact2, "root_term": _exact0, "served": _exact0, "views": _exact257};
+const _exact337: ExactPlan = {"fields": _exact336, "values": _exact2};
+const _exact338: ExactPlan = {"items": _exact337};
+const _exact339: Record<string, ExactPlan> = {"items": _exact338, "next_cursor": _exact0};
+const _exact340: ExactPlan = {"fields": _exact339, "values": _exact2};
+const _exact341: Record<string, ExactPlan> = {"200": _exact340, "400": _exact7, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact342: ExactOperation = {"responses": _exact341};
+const _exact343: Record<string, ExactPlan> = {"key_fingerprint": _exact0, "name": _exact0, "publisher": _exact0, "version": _exact0};
+const _exact344: ExactPlan = {"fields": _exact343, "values": _exact2};
+const _exact345: Record<string, ExactPlan> = {"reason": _exact2, "since": _exact0, "status": _exact0};
+const _exact346: ExactPlan = {"fields": _exact345, "values": _exact2};
+const _exact347: Record<string, ExactPlan> = {"etag": _exact0, "id": _exact0, "labels": _exact0, "name": _exact0, "plugin": _exact344, "state": _exact346};
+const _exact348: ExactPlan = {"fields": _exact347, "values": _exact2};
+const _exact349: ExactPlan = {"items": _exact348};
+const _exact350: Record<string, ExactPlan> = {"items": _exact349, "next_cursor": _exact0};
+const _exact351: ExactPlan = {"fields": _exact350, "values": _exact2};
+const _exact352: Record<string, ExactPlan> = {"200": _exact351, "400": _exact7, "401": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact353: ExactOperation = {"responses": _exact352};
+const _exact354: Record<string, ExactPlan> = {"authority": _exact0, "document": _exact0, "pointer": _exact0};
+const _exact355: ExactPlan = {"fields": _exact354, "values": _exact2};
+const _exact356: Record<string, ExactPlan> = {"effect": _exact0, "etag": _exact0, "href": _exact0, "id": _exact0, "input_schema": _exact2, "method": _exact0, "operation_id": _exact0, "output_schema_ref": _exact0, "request_mode": _exact0, "required_scope": _exact0, "semantics": _exact0, "source": _exact355, "target_revision": _exact0, "verb": _exact0};
+const _exact357: ExactPlan = {"fields": _exact356, "values": _exact2};
+const _exact358: ExactPlan = {"items": _exact357};
+const _exact359: Record<string, ExactPlan> = {"check": _exact0, "detail": _exact2, "observed_at": _exact0, "plugin_diag": _exact2, "status": _exact0, "text": _exact2};
 const _exact360: ExactPlan = {"fields": _exact359, "values": _exact2};
-const _exact361: Record<string, ExactPlan> = {"200": _exact360, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact362: ExactOperation = {"responses": _exact361};
-const _exact363: Record<string, ExactPlan> = {"current_kid": _exact0, "revoke_all": _exact0, "message": _exact0};
-const _exact364: ExactPlan = {"fields": _exact363, "values": _exact2};
-const _exact365: Record<string, ExactPlan> = {"200": _exact364, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "500": _exact14, "503": _exact14, "default": _exact14};
-const _exact366: ExactOperation = {"responses": _exact365};
-const _exact367: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "wall": _exact8};
-const _exact368: ExactPlan = {"fields": _exact367, "values": _exact2, "nullable": true};
-const _exact369: Record<string, ExactPlan> = {"checkpoints": _exact8, "since": _exact368, "book_verified": _exact0, "findings": _exact0, "identity_holds": _exact0, "discrepancies": _exact8, "ok": _exact0};
-const _exact370: ExactPlan = {"fields": _exact369, "values": _exact2};
-const _exact371: Record<string, ExactPlan> = {"200": _exact370, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact372: ExactOperation = {"responses": _exact371};
-const _exact373: Record<string, ExactPlan> = {"class": _exact0, "family": _exact0};
+const _exact361: ExactPlan = {"items": _exact360};
+const _exact362: Record<string, ExactPlan> = {"id": _exact0, "kind": _exact0};
+const _exact363: ExactPlan = {"fields": _exact362, "values": _exact2};
+const _exact364: ExactPlan = {"items": _exact363};
+const _exact365: Record<string, ExactPlan> = {"available": _exact0, "plugin_schema_scope": _exact0, "reason": _exact0};
+const _exact366: ExactPlan = {"fields": _exact365, "values": _exact2};
+const _exact367: Record<string, ExactPlan> = {"auth": _exact0, "methods": _exact0, "path": _exact0, "route": _exact0, "surface": _exact0};
+const _exact368: ExactPlan = {"fields": _exact367, "values": _exact2};
+const _exact369: ExactPlan = {"items": _exact368};
+const _exact370: Record<string, ExactPlan> = {"class": _exact0, "family": _exact0};
+const _exact371: ExactPlan = {"fields": _exact370, "values": _exact2};
+const _exact372: ExactPlan = {"items": _exact371};
+const _exact373: Record<string, ExactPlan> = {"kind": _exact0, "label_keys": _exact0, "name": _exact0};
 const _exact374: ExactPlan = {"fields": _exact373, "values": _exact2};
 const _exact375: ExactPlan = {"items": _exact374};
-const _exact376: Record<string, ExactPlan> = {"name": _exact0, "kind": _exact0, "label_keys": _exact0};
+const _exact376: Record<string, ExactPlan> = {"name": _exact0, "op": _exact0};
 const _exact377: ExactPlan = {"fields": _exact376, "values": _exact2};
 const _exact378: ExactPlan = {"items": _exact377};
-const _exact379: Record<string, ExactPlan> = {"op": _exact0, "name": _exact0};
+const _exact379: Record<string, ExactPlan> = {"classes": _exact0, "name": _exact0};
 const _exact380: ExactPlan = {"fields": _exact379, "values": _exact2};
 const _exact381: ExactPlan = {"items": _exact380};
-const _exact382: Record<string, ExactPlan> = {"plane": _exact0, "fallback": _exact0, "config_section": _exact0, "owned_config_sections": _exact0, "scope_kinds": _exact0, "subject_noun": _exact0, "admin_noun": _exact0, "audit_kind": _exact0, "billable_classes": _exact375, "fee_units": _exact0, "metric_families": _exact378, "served_op_classes": _exact381, "record_kinds": _exact0};
+const _exact382: Record<string, ExactPlan> = {"admin_noun": _exact0, "audit_kind": _exact0, "billable_classes": _exact372, "config_section": _exact0, "fallback": _exact0, "fee_units": _exact0, "metric_families": _exact375, "owned_config_sections": _exact0, "plane": _exact0, "record_kinds": _exact0, "root_term": _exact0, "scope_kinds": _exact0, "served_op_classes": _exact378, "signing": _exact0, "subject_noun": _exact0, "unit_sums": _exact381, "units": _exact0};
 const _exact383: ExactPlan = {"fields": _exact382, "values": _exact2};
-const _exact384: Record<string, ExactPlan> = {"200": _exact383, "400": _exact14, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact385: ExactOperation = {"responses": _exact384};
-const _exact386: Record<string, ExactPlan> = {"plane": _exact0, "kind": _exact0, "id": _exact0, "parent": _exact0, "terminal": _exact0, "written_at": _exact8};
-const _exact387: ExactPlan = {"fields": _exact386, "values": _exact2};
-const _exact388: Record<string, ExactPlan> = {"200": _exact387, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact389: Record<string, ExactPlan> = {"plane": _exact0, "kind": _exact0, "id": _exact0, "parent": _exact0, "terminal": _exact0, "body": _exact2};
+const _exact384: Record<string, ExactPlan> = {"methods": _exact0, "path": _exact0, "route": _exact0};
+const _exact385: ExactPlan = {"fields": _exact384, "values": _exact2};
+const _exact386: ExactPlan = {"items": _exact385};
+const _exact387: Record<string, ExactPlan> = {"data_routes": _exact369, "facts": _exact383, "last_refresh": _exact2, "routes": _exact386};
+const _exact388: ExactPlan = {"fields": _exact387, "values": _exact2};
+const _exact389: Record<string, ExactPlan> = {"crossings": _exact2, "dispatch": _exact2, "open": _exact2, "plane": _exact388, "records": _exact2, "scrub": _exact2, "settings": _exact2, "watchdog": _exact2};
 const _exact390: ExactPlan = {"fields": _exact389, "values": _exact2};
-const _exact391: ExactOperation = {"responses": _exact388, "jsonBody": true, "body": _exact390};
-const _exact392: Record<string, ExactPlan> = {"401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact393: ExactOperation = {"responses": _exact392};
-const _exact394: Record<string, ExactPlan> = {"400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact395: Record<string, ExactPlan> = {"backup_ref": _exact0};
+const _exact391: Record<string, ExactPlan> = {"actions": _exact358, "config": _exact2, "config_schema": _exact2, "etag": _exact0, "health": _exact361, "id": _exact0, "labels": _exact0, "links": _exact364, "management": _exact366, "name": _exact0, "plugin": _exact2, "provider_protocols": _exact0, "provider_schema": _exact2, "runtime": _exact390, "state": _exact2, "state_schema": _exact2, "views": _exact257};
+const _exact392: ExactPlan = {"fields": _exact391, "values": _exact2};
+const _exact393: Record<string, ExactPlan> = {"200": _exact392, "400": _exact7, "401": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact394: ExactOperation = {"responses": _exact393};
+const _exact395: Record<string, ExactPlan> = {"as_of": _exact0, "fields": _exact257, "next_cursor": _exact0, "rows": _exact0};
 const _exact396: ExactPlan = {"fields": _exact395, "values": _exact2};
-const _exact397: ExactOperation = {"responses": _exact394, "jsonBody": true, "body": _exact396};
-const _exact398: Record<string, ExactPlan> = {"committed": _exact0, "committed_at": _exact8, "seq": _exact8, "hash": _exact0};
-const _exact399: ExactPlan = {"fields": _exact398, "values": _exact2};
-const _exact400: Record<string, ExactPlan> = {"200": _exact399, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact401: Record<string, ExactPlan> = {"version": _exact0};
+const _exact397: Record<string, ExactPlan> = {"200": _exact396, "400": _exact7, "401": _exact7, "404": _exact7, "410": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact398: Record<string, ExactPlan> = {"from_ms": _exact10, "to_ms": _exact10, "step_s": _exact10};
+const _exact399: ExactPlan = {"fields": _exact398};
+const _exact400: ExactOperation = {"responses": _exact397, "query": _exact399};
+const _exact401: Record<string, ExactPlan> = {"amended_at": _exact10, "effective_from": _exact10, "effective_until": _exact20, "history_seq": _exact10, "reason_sha256": _exact0};
 const _exact402: ExactPlan = {"fields": _exact401, "values": _exact2};
-const _exact403: ExactOperation = {"responses": _exact400, "jsonBody": true, "body": _exact402};
-const _exact404: ExactPlan = {"values": _exact17};
-const _exact405: Record<string, ExactPlan> = {"applied": _exact0, "key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "pool": _exact0, "delta": _exact404, "retry": _exact0, "operation_id": _exact0, "operation": _exact0, "actor": _exact0, "target": _exact0, "fingerprint": _exact0, "reason_hash": _exact0, "effect": _exact0, "recovery": _exact0, "count_scale": _exact0};
-const _exact406: ExactPlan = {"fields": _exact405, "values": _exact2};
-const _exact407: Record<string, ExactPlan> = {"error": _exact12, "operation_id": _exact0, "operation": _exact0, "actor": _exact0, "target": _exact0, "fingerprint": _exact0, "reason_hash": _exact0, "effect": _exact0, "applied": _exact0, "retry": _exact0, "recovery": _exact0, "count_scale": _exact0};
+const _exact403: Record<string, ExactPlan> = {"200": _exact402, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact404: Record<string, ExactPlan> = {"class": _exact0, "lane": _exact0, "micro_per_unit": _exact0};
+const _exact405: ExactPlan = {"fields": _exact404, "values": _exact2};
+const _exact406: ExactPlan = {"items": _exact405};
+const _exact407: Record<string, ExactPlan> = {"effective_from": _exact10, "effective_until": _exact10, "per_request_fee": _exact20, "plane": _exact0, "rates": _exact406, "reason": _exact0};
 const _exact408: ExactPlan = {"fields": _exact407, "values": _exact2};
-const _exact409: Record<string, ExactPlan> = {"200": _exact406, "400": _exact408, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact408, "413": _exact14, "429": _exact14, "503": _exact408, "default": _exact14};
-const _exact410: Record<string, ExactPlan> = {"key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "delta": _exact404, "reason": _exact0, "pool": _exact0};
+const _exact409: ExactOperation = {"responses": _exact403, "jsonBody": true, "body": _exact408};
+const _exact410: Record<string, ExactPlan> = {"hash": _exact0, "node": _exact10, "node_seq": _exact10};
 const _exact411: ExactPlan = {"fields": _exact410, "values": _exact2};
-const _exact412: ExactPlan = {"kind": "count", "allowString": true};
-const _exact413: ExactPlan = {"values": _exact412};
-const _exact414: Record<string, ExactPlan> = {"key": _exact0, "lane": _exact0, "entry": _exact0, "card_epoch_ms": _exact8, "delta": _exact413, "reason": _exact0, "pool": _exact0};
-const _exact415: ExactPlan = {"fields": _exact414, "values": _exact2};
-const _exact416: ExactPlan = {"selectHeader": "Idempotency-Key", "absent": _exact411, "present": _exact415};
-const _exact417: ExactOperation = {"responses": _exact409, "jsonBody": true, "body": _exact416};
-const _exact418: Record<string, ExactPlan> = {"history_seq": _exact8, "effective_from": _exact8, "effective_until": _exact4, "amended_at": _exact8, "reason_sha256": _exact0};
-const _exact419: ExactPlan = {"fields": _exact418, "values": _exact2};
-const _exact420: Record<string, ExactPlan> = {"200": _exact419, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact421: Record<string, ExactPlan> = {"lane": _exact0, "class": _exact0, "micro_per_unit": _exact0};
-const _exact422: ExactPlan = {"fields": _exact421, "values": _exact2};
-const _exact423: ExactPlan = {"items": _exact422};
-const _exact424: Record<string, ExactPlan> = {"effective_from": _exact8, "effective_until": _exact4, "reason": _exact0, "per_request_fee": _exact4, "rates": _exact423};
-const _exact425: ExactPlan = {"fields": _exact424, "values": _exact2};
-const _exact426: ExactOperation = {"responses": _exact420, "jsonBody": true, "body": _exact425};
-const _exact427: Record<string, ExactPlan> = {"owner_node": _exact0, "operation_id": _exact0, "body_fingerprint": _exact0, "recovery_version": _exact8, "kind": _exact0, "state": _exact0, "first_sent_at_ms": _exact4, "can_resolve": _exact0};
-const _exact428: ExactPlan = {"fields": _exact427, "values": _exact2};
-const _exact429: ExactPlan = {"items": _exact428};
-const _exact430: Record<string, ExactPlan> = {"items": _exact429, "next_cursor": _exact0};
-const _exact431: ExactPlan = {"fields": _exact430, "values": _exact2};
-const _exact432: Record<string, ExactPlan> = {"200": _exact431, "400": _exact14, "401": _exact14, "403": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact433: ExactPlan = {"kind": "integer", "format": "uint", "nullable": true};
-const _exact434: Record<string, ExactPlan> = {"limit": _exact433, "cursor": _exact0};
-const _exact435: ExactPlan = {"fields": _exact434};
-const _exact436: ExactOperation = {"responses": _exact432, "jsonBody": true, "body": _exact435};
-const _exact437: Record<string, ExactPlan> = {"200": _exact428, "400": _exact14, "401": _exact14, "403": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact438: Record<string, ExactPlan> = {"operation_id": _exact0, "body_fingerprint": _exact0, "recovery_version": _exact8, "verdict": _exact0, "reason": _exact0, "sender_quiesced": _exact0, "backend_quiesced": _exact0};
-const _exact439: ExactPlan = {"fields": _exact438};
-const _exact440: ExactOperation = {"responses": _exact437, "jsonBody": true, "body": _exact439};
-const _exact441: ExactPlan = {"items": _exact4};
-const _exact442: Record<string, ExactPlan> = {"plane": _exact0, "phase": _exact0, "pool": _exact0, "ingress_protocol": _exact0, "count": _exact0, "errors": _exact0, "client_errors": _exact0, "sum_us": _exact0, "bins": _exact0};
+const _exact412: ExactPlan = {"items": _exact411};
+const _exact413: Record<string, ExactPlan> = {"adjustments": _exact0, "bucket": _exact0, "budget": _exact0, "cross_window_transfers": _exact0, "dimension": _exact0, "disputed": _exact0, "drawn": _exact0, "oldest_dispute_age_secs": _exact10, "oldest_open_hold_age_secs": _exact10, "open_dispute_count": _exact10, "open_holds": _exact0, "open_slice_remainders": _exact0, "overdraft_carried_in": _exact0, "overdraft_carried_out": _exact0, "released": _exact0, "scope": _exact0, "settled": _exact0, "unreconciled": _exact0, "window": _exact10};
+const _exact414: ExactPlan = {"fields": _exact413, "values": _exact2};
+const _exact415: ExactPlan = {"items": _exact414};
+const _exact416: Record<string, ExactPlan> = {"backup_watermark": _exact10, "body_hash": _exact0, "body_hash_verifies": _exact0, "checkpoint_seq": _exact10, "heads": _exact412, "node": _exact10, "signed": _exact0, "store_seq_high_water": _exact10, "totals": _exact415, "wall": _exact10};
+const _exact417: ExactPlan = {"fields": _exact416, "values": _exact2};
+const _exact418: ExactPlan = {"items": _exact417};
+const _exact419: Record<string, ExactPlan> = {"checkpoints": _exact418};
+const _exact420: ExactPlan = {"fields": _exact419, "values": _exact2};
+const _exact421: Record<string, ExactPlan> = {"200": _exact420, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact422: ExactOperation = {"responses": _exact421};
+const _exact423: Record<string, ExactPlan> = {"balances": _exact10, "body_hash": _exact0, "cells_read": _exact10, "checkpoint_seq": _exact10, "node": _exact10, "rate_card_version": _exact10, "sealed_at": _exact10};
+const _exact424: ExactPlan = {"fields": _exact423, "values": _exact2, "nullable": true};
+const _exact425: Record<string, ExactPlan> = {"marker": _exact424, "migrated": _exact0};
+const _exact426: ExactPlan = {"fields": _exact425, "values": _exact2};
+const _exact427: Record<string, ExactPlan> = {"200": _exact426, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact428: ExactOperation = {"responses": _exact427};
+const _exact429: Record<string, ExactPlan> = {"from_ms": _exact10, "reason_sha256": _exact0, "until_ms": _exact20};
+const _exact430: ExactPlan = {"fields": _exact429, "values": _exact2, "nullable": true};
+const _exact431: Record<string, ExactPlan> = {"from_ms": _exact10, "until_ms": _exact20};
+const _exact432: ExactPlan = {"fields": _exact431, "values": _exact2};
+const _exact433: ExactPlan = {"items": _exact432};
+const _exact434: Record<string, ExactPlan> = {"node": _exact0, "node_seq": _exact0, "opening": _exact0};
+const _exact435: ExactPlan = {"fields": _exact434, "values": _exact2, "nullable": true};
+const _exact436: Record<string, ExactPlan> = {"class": _exact0, "micro_per_unit": _exact0, "nanos_per_unit": _exact0};
+const _exact437: ExactPlan = {"fields": _exact436, "values": _exact2};
+const _exact438: ExactPlan = {"items": _exact437};
+const _exact439: Record<string, ExactPlan> = {"lane": _exact0, "rate_card_lane": _exact0, "rates": _exact438};
+const _exact440: ExactPlan = {"fields": _exact439, "values": _exact2};
+const _exact441: ExactPlan = {"items": _exact440};
+const _exact442: Record<string, ExactPlan> = {"lanes": _exact441, "plane": _exact0};
 const _exact443: ExactPlan = {"fields": _exact442, "values": _exact2};
 const _exact444: ExactPlan = {"items": _exact443};
-const _exact445: Record<string, ExactPlan> = {"invalid_duration": _exact0, "integer_overflow": _exact0, "series_capacity": _exact0, "boot_nonce_unavailable": _exact0, "histogram_capacity": _exact0, "unregistered_labels": _exact0};
+const _exact445: Record<string, ExactPlan> = {"kind": _exact0, "namespace": _exact0, "rate_card_lane": _exact0, "rates": _exact438};
 const _exact446: ExactPlan = {"fields": _exact445, "values": _exact2};
-const _exact447: Record<string, ExactPlan> = {"process_boot_nonce": _exact0, "uptime_since_start_ms": _exact0, "captured_at_unix_ms": _exact0, "upper_bounds_ms": _exact441, "identities": _exact444, "omitted_identities": _exact0, "truncated": _exact0, "dropped": _exact446};
-const _exact448: ExactPlan = {"fields": _exact447, "values": _exact2};
-const _exact449: Record<string, ExactPlan> = {"200": _exact448, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact450: ExactOperation = {"responses": _exact449};
-const _exact451: Record<string, ExactPlan> = {"key": _exact0, "instance": _exact0, "counterparty": _exact0, "item": _exact0, "state": _exact0, "approved": _exact0, "seen": _exact0};
+const _exact447: ExactPlan = {"items": _exact446};
+const _exact448: Record<string, ExactPlan> = {"per_request_minor": _exact0, "per_session_minor": _exact0, "plane": _exact0};
+const _exact449: ExactPlan = {"fields": _exact448, "values": _exact2};
+const _exact450: ExactPlan = {"items": _exact449};
+const _exact451: Record<string, ExactPlan> = {"cards": _exact444, "measurements": _exact447, "per_request_fee_minor": _exact0, "plane_fees": _exact450};
 const _exact452: ExactPlan = {"fields": _exact451, "values": _exact2};
-const _exact453: ExactPlan = {"items": _exact452};
-const _exact454: Record<string, ExactPlan> = {"keys": _exact453};
-const _exact455: ExactPlan = {"fields": _exact454, "values": _exact2};
-const _exact456: Record<string, ExactPlan> = {"200": _exact455, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact457: ExactOperation = {"responses": _exact456};
-const _exact458: Record<string, ExactPlan> = {"200": _exact452, "400": _exact14, "401": _exact14, "403": _exact14, "404": _exact14, "409": _exact14, "413": _exact14, "429": _exact14, "503": _exact14, "default": _exact14};
-const _exact459: Record<string, ExactPlan> = {"key": _exact0, "expected_digest": _exact0};
-const _exact460: ExactPlan = {"fields": _exact459, "values": _exact2};
-const _exact461: ExactOperation = {"responses": _exact458, "jsonBody": true, "body": _exact460};
-const _exact462: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact8, "lane": _exact0, "provider": _exact0, "priced_nanos": _exact0, "priced_micros": _exact0, "fee_count": _exact8};
+const _exact453: Record<string, ExactPlan> = {"actor": _exact0, "appended_at_ms": _exact10, "author": _exact0, "authored_from_ms": _exact10, "base_key": _exact0, "correction": _exact430, "effective_from_ms": _exact10, "effective_until_ms": _exact20, "entry_id": _exact0, "envelope": _exact0, "in_force": _exact433, "key": _exact0, "migrated_from": _exact435, "rate_card": _exact452, "set_fields": _exact0, "voided": _exact0, "writer_node": _exact0, "written_as": _exact0};
+const _exact454: ExactPlan = {"fields": _exact453, "values": _exact2};
+const _exact455: ExactPlan = {"items": _exact454};
+const _exact456: Record<string, ExactPlan> = {"generation": _exact0, "items": _exact455, "next_cursor": _exact0};
+const _exact457: ExactPlan = {"fields": _exact456, "values": _exact2};
+const _exact458: Record<string, ExactPlan> = {"200": _exact457, "400": _exact7, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact459: ExactOperation = {"responses": _exact458};
+const _exact460: Record<string, ExactPlan> = {"accounted": _exact0, "amount": _exact0, "drawn": _exact0};
+const _exact461: ExactPlan = {"fields": _exact460, "values": _exact2};
+const _exact462: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact10, "lane": _exact0, "ledger_fee_count": _exact10, "legacy_billable_requests": _exact10, "provider": _exact0, "residual": _exact461};
 const _exact463: ExactPlan = {"fields": _exact462, "values": _exact2};
 const _exact464: ExactPlan = {"items": _exact463};
-const _exact465: Record<string, ExactPlan> = {"bucket": _exact0, "dimension": _exact0, "scope": _exact0, "day": _exact8, "lane": _exact0, "refusal": _exact0};
+const _exact465: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact10, "dimension": _exact0, "lane": _exact0, "refusal": _exact0, "scope": _exact0};
 const _exact466: ExactPlan = {"fields": _exact465, "values": _exact2};
 const _exact467: ExactPlan = {"items": _exact466};
-const _exact468: Record<string, ExactPlan> = {"rows": _exact464, "refused": _exact467};
+const _exact468: Record<string, ExactPlan> = {"discrepancies": _exact464, "holds": _exact0, "refused": _exact467};
 const _exact469: ExactPlan = {"fields": _exact468, "values": _exact2};
-const _exact470: Record<string, ExactPlan> = {"200": _exact469, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
+const _exact470: Record<string, ExactPlan> = {"200": _exact469, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
 const _exact471: ExactOperation = {"responses": _exact470};
-const _exact472: Record<string, ExactPlan> = {"node": _exact8, "node_seq": _exact8, "hash": _exact0};
+const _exact472: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact10, "fee_count": _exact10, "lane": _exact0, "priced_micros": _exact0, "priced_nanos": _exact0, "provider": _exact0};
 const _exact473: ExactPlan = {"fields": _exact472, "values": _exact2};
 const _exact474: ExactPlan = {"items": _exact473};
-const _exact475: Record<string, ExactPlan> = {"bucket": _exact0, "dimension": _exact0, "scope": _exact0, "window": _exact8, "budget": _exact0, "drawn": _exact0, "released": _exact0, "settled": _exact0, "open_holds": _exact0, "open_slice_remainders": _exact0, "adjustments": _exact0, "unreconciled": _exact0, "overdraft_carried_in": _exact0, "overdraft_carried_out": _exact0, "cross_window_transfers": _exact0, "disputed": _exact0, "oldest_open_hold_age_secs": _exact8, "open_dispute_count": _exact8, "oldest_dispute_age_secs": _exact8};
+const _exact475: Record<string, ExactPlan> = {"refused": _exact467, "rows": _exact474};
 const _exact476: ExactPlan = {"fields": _exact475, "values": _exact2};
-const _exact477: ExactPlan = {"items": _exact476};
-const _exact478: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "wall": _exact8, "backup_watermark": _exact8, "store_seq_high_water": _exact8, "body_hash": _exact0, "body_hash_verifies": _exact0, "signed": _exact0, "heads": _exact474, "totals": _exact477};
-const _exact479: ExactPlan = {"fields": _exact478, "values": _exact2};
-const _exact480: ExactPlan = {"items": _exact479};
-const _exact481: Record<string, ExactPlan> = {"checkpoints": _exact480};
-const _exact482: ExactPlan = {"fields": _exact481, "values": _exact2};
-const _exact483: Record<string, ExactPlan> = {"200": _exact482, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact484: ExactOperation = {"responses": _exact483};
-const _exact485: Record<string, ExactPlan> = {"accounted": _exact0, "drawn": _exact0, "amount": _exact0};
-const _exact486: ExactPlan = {"fields": _exact485, "values": _exact2};
-const _exact487: Record<string, ExactPlan> = {"bucket": _exact0, "day": _exact8, "lane": _exact0, "provider": _exact0, "residual": _exact486, "ledger_fee_count": _exact8, "legacy_billable_requests": _exact8};
+const _exact477: Record<string, ExactPlan> = {"200": _exact476, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact478: ExactOperation = {"responses": _exact477};
+const _exact479: Record<string, ExactPlan> = {"200": _exact2, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact480: ExactOperation = {"responses": _exact479};
+const _exact481: Record<string, ExactPlan> = {"config_generation": _exact10, "incarnation": _exact0};
+const _exact482: ExactPlan = {"fields": _exact481, "values": _exact2, "nullable": true};
+const _exact483: Record<string, ExactPlan> = {"audit_seq": _exact20, "completed_at": _exact20, "config_generation": _exact20, "idempotency_key": _exact0, "operation_id": _exact0, "principal": _exact0, "received_at": _exact10, "request_sha256": _exact0, "response": _exact2, "result": _exact482, "state": _exact0, "status": _exact0};
+const _exact484: ExactPlan = {"fields": _exact483, "values": _exact2};
+const _exact485: Record<string, ExactPlan> = {"200": _exact484, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact486: ExactOperation = {"responses": _exact485};
+const _exact487: Record<string, ExactPlan> = {"changed": _exact0, "config_version": _exact10, "reset": _exact0};
 const _exact488: ExactPlan = {"fields": _exact487, "values": _exact2};
-const _exact489: ExactPlan = {"items": _exact488};
-const _exact490: Record<string, ExactPlan> = {"holds": _exact0, "discrepancies": _exact489, "refused": _exact467};
-const _exact491: ExactPlan = {"fields": _exact490, "values": _exact2};
-const _exact492: Record<string, ExactPlan> = {"200": _exact491, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact493: ExactOperation = {"responses": _exact492};
-const _exact494: Record<string, ExactPlan> = {"checkpoint_seq": _exact8, "node": _exact8, "sealed_at": _exact8, "body_hash": _exact0, "balances": _exact8, "cells_read": _exact8, "rate_card_version": _exact8};
-const _exact495: ExactPlan = {"fields": _exact494, "values": _exact2, "nullable": true};
-const _exact496: Record<string, ExactPlan> = {"migrated": _exact0, "marker": _exact495};
-const _exact497: ExactPlan = {"fields": _exact496, "values": _exact2};
-const _exact498: Record<string, ExactPlan> = {"200": _exact497, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact499: ExactOperation = {"responses": _exact498};
-const _exact500: Record<string, ExactPlan> = {"200": _exact2, "401": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact501: ExactOperation = {"responses": _exact500};
-const _exact502: Record<string, ExactPlan> = {"seq": _exact8, "hash": _exact0, "signature": _exact0, "key_id": _exact0, "wall": _exact8};
+const _exact489: Record<string, ExactPlan> = {"200": _exact488, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact490: ExactOperation = {"responses": _exact489};
+const _exact491: Record<string, ExactPlan> = {"id": _exact0, "kind": _exact0, "parent": _exact0, "plane": _exact0, "terminal": _exact0, "written_at": _exact10};
+const _exact492: ExactPlan = {"fields": _exact491, "values": _exact2};
+const _exact493: Record<string, ExactPlan> = {"200": _exact492, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact494: Record<string, ExactPlan> = {"body": _exact2, "id": _exact0, "kind": _exact0, "parent": _exact0, "plane": _exact0, "terminal": _exact0};
+const _exact495: ExactPlan = {"fields": _exact494, "values": _exact2};
+const _exact496: ExactOperation = {"responses": _exact493, "jsonBody": true, "body": _exact495};
+const _exact497: Record<string, ExactPlan> = {"consumed": _exact0, "declaring": _exact0, "name": _exact0, "required": _exact0, "selects": _exact0};
+const _exact498: ExactPlan = {"fields": _exact497, "values": _exact2};
+const _exact499: ExactPlan = {"items": _exact498};
+const _exact500: Record<string, ExactPlan> = {"claims": _exact0, "configuration_shape": _exact0, "declaration_availability": _exact0, "declaration_source": _exact0, "host_policy_paths": _exact0, "input_schema_complete": _exact0, "root_keys": _exact0, "root_source": _exact0, "sections": _exact499, "settings_schema_scope": _exact0};
+const _exact501: ExactPlan = {"fields": _exact500, "values": _exact2, "nullable": true};
+const _exact502: Record<string, ExactPlan> = {"compliant": _exact0, "notice": _exact0, "status": _exact0};
 const _exact503: ExactPlan = {"fields": _exact502, "values": _exact2, "nullable": true};
-const _exact504: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "next_seq": _exact8, "head": _exact503};
-const _exact505: ExactPlan = {"fields": _exact504, "values": _exact2};
-const _exact506: Record<string, ExactPlan> = {"200": _exact505, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact507: ExactOperation = {"responses": _exact506};
-const _exact508: Record<string, ExactPlan> = {"hash": _exact0, "signature": _exact0, "key_id": _exact0};
-const _exact509: ExactPlan = {"fields": _exact508};
-const _exact510: ExactPlan = {"items": _exact509};
-const _exact511: ExactPlan = {"fields": _exact251, "values": _exact2};
-const _exact512: ExactPlan = {"items": _exact511};
-const _exact513: Record<string, ExactPlan> = {"ring_from": _exact0, "ring_to": _exact0, "durable_from": _exact0, "durable_from_known": _exact0};
-const _exact514: ExactPlan = {"fields": _exact513, "values": _exact2};
-const _exact515: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "from": _exact8, "to": _exact8, "anchor": _exact503, "records": _exact510, "snapshot_to": _exact0, "semantics": _exact0, "returned_from": _exact0, "returned_to": _exact0, "next_cursor": _exact0, "truncated": _exact0, "complete": _exact0, "incomplete": _exact0, "gaps": _exact512, "retention": _exact514, "scanned_positions": _exact0, "scan_limit": _exact0};
-const _exact516: ExactPlan = {"fields": _exact515, "values": _exact2};
-const _exact517: Record<string, ExactPlan> = {"200": _exact516, "400": _exact14, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact518: ExactOperation = {"responses": _exact517};
-const _exact519: Record<string, ExactPlan> = {"key_id": _exact0, "algorithm": _exact0, "public_key": _exact0};
-const _exact520: ExactPlan = {"fields": _exact519, "values": _exact2};
-const _exact521: ExactPlan = {"items": _exact520};
-const _exact522: Record<string, ExactPlan> = {"recipe": _exact0, "signature_domain": _exact0, "algorithm": _exact0, "keys": _exact521};
-const _exact523: ExactPlan = {"fields": _exact522, "values": _exact2};
-const _exact524: Record<string, ExactPlan> = {"200": _exact523, "401": _exact14, "404": _exact14, "413": _exact14, "503": _exact14, "default": _exact14};
-const _exact525: ExactOperation = {"responses": _exact524};
+const _exact504: Record<string, ExactPlan> = {"key_fingerprint": _exact0, "keys_doc_version": _exact20, "signature_present": _exact0, "verdict": _exact0};
+const _exact505: ExactPlan = {"fields": _exact504, "values": _exact2, "nullable": true};
+const _exact506: Record<string, ExactPlan> = {"active": _exact0, "archive_sha256": _exact0, "configuration": _exact501, "error": _exact0, "file": _exact0, "fips": _exact503, "has_schema": _exact0, "interface_version": _exact0, "loader": _exact0, "name": _exact0, "publisher": _exact0, "schema_error": _exact0, "schema_url": _exact0, "target": _exact0, "trust": _exact505, "type": _exact0, "valid": _exact0, "version": _exact0};
+const _exact507: ExactPlan = {"fields": _exact506, "values": _exact2};
+const _exact508: ExactPlan = {"items": _exact507};
+const _exact509: Record<string, ExactPlan> = {"items": _exact508, "next_cursor": _exact0};
+const _exact510: ExactPlan = {"fields": _exact509, "values": _exact2};
+const _exact511: Record<string, ExactPlan> = {"200": _exact510, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact512: ExactOperation = {"responses": _exact511};
+const _exact513: ExactPlan = {"fields": _exact504, "values": _exact2};
+const _exact514: Record<string, ExactPlan> = {"file": _exact0, "interface_version": _exact0, "name": _exact0, "note": _exact0, "publisher": _exact0, "trust": _exact513, "version": _exact0};
+const _exact515: ExactPlan = {"fields": _exact514, "values": _exact2};
+const _exact516: Record<string, ExactPlan> = {"201": _exact515, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact517: Record<string, ExactPlan> = {"file": _exact0, "tarball_b64": _exact0};
+const _exact518: ExactPlan = {"fields": _exact517, "values": _exact2};
+const _exact519: ExactOperation = {"responses": _exact516, "jsonBody": true, "body": _exact518};
+const _exact520: Record<string, ExactPlan> = {"archive_sha256": _exact0, "configuration": _exact501, "file": _exact0, "kind": _exact0, "name": _exact0, "restart_required_default": _exact0, "schema": _exact2, "schema_error": _exact0, "schema_state": _exact0, "source": _exact0, "trust": _exact513, "version": _exact0};
+const _exact521: ExactPlan = {"fields": _exact520, "values": _exact2};
+const _exact522: Record<string, ExactPlan> = {"200": _exact521, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact523: ExactOperation = {"responses": _exact522, "jsonBody": true, "body": _exact518};
+const _exact524: Record<string, ExactPlan> = {"note": _exact0, "operation_key": _exact0, "plugins": _exact508};
+const _exact525: ExactPlan = {"fields": _exact524, "values": _exact2};
+const _exact526: Record<string, ExactPlan> = {"200": _exact525, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact527: ExactOperation = {"responses": _exact526};
+const _exact528: Record<string, ExactPlan> = {"config_version": _exact10, "file": _exact0, "name": _exact0, "note": _exact0, "publisher": _exact0, "version": _exact0};
+const _exact529: ExactPlan = {"fields": _exact528, "values": _exact2};
+const _exact530: Record<string, ExactPlan> = {"200": _exact529, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact531: Record<string, ExactPlan> = {"expected_archive_sha256": _exact0, "file": _exact0};
+const _exact532: ExactPlan = {"fields": _exact531, "values": _exact2};
+const _exact533: ExactOperation = {"responses": _exact530, "jsonBody": true, "body": _exact532};
+const _exact534: Record<string, ExactPlan> = {"200": _exact521, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact535: ExactOperation = {"responses": _exact534};
+const _exact536: Record<string, ExactPlan> = {"400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact537: ExactOperation = {"responses": _exact536, "bodylessStatuses": [204]};
+const _exact538: Record<string, ExactPlan> = {"n": _exact0, "outcome": _exact0, "reason": _exact0, "target": _exact0, "us": _exact20};
+const _exact539: ExactPlan = {"fields": _exact538, "values": _exact2};
+const _exact540: ExactPlan = {"items": _exact539};
+const _exact541: Record<string, ExactPlan> = {"effective_from": _exact10, "entry_id": _exact0};
+const _exact542: ExactPlan = {"fields": _exact541, "values": _exact2};
+const _exact543: Record<string, ExactPlan> = {"era": _exact542, "lane": _exact0, "priced_by": _exact0, "state": _exact0};
+const _exact544: ExactPlan = {"fields": _exact543, "values": _exact2};
+const _exact545: Record<string, ExactPlan> = {"count": _exact0, "source": _exact0};
+const _exact546: ExactPlan = {"fields": _exact545, "values": _exact2, "nullable": true};
+const _exact547: Record<string, ExactPlan> = {"billed": _exact546, "estimated": _exact0, "floor": _exact0, "rate_high_water": _exact0, "reported": _exact0, "selected": _exact546};
+const _exact548: ExactPlan = {"fields": _exact547, "values": _exact2};
+const _exact549: ExactPlan = {"values": _exact548};
+const _exact550: Record<string, ExactPlan> = {"classes": _exact549, "dispatch": _exact0, "finality": _exact0, "instance": _exact0, "kind": _exact0, "lane": _exact0, "preparation": _exact0, "priced_by": _exact0, "provider": _exact0, "resource": _exact0, "scope": _exact0, "selected_set": _exact0, "transport": _exact0};
+const _exact551: ExactPlan = {"fields": _exact550, "values": _exact2};
+const _exact552: ExactPlan = {"items": _exact551};
+const _exact553: Record<string, ExactPlan> = {"caller_bytes_committed": _exact0, "dispatched": _exact0, "disposition": _exact0, "era": _exact542, "far_end_answered": _exact0, "fee": _exact544, "final_target": _exact0, "logical_preparation": _exact0, "logical_request": _exact0, "partitions": _exact552, "reason": _exact0, "request_set": _exact0, "revision": _exact0, "routing_generation": _exact0, "session_instance": _exact0, "session_lane": _exact0, "session_provider": _exact0, "version": _exact0};
+const _exact554: ExactPlan = {"fields": _exact553, "values": _exact2, "nullable": true};
+const _exact555: Record<string, ExactPlan> = {"audience": _exact0, "ceiling": _exact20, "chain": _exact0, "exp": _exact10, "id": _exact0, "scope_digest": _exact0};
+const _exact556: ExactPlan = {"fields": _exact555, "values": _exact2, "nullable": true};
+const _exact557: Record<string, ExactPlan> = {"body_bytes": _exact10, "reason": _exact0, "state": _exact0};
+const _exact558: ExactPlan = {"fields": _exact557, "values": _exact2, "nullable": true};
+const _exact559: Record<string, ExactPlan> = {"client": _exact0, "issuer": _exact0};
+const _exact560: ExactPlan = {"fields": _exact559, "values": _exact2, "nullable": true};
+const _exact561: Record<string, ExactPlan> = {"class": _exact0, "code": _exact0, "hook": _exact0, "stage": _exact0};
+const _exact562: ExactPlan = {"fields": _exact561, "values": _exact2, "nullable": true};
+const _exact563: Record<string, ExactPlan> = {"queue_us": _exact20, "total_us": _exact20, "ttft_us": _exact20};
+const _exact564: ExactPlan = {"fields": _exact563, "values": _exact2, "nullable": true};
+const _exact565: Record<string, ExactPlan> = {"classes": _exact0, "fee_count": _exact0};
+const _exact566: ExactPlan = {"fields": _exact565, "values": _exact2};
+const _exact567: Record<string, ExactPlan> = {"arrived_at_ms": _exact10, "arrived_at_precision": _exact0, "attempts": _exact540, "attempts_total": _exact0, "attributes": _exact0, "billing": _exact554, "category": _exact0, "content_ref": _exact0, "delegate": _exact556, "delivery": _exact558, "finish": _exact0, "group": _exact0, "hash": _exact0, "instance": _exact0, "key": _exact0, "kind": _exact0, "labels": _exact0, "minted_via": _exact560, "op_class": _exact0, "outcome": _exact0, "priced": _exact0, "priced_by": _exact0, "provider": _exact0, "rate_card_version": _exact0, "reason": _exact562, "schema": _exact0, "seq": _exact0, "spend_micros": _exact0, "status": _exact0, "target": _exact0, "timing": _exact564, "unit": _exact0, "unit_key": _exact0, "usage": _exact566, "user": _exact0};
+const _exact568: ExactPlan = {"fields": _exact567, "values": _exact2};
+const _exact569: ExactPlan = {"items": _exact568};
+const _exact570: Record<string, ExactPlan> = {"deployment_id": _exact0, "node_id": _exact0, "process_boot_nonce": _exact0};
+const _exact571: ExactPlan = {"fields": _exact570, "values": _exact2};
+const _exact572: Record<string, ExactPlan> = {"complete": _exact0, "items": _exact569, "next_cursor": _exact0, "source": _exact571};
+const _exact573: ExactPlan = {"fields": _exact572, "values": _exact2};
+const _exact574: Record<string, ExactPlan> = {"200": _exact573, "400": _exact7, "401": _exact7, "404": _exact7, "410": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact575: Record<string, ExactPlan> = {"from_ms": _exact10, "to_ms": _exact10};
+const _exact576: ExactPlan = {"fields": _exact575};
+const _exact577: ExactOperation = {"responses": _exact574, "query": _exact576};
+const _exact578: ExactOperation = {"responses": _exact64, "streamStatuses": [200], "query": _exact576};
+const _exact579: Record<string, ExactPlan> = {"incarnation_before": _exact0, "note": _exact0, "operation_key": _exact0, "restarting": _exact0};
+const _exact580: ExactPlan = {"fields": _exact579, "values": _exact2};
+const _exact581: Record<string, ExactPlan> = {"202": _exact580, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact582: Record<string, ExactPlan> = {"confirm": _exact0};
+const _exact583: ExactPlan = {"fields": _exact582};
+const _exact584: ExactOperation = {"responses": _exact581, "jsonBody": true, "body": _exact583};
+const _exact585: Record<string, ExactPlan> = {"approved": _exact0, "counterparty": _exact0, "instance": _exact0, "item": _exact0, "key": _exact0, "seen": _exact0, "state": _exact0};
+const _exact586: ExactPlan = {"fields": _exact585, "values": _exact2};
+const _exact587: ExactPlan = {"items": _exact586};
+const _exact588: Record<string, ExactPlan> = {"items": _exact587, "next_cursor": _exact0};
+const _exact589: ExactPlan = {"fields": _exact588, "values": _exact2};
+const _exact590: Record<string, ExactPlan> = {"200": _exact589, "400": _exact7, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact591: ExactOperation = {"responses": _exact590};
+const _exact592: Record<string, ExactPlan> = {"200": _exact586, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "428": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact593: Record<string, ExactPlan> = {"expected_digest": _exact0, "key": _exact0};
+const _exact594: ExactPlan = {"fields": _exact593, "values": _exact2};
+const _exact595: ExactOperation = {"responses": _exact592, "jsonBody": true, "body": _exact594};
+const _exact596: Record<string, ExactPlan> = {"cost": _exact178, "count": _exact182};
+const _exact597: ExactPlan = {"fields": _exact596, "values": _exact2};
+const _exact598: ExactPlan = {"values": _exact597};
+const _exact599: Record<string, ExactPlan> = {"classes": _exact598, "id": _exact0, "name": _exact0, "requests": _exact10, "spend_micros": _exact178};
+const _exact600: ExactPlan = {"fields": _exact599, "values": _exact2};
+const _exact601: ExactPlan = {"items": _exact600};
+const _exact602: Record<string, ExactPlan> = {"attributes": _exact0, "classes": _exact598, "member": _exact0, "provider": _exact0, "requests": _exact10, "spend_micros": _exact178};
+const _exact603: ExactPlan = {"fields": _exact602, "values": _exact2};
+const _exact604: ExactPlan = {"items": _exact603};
+const _exact605: Record<string, ExactPlan> = {"accounting_time": _exact0, "counts": _exact0, "destination": _exact0, "group": _exact0, "instance": _exact0, "key_id": _exact0, "rated_subject": _exact0, "serving_subject": _exact0, "spend_micros": _exact0};
+const _exact606: ExactPlan = {"fields": _exact605, "values": _exact2};
+const _exact607: ExactPlan = {"items": _exact606};
+const _exact608: Record<string, ExactPlan> = {"classes": _exact598, "requests": _exact10, "spend_micros": _exact178};
+const _exact609: ExactPlan = {"fields": _exact608, "values": _exact2, "nullable": true};
+const _exact610: ExactPlan = {"fields": _exact608, "values": _exact2};
+const _exact611: Record<string, ExactPlan> = {"end": _exact10, "start": _exact10};
+const _exact612: ExactPlan = {"fields": _exact611, "values": _exact2};
+const _exact613: Record<string, ExactPlan> = {"as_of": _exact10, "by_key": _exact601, "by_key_truncated": _exact0, "by_member": _exact604, "currency": _exact0, "observations": _exact607, "others": _exact609, "rate_card_version": _exact0, "total": _exact610, "window": _exact612};
+const _exact614: ExactPlan = {"fields": _exact613, "values": _exact2};
+const _exact615: Record<string, ExactPlan> = {"200": _exact614, "400": _exact7, "401": _exact7, "403": _exact7, "409": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact616: ExactOperation = {"responses": _exact615};
+const _exact617: Record<string, ExactPlan> = {"checkpoint_seq": _exact10, "node": _exact10, "wall": _exact10};
+const _exact618: ExactPlan = {"fields": _exact617, "values": _exact2, "nullable": true};
+const _exact619: Record<string, ExactPlan> = {"book_verified": _exact0, "checkpoints": _exact10, "discrepancies": _exact10, "findings": _exact0, "identity_holds": _exact0, "ok": _exact0, "since": _exact618};
+const _exact620: ExactPlan = {"fields": _exact619, "values": _exact2};
+const _exact621: Record<string, ExactPlan> = {"200": _exact620, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact622: ExactOperation = {"responses": _exact621};
+const _exact623: Record<string, ExactPlan> = {"expires_at": _exact20, "id": _exact0, "kind": _exact0, "provider": _exact0};
+const _exact624: ExactPlan = {"fields": _exact623, "values": _exact2};
+const _exact625: Record<string, ExactPlan> = {"limit": _exact0, "remaining": _exact0, "window_s": _exact10};
+const _exact626: ExactPlan = {"fields": _exact625, "values": _exact2};
+const _exact627: Record<string, ExactPlan> = {"config": _exact626, "crud": _exact626, "plugin_inspect": _exact626, "read": _exact626};
+const _exact628: ExactPlan = {"fields": _exact627, "values": _exact2};
+const _exact629: Record<string, ExactPlan> = {"credential": _exact624, "principal": _exact0, "rate": _exact628, "require_if_match": _exact0, "scope": _exact0, "verbs": _exact0, "verbs_all": _exact0};
+const _exact630: ExactPlan = {"fields": _exact629, "values": _exact2};
+const _exact631: Record<string, ExactPlan> = {"200": _exact630, "401": _exact7, "413": _exact7, "503": _exact7, "default": _exact7};
+const _exact632: ExactOperation = {"responses": _exact631};
+const _exact633: Record<string, ExactPlan> = {"fingerprint": _exact0, "key": _exact0, "member": _exact0, "state": _exact0};
+const _exact634: ExactPlan = {"fields": _exact633, "values": _exact2};
+const _exact635: Record<string, ExactPlan> = {"200": _exact634, "400": _exact7, "401": _exact7, "403": _exact7, "404": _exact7, "409": _exact7, "413": _exact7, "429": _exact7, "503": _exact7, "default": _exact7};
+const _exact636: Record<string, ExactPlan> = {"fingerprint": _exact0};
+const _exact637: ExactPlan = {"fields": _exact636, "values": _exact2};
+const _exact638: ExactOperation = {"responses": _exact635, "jsonBody": true, "body": _exact637};
+const _exact639: Record<string, ExactPlan> = {};
+const _exact640: ExactOperation = {"responses": _exact639, "textErrorStatuses": [503], "textSuccess": {"200":["ok"]}};
+const _exact641: ExactOperation = {"responses": _exact639, "textSuccess": {"200":["ok"]}};
+const _exact642: Record<string, ExactPlan> = {"count": _exact0, "le": _exact0};
+const _exact643: ExactPlan = {"fields": _exact642, "values": _exact2};
+const _exact644: ExactPlan = {"items": _exact643};
+const _exact645: Record<string, ExactPlan> = {"labels": _exact0, "name": _exact0, "value": _exact0, "buckets": _exact644, "count": _exact0, "sum": _exact0};
+const _exact646: ExactPlan = {"fields": _exact645, "values": _exact2};
+const _exact647: ExactPlan = {"items": _exact646};
+const _exact648: Record<string, ExactPlan> = {"help": _exact0, "labels": _exact0, "name": _exact0, "owner": _exact0, "series": _exact647, "type": _exact0};
+const _exact649: ExactPlan = {"fields": _exact648, "values": _exact2};
+const _exact650: ExactPlan = {"items": _exact649};
+const _exact651: Record<string, ExactPlan> = {"cursor": _exact0, "families": _exact650};
+const _exact652: ExactPlan = {"fields": _exact651, "values": _exact2};
+const _exact653: Record<string, ExactPlan> = {"200": _exact652, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact654: ExactOperation = {"responses": _exact653, "jsonOrTextStatuses": [200]};
 
-export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = ClientOptions<TData, ThrowOnError> & {
+export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Omit<ClientOptions<TData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" } & {
     /**
      * You can provide a client instance returned by `createClient()` instead of
      * individual options. This might be also useful if you want to implement a
@@ -549,323 +678,13 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 };
 
 /**
- * Version, compiled-in plugin proof, uptime, topology
- */
-export const getApiV1AdminInfo = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminInfoData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact16);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminInfoResponse, GetApiV1AdminInfoError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/info',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact16, exactOptions);
-};
-
-/**
- * Pool topology (members + weights). ?detail=true inlines live member status (one call, no N+1)
- */
-export const getApiV1AdminPools = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminPoolsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact27);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPoolsResponse, GetApiV1AdminPoolsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/pools',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact27, exactOptions);
-};
-
-/**
- * Model lanes + upstream providers
- */
-export const getApiV1AdminModels = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminModelsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact34);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminModelsResponse, GetApiV1AdminModelsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/models',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact34, exactOptions);
-};
-
-/**
- * Distinct providers + lane counts
- */
-export const getApiV1AdminProviders = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminProvidersData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact41);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminProvidersResponse, GetApiV1AdminProvidersError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/providers',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact41, exactOptions);
-};
-
-/**
- * Hook registry (definitions)
- */
-export const getApiV1AdminHooks = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminHooksData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact50);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksResponse, GetApiV1AdminHooksError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact50, exactOptions);
-};
-
-/**
- * Register (or replace) a hook at runtime, live immediately
- */
-export const postApiV1AdminHooks = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminHooksData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact56);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminHooksResponse, PostApiV1AdminHooksError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact56, exactOptions);
-};
-
-/**
- * Group registry: the limit tree (parent chain, limits, child_default budget template)
- */
-export const getApiV1AdminGroups = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminGroupsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact66);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsResponse, GetApiV1AdminGroupsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact66, exactOptions);
-};
-
-/**
- * Create (or replace) a group at runtime, live immediately (upsert)
- */
-export const postApiV1AdminGroups = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminGroupsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact77);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminGroupsResponse, PostApiV1AdminGroupsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact77, exactOptions);
-};
-
-/**
- * Plugin catalog by type (compiled-in + external + dynamic-library)
- */
-export const getApiV1AdminPlugins = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact89);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsResponse, GetApiV1AdminPluginsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact89, exactOptions);
-};
-
-/**
- * Install a dynamic-library store plugin: upload the library (base64) + optional signed manifest; the engine RE-VERIFIES against the running trust posture, validates the store ABI, and writes it atomically into the plugins directory. Takes effect on the next store (re)load
- */
-export const postApiV1AdminPlugins = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact95);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsResponse, PostApiV1AdminPluginsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact95, exactOptions);
-};
-
-/**
- * Ingress auth chain + upstream-credential mode
- */
-export const getApiV1AdminAuth = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuthData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact99);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuthResponse, GetApiV1AdminAuthError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/auth',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact99, exactOptions);
-};
-
-/**
  * Admin-plane auth config (the admin surface guard)
  */
-export const getApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAdminAuthData, ThrowOnError>) => {
+export const getApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAdminAuthData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact103);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAdminAuthResponse, GetApiV1AdminAdminAuthError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact9);
+    return withExactResponse<Client, GetApiV1AdminAdminAuthResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAdminAuthResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -878,21 +697,17 @@ export const getApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(opt
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact103, exactOptions);
+    }), _exact9, exactOptions, exactRequest.fetch, "GET /api/v1/admin/admin-auth");
 };
 
 /**
- * Replace the admin_auth chain at runtime, dry-run guarded (the calling credentials must hold full scope under the NEW chain, else 409). Live until the next reload/restart
+ * Replace the admin_auth chain at runtime, dry-run guarded (the calling credentials must still pass under the NEW chain, else 409). Live until the next reload/restart
  */
-export const putApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAdminAuthData, ThrowOnError>) => {
+export const putApiV1AdminAdminAuth = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAdminAuthData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact109);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAdminAuthResponse, PutApiV1AdminAdminAuthError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact16);
+    return withExactResponse<Client, PutApiV1AdminAdminAuthResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAdminAuthResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -908,75 +723,17 @@ export const putApiV1AdminAdminAuth = <ThrowOnError extends boolean = false>(opt
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact109, exactOptions);
-};
-
-/**
- * Metering: current UTC-day bucket ({window, as_of, currency, total, by_model, by_key}), raw token split + derived spend_micros
- */
-export const getApiV1AdminUsage = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminUsageData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact131);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminUsageResponse, GetApiV1AdminUsageError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/usage',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact131, exactOptions);
-};
-
-/**
- * Effective running config snapshot (redacted)
- */
-export const getApiV1AdminConfig = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact141);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigResponse, GetApiV1AdminConfigError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact141, exactOptions);
+    }), _exact16, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/admin-auth");
 };
 
 /**
  * Admin audit log: every mutation with its outcome (newest first). Page: ?limit=, ?cursor=; returns {items, next_cursor}
  */
-export const getApiV1AdminAudit = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditData, ThrowOnError>) => {
+export const getApiV1AdminAudit = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact148);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditResponse, GetApiV1AdminAuditError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact27);
+    return withExactResponse<Client, GetApiV1AdminAuditResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -989,1449 +746,136 @@ export const getApiV1AdminAudit = <ThrowOnError extends boolean = false>(options
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact148, exactOptions);
+    }), _exact27, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit");
 };
 
 /**
- * Config version history (newest first; id/ts/principal/summary). Page: ?limit=, ?cursor=; returns {items, next_cursor}
+ * The audit record chain's tip: position, digest, signature, key identifier and clock
+ * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminConfigVersions = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigVersionsData, ThrowOnError>) => {
+export const getApiV1AdminAuditHead = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact155);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsResponse, GetApiV1AdminConfigVersionsError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact33);
+    return withExactResponse<Client, GetApiV1AdminAuditHeadResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/config/versions',
+        url: '/api/v1/admin/audit/head',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact155, exactOptions);
+    }), _exact33, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/head");
 };
 
 /**
- * This OpenAPI 3.1 document
+ * The public keys the audit chain is signed with
+ * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminOpenapiJson = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminOpenapiJsonData, ThrowOnError>) => {
+export const getApiV1AdminAuditKeys = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact157);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOpenapiJsonResponse, GetApiV1AdminOpenapiJsonError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact40);
+    return withExactResponse<Client, GetApiV1AdminAuditKeysResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/openapi.json',
+        url: '/api/v1/admin/audit/keys',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact157, exactOptions);
+    }), _exact40, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/keys");
 };
 
 /**
- * Every `identity-providers:` DEFINITION (the 1.5.3 named-definition map: name -> {module, settings, ...}, referenced by bare name). Secrets are never projected
+ * Audit records by position, each with every field its digest was taken over
+ * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
  */
-export const getApiV1AdminIdentityProviders = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminIdentityProvidersData, ThrowOnError>) => {
+export const getApiV1AdminAuditRange = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact63);
+    return withExactResponse<Client, GetApiV1AdminAuditRangeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/audit/range',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact63, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/range");
+};
+
+/**
+ * The admin audit log as a live event stream
+ * Every row `GET /audit` serves, of one chain, in `seq` order, as each is appended: event `audit`, `data` an `AuditEntry`, `id` the row's position. With no `Last-Event-ID` the stream starts at the oldest retained row. The grant that admits `GET /audit` admits it, and no other. Each event is `id`, `event` and one `data` line of compact JSON. With nothing to send for 30 seconds the stream writes a `:` comment line. At most one page is queued ahead of the reader; a reader that takes no event for 30 seconds while that page is full is sent a `close` event (`reason` `slow_reader`) and the stream ends. A stream also ends with a `close` event when the node drains (`draining`), when the chain does not answer (`unavailable`) or when its position is no longer retained (`cursor_expired`). Reconnect with `Last-Event-ID` to read on.
+ */
+export const getApiV1AdminAuditStream = async <ThrowOnError extends boolean = false>(...[options]: [options?: Omit<Options<GetApiV1AdminAuditStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminIdentityProvidersResponse, GetApiV1AdminIdentityProvidersError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact65);
+    return withExactResponse<Client, GetApiV1AdminAuditStreamResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditStreamResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/identity-providers',
+        url: '/api/v1/admin/audit/stream',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
-        parseAs: 'text',
-    }), _exact164, exactOptions);
+        parseAs: 'stream',
+    }), _exact65, exactOptions, exactRequest.fetch, "GET /api/v1/admin/audit/stream");
 };
 
 /**
- * Remove one `identity-providers:` definition, refused while another config section still references it by bare name
+ * Ingress auth chain + upstream-credential mode
  */
-export const deleteApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminIdentityProvidersByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminIdentityProvidersByNameResponse, DeleteApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/identity-providers/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact166, exactOptions);
-};
-
-/**
- * One `identity-providers:` definition
- */
-export const getApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminIdentityProvidersByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminIdentityProvidersByNameResponse, GetApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/identity-providers/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact172, exactOptions);
-};
-
-/**
- * Create or REPLACE one `identity-providers:` definition (upsert), persisted to the config overlay and applied by an atomic config swap. Boot-bound changes are reported in `reload_to_apply`; export instance membership, module and streams/fields projections require restart for push delivery, while existing same-module settings refresh live. A base-config-defined entry is 409 (edit config.yaml); RAISING `max_admin_scope` is refused outright (the trust ceiling is operator file policy)
- */
-export const putApiV1AdminIdentityProvidersByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminIdentityProvidersByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminIdentityProvidersByNameResponse, PutApiV1AdminIdentityProvidersByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/identity-providers/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact174, exactOptions);
-};
-
-/**
- * Change ONLY the opaque `settings:` bag of one `identity-providers:` definition. Supply exactly one mode: `settings` replaces the whole bag (legacy); `edit` has `set` complete top-level values and `remove` key names, preserving omitted settings including secrets. A key cannot occur in both set and remove; null is a value. Other definition fields are unchanged
- */
-export const patchApiV1AdminIdentityProvidersByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminIdentityProvidersByNameSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminIdentityProvidersByNameSettingsResponse, PatchApiV1AdminIdentityProvidersByNameSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/identity-providers/{name}/settings',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact180, exactOptions);
-};
-
-/**
- * Every `export:` DEFINITION (the 1.5.3 named-definition map: name -> {module, settings, ...}, referenced by bare name). Secrets are never projected
- */
-export const getApiV1AdminExport = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminExportData, ThrowOnError>) => {
+export const getApiV1AdminAuth = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminAuthData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminExportResponse, GetApiV1AdminExportError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact69);
+    return withExactResponse<Client, GetApiV1AdminAuthResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuthResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/export',
+        url: '/api/v1/admin/auth',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact164, exactOptions);
-};
-
-/**
- * Remove one `export:` definition, refused while another config section still references it by bare name
- */
-export const deleteApiV1AdminExportByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminExportByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact184);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminExportByNameResponse, DeleteApiV1AdminExportByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/export/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact184, exactOptions);
-};
-
-/**
- * One `export:` definition
- */
-export const getApiV1AdminExportByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminExportByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminExportByNameResponse, GetApiV1AdminExportByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/export/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact172, exactOptions);
-};
-
-/**
- * Create or REPLACE one `export:` definition (upsert), persisted to the config overlay and applied by an atomic config swap. Boot-bound changes are reported in `reload_to_apply`; export instance membership, module and streams/fields projections require restart for push delivery, while existing same-module settings refresh live. A base-config-defined entry is 409 (edit config.yaml)
- */
-export const putApiV1AdminExportByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminExportByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminExportByNameResponse, PutApiV1AdminExportByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/export/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact174, exactOptions);
-};
-
-/**
- * Change ONLY the opaque `settings:` bag of one `export:` definition. Supply exactly one mode: `settings` replaces the whole bag (legacy); `edit` has `set` complete top-level values and `remove` key names, preserving omitted settings including secrets. A key cannot occur in both set and remove; null is a value. Other definition fields are unchanged
- */
-export const patchApiV1AdminExportByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminExportByNameSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminExportByNameSettingsResponse, PatchApiV1AdminExportByNameSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/export/{name}/settings',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact180, exactOptions);
-};
-
-/**
- * Every `tools:` DEFINITION (the 1.5.3 named-definition map: name -> {module, settings, ...}, referenced by bare name). Secrets are never projected
- */
-export const getApiV1AdminTools = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminToolsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsResponse, GetApiV1AdminToolsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact164, exactOptions);
-};
-
-/**
- * Remove one `tools:` definition, refused while another config section still references it by bare name
- */
-export const deleteApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminToolsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminToolsByNameResponse, DeleteApiV1AdminToolsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact166, exactOptions);
-};
-
-/**
- * One `tools:` definition
- */
-export const getApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminToolsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsByNameResponse, GetApiV1AdminToolsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact172, exactOptions);
-};
-
-/**
- * Create or REPLACE one `tools:` definition (upsert), persisted to the config overlay and applied by an atomic config swap. Boot-bound changes are reported in `reload_to_apply`; export instance membership, module and streams/fields projections require restart for push delivery, while existing same-module settings refresh live. A base-config-defined entry is 409 (edit config.yaml)
- */
-export const putApiV1AdminToolsByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminToolsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminToolsByNameResponse, PutApiV1AdminToolsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact174, exactOptions);
-};
-
-/**
- * Change ONLY the opaque `settings:` bag of one `tools:` definition. Supply exactly one mode: `settings` replaces the whole bag (legacy); `edit` has `set` complete top-level values and `remove` key names, preserving omitted settings including secrets. A key cannot occur in both set and remove; null is a value. Other definition fields are unchanged
- */
-export const patchApiV1AdminToolsByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminToolsByNameSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminToolsByNameSettingsResponse, PatchApiV1AdminToolsByNameSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}/settings',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact180, exactOptions);
-};
-
-/**
- * Every `agents:` DEFINITION (the 1.5.3 named-definition map: name -> {module, settings, ...}, referenced by bare name). Secrets are never projected
- */
-export const getApiV1AdminAgents = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAgentsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact164);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAgentsResponse, GetApiV1AdminAgentsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact164, exactOptions);
-};
-
-/**
- * Remove one `agents:` definition, refused while another config section still references it by bare name
- */
-export const deleteApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminAgentsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminAgentsByNameResponse, DeleteApiV1AdminAgentsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact166, exactOptions);
-};
-
-/**
- * One `agents:` definition
- */
-export const getApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAgentsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact172);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAgentsByNameResponse, GetApiV1AdminAgentsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact172, exactOptions);
-};
-
-/**
- * Create or REPLACE one `agents:` definition (upsert), persisted to the config overlay and applied by an atomic config swap. Boot-bound changes are reported in `reload_to_apply`; export instance membership, module and streams/fields projections require restart for push delivery, while existing same-module settings refresh live. A base-config-defined entry is 409 (edit config.yaml)
- */
-export const putApiV1AdminAgentsByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminAgentsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact174);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminAgentsByNameResponse, PutApiV1AdminAgentsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact174, exactOptions);
-};
-
-/**
- * Change ONLY the opaque `settings:` bag of one `agents:` definition. Supply exactly one mode: `settings` replaces the whole bag (legacy); `edit` has `set` complete top-level values and `remove` key names, preserving omitted settings including secrets. A key cannot occur in both set and remove; null is a value. Other definition fields are unchanged
- */
-export const patchApiV1AdminAgentsByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminAgentsByNameSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact180);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminAgentsByNameSettingsResponse, PatchApiV1AdminAgentsByNameSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents/{name}/settings',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact180, exactOptions);
-};
-
-/**
- * Re-scan the plugins directory and report the reconciled dynamic-library inventory (the sibling of config/reload). A store change takes effect on the next store (re)load
- */
-export const postApiV1AdminPluginsReload = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminPluginsReloadData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact188);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsReloadResponse, PostApiV1AdminPluginsReloadError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins/reload',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact188, exactOptions);
-};
-
-/**
- * EXPLICIT, authenticated, audited rollback of a plugin to a PRIOR version (1.5.0). Validates the target artifact (structure + trust) with the anti-downgrade floor lowered to EXACTLY the target's own version; a lower or untrusted artifact still fails (a rollback authenticates the OPERATOR, never the bytes). Persists the version pin to the overlay (survives restart) and hot-swaps via the same rebuild-and-swap path as plugins/reload
- */
-export const postApiV1AdminPluginsRollback = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsRollbackData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact194);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsRollbackResponse, PostApiV1AdminPluginsRollbackError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins/rollback',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact194, exactOptions);
-};
-
-/**
- * Remove a dynamic-library plugin (library + manifest sidecar) from the plugins directory. A loaded store keeps running until the next store (re)load
- */
-export const deleteApiV1AdminPluginsByFile = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminPluginsByFileData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminPluginsByFileResponse, DeleteApiV1AdminPluginsByFileError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins/{file}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact166, exactOptions);
-};
-
-/**
- * The plugin settings JSON Schema for every kind. source=installed_archive reads the named disk artifact, optionally fenced by expected_archive_sha256; it never substitutes a loaded generation. source=linked_statement reads a linked plane/transport declaration cached during startup. Without source, resolve the loaded module by name or alias, then the linked declaration cache. Canonical Statement first, legacy manifest field only when the Statement carries no schema. Dropped plugins are read from the signed manifest without opening the library; linked plugins publish their Statement. `hook` plugins keep the live describe-proxy behavior when describe answers (source: describe); a loaded hook whose describe answers null falls back server-side to the manifest baseline (source: manifest)
- */
-export const getApiV1AdminPluginsByFileSchema = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsByFileSchemaData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact198);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsByFileSchemaResponse, GetApiV1AdminPluginsByFileSchemaError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins/{file}/schema',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact198, exactOptions);
-};
-
-/**
- * Remove a hook at runtime, live immediately
- */
-export const deleteApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameResponse, DeleteApiV1AdminHooksByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact166, exactOptions);
-};
-
-/**
- * One hook definition
- */
-export const getApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact200);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameResponse, GetApiV1AdminHooksByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact200, exactOptions);
-};
-
-/**
- * Replace an overlay hook definition, live immediately (grants immutable)
- */
-export const putApiV1AdminHooksByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact204);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameResponse, PutApiV1AdminHooksByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact204, exactOptions);
-};
-
-/**
- * Remove an overlay group at runtime, live immediately
- */
-export const deleteApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminGroupsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact166);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminGroupsByNameResponse, DeleteApiV1AdminGroupsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact166, exactOptions);
-};
-
-/**
- * One group definition (parent, enabled, limits, child_default)
- */
-export const getApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact206);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameResponse, GetApiV1AdminGroupsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact206, exactOptions);
-};
-
-/**
- * Partial update: change only the fields present (e.g. raise a budget, freeze a group)
- */
-export const patchApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminGroupsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact211);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminGroupsByNameResponse, PatchApiV1AdminGroupsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact211, exactOptions);
-};
-
-/**
- * Replace an overlay group definition, live immediately (limits rebuilt)
- */
-export const putApiV1AdminGroupsByName = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminGroupsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact214);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminGroupsByNameResponse, PutApiV1AdminGroupsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups/{name}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact214, exactOptions);
-};
-
-/**
- * Live per-member status of one pool (breaker/concurrency/latency)
- */
-export const getApiV1AdminPoolsByName = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPoolsByNameData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact216);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPoolsByNameResponse, GetApiV1AdminPoolsByNameError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/pools/{name}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact216, exactOptions);
-};
-
-/**
- * The group's derived current-window usage per (window, pool) enforcement bucket vs its caps: the self-service dashboard read (spend derives from the token ledger x the CURRENT rate card at read time)
- */
-export const getApiV1AdminGroupsByNameUsage = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameUsageData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact224);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameUsageResponse, GetApiV1AdminGroupsByNameUsageError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/groups/{name}/usage',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact224, exactOptions);
-};
-
-/**
- * Fetch a registered MCP server's LIVE tool list, hash it, and record the observation. Approves nothing: adopting what was seen is a separate operator act
- */
-export const postApiV1AdminToolsByNameConnect = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminToolsByNameConnectData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact231);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminToolsByNameConnectResponse, PostApiV1AdminToolsByNameConnectError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}/connect',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact231, exactOptions);
-};
-
-/**
- * The changes queue for one MCP server, derived from the LAST observation. Contacts nothing
- */
-export const getApiV1AdminToolsByNameChanges = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminToolsByNameChangesData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact233);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsByNameChangesResponse, GetApiV1AdminToolsByNameChangesError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}/changes',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact233, exactOptions);
-};
-
-/**
- * Whether one MCP server currently serves, and why not when it does not
- */
-export const getApiV1AdminToolsByNameHealth = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminToolsByNameHealthData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact237);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminToolsByNameHealthResponse, GetApiV1AdminToolsByNameHealthError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/tools/{name}/health',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact237, exactOptions);
-};
-
-/**
- * Fetch a registered agent's card, verify it against the operator's out-of-band root, and report the fingerprint. Approves nothing; the card it verified is recorded as the agent's card records, which an instance opened again serves from
- */
-export const postApiV1AdminAgentsByNameConnect = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAgentsByNameConnectData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact241);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAgentsByNameConnectResponse, PostApiV1AdminAgentsByNameConnectError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents/{name}/connect',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact241, exactOptions);
-};
-
-/**
- * Lock a registered agent to the card fingerprint the operator has SEEN. The card is re-fetched and re-verified, and an approval naming any other fingerprint is refused
- */
-export const postApiV1AdminAgentsByNameApprove = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAgentsByNameApproveData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact244);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAgentsByNameApproveResponse, PostApiV1AdminAgentsByNameApproveError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/agents/{name}/approve',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact244, exactOptions);
-};
-
-/**
- * Best-effort hook transport reachability
- */
-export const getApiV1AdminHooksByNameHealth = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameHealthData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact248);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameHealthResponse, GetApiV1AdminHooksByNameHealthError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}/health',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact248, exactOptions);
-};
-
-/**
- * Structured hook-surface diff between two retained versions
- */
-export const getApiV1AdminConfigDiff = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact256);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, GetApiV1AdminConfigDiffError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/diff',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact256, exactOptions);
-};
-
-/**
- * One retained config version, with its hook-surface snapshot
- */
-export const getApiV1AdminConfigVersionsByV = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact261);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, GetApiV1AdminConfigVersionsByVError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/versions/{v}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact261, exactOptions);
-};
-
-/**
- * Push an opaque settings map to the running hook; COMMIT ON ACK
- */
-export const patchApiV1AdminHooksByNameSettings = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact263);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, PatchApiV1AdminHooksByNameSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}/settings',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact263, exactOptions);
-};
-
-/**
- * The hook's self-described settings JSON Schema (describe proxy)
- */
-export const getApiV1AdminHooksByNameSchema = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact267);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, GetApiV1AdminHooksByNameSchemaError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}/schema',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact267, exactOptions);
-};
-
-/**
- * The hook's OBSERVED state, live-queried: running settings + version (vs busbar's desired copy, with a drift verdict) and self-reported metrics. reported=null when the hook doesn't answer (fail-open)
- */
-export const getApiV1AdminHooksByNameStatus = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact276);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, GetApiV1AdminHooksByNameStatusError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/hooks/{name}/status',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact276, exactOptions);
-};
-
-/**
- * Apply a full config from the request body, atomically (live until next reload/restart; health preserved by lane identity)
- */
-export const postApiV1AdminConfigApply = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact282);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, PostApiV1AdminConfigApplyError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/apply',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact282, exactOptions);
-};
-
-/**
- * Re-read config.yaml/providers.yaml from disk and apply atomically (health state preserved by lane identity)
- */
-export const postApiV1AdminConfigReload = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact286);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, PostApiV1AdminConfigReloadError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/reload',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact286, exactOptions);
-};
-
-/**
- * Restart busbar to apply the restart-scoped settings (listen, admin_listen, tls, admin_tls, admin_require_mtls, store). Drains first; the supervisor brings it back
- */
-export const postApiV1AdminRestart = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminRestartData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact292);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, PostApiV1AdminRestartError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/restart',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact292, exactOptions);
-};
-
-/**
- * Read the API-set single-value config overlay (root section: listen/tls/rate_card/store/security/limits/…), only the operator's overrides; base config.yaml stands for the rest
- */
-export const getApiV1AdminConfigSettings = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact296);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, GetApiV1AdminConfigSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/settings',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact296, exactOptions);
-};
-
-/**
- * SET any single-value config section durably (1.5.0 full-config coverage): partial RootSettings merged onto the overlay, re-resolved + validated, swapped in. rate_card/per_request_fee/security/limits/… go live; listen/tls/admin_listen/admin_tls/admin_require_mtls/store are stored + flagged restart-to-apply (bound once at start / store reused across a hot reload). NEVER writes config.yaml
- */
-export const putApiV1AdminConfigSettings = <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact305);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, PutApiV1AdminConfigSettingsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/settings',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact305, exactOptions);
+    }), _exact69, exactOptions, exactRequest.fetch, "GET /api/v1/admin/auth");
 };
 
 /**
  * Flush the credential cache: one module's partition (`{module}`) or everything (empty body). Instant revocation of the cached-allow window
  */
-export const postApiV1AdminAuthCacheFlush = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>) => {
+export const postApiV1AdminAuthCacheFlush = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminAuthCacheFlushData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact311);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, PostApiV1AdminAuthCacheFlushError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact76);
+    return withExactResponse<Client, PostApiV1AdminAuthCacheFlushResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAuthCacheFlushResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -2447,475 +891,18 @@ export const postApiV1AdminAuthCacheFlush = <ThrowOnError extends boolean = fals
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact311, exactOptions);
-};
-
-/**
- * Restore a retained version's hook surface (re-validated; a NEW version)
- */
-export const postApiV1AdminConfigRollback = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact317);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, PostApiV1AdminConfigRollbackError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/rollback',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact317, exactOptions);
-};
-
-/**
- * DISCARD a section's overlay mutations and revert it to base config.yaml (section ∈ groups|hooks|root|plugin_versions|identity-providers|export|tools|agents). Per-section reset: the OTHER sections' overlay survives. A NEW config version; an already-empty section is an idempotent no-op (changed:false)
- */
-export const deleteApiV1AdminOverlayBySection = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact321);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, DeleteApiV1AdminOverlayBySectionError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/overlay/{section}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact321, exactOptions);
-};
-
-/**
- * Dry-run validate a proposed config
- */
-export const postApiV1AdminConfigValidate = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact325);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, PostApiV1AdminConfigValidateError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/config/validate',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact325, exactOptions);
-};
-
-/**
- * Stateless read-only preview of a candidate plugin tarball: verify its signature, parse its manifest, and report its settings schema WITHOUT installing anything
- */
-export const postApiV1AdminPluginsInspect = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact327);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, PostApiV1AdminPluginsInspectError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plugins/inspect',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact327, exactOptions);
-};
-
-/**
- * List virtual keys (metadata only; never secrets). Filters: ?enabled=, ?prefix=, ?group= (keys bound to a group; a `user:<sub>` leaf's keys are one person's). Paginate: ?limit=, ?cursor= (opaque)
- */
-export const getApiV1AdminKeys = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminKeysData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact334);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, GetApiV1AdminKeysError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact334, exactOptions);
-};
-
-/**
- * Mint a virtual key. The secret is returned EXACTLY once. Honors an `Idempotency-Key` header (per-principal ~10min replay)
- */
-export const postApiV1AdminKeys = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact340);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, PostApiV1AdminKeysError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact340, exactOptions);
-};
-
-/**
- * Revoke a key: it stops resolving immediately. Optional `If-Match` (the key's ETag)
- */
-export const deleteApiV1AdminKeysById = <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact344);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, DeleteApiV1AdminKeysByIdError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys/{id}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact344, exactOptions);
-};
-
-/**
- * One key's metadata + `ETag` (never the secret/hash)
- */
-export const getApiV1AdminKeysById = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact346);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, GetApiV1AdminKeysByIdError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys/{id}',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact346, exactOptions);
-};
-
-/**
- * Enable/disable a key or rebind its group. Optional `If-Match` for optimistic concurrency
- */
-export const patchApiV1AdminKeysById = <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact350);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, PatchApiV1AdminKeysByIdError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys/{id}',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact350, exactOptions);
-};
-
-/**
- * Current-window usage for one key (spend / tokens / requests)
- */
-export const getApiV1AdminKeysByIdUsage = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact354);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, GetApiV1AdminKeysByIdUsageError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys/{id}/usage',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact354, exactOptions);
-};
-
-/**
- * Mint a fresh secret in place (same id, budgets, usage). The new secret is shown once; the old stops resolving. Honors an `Idempotency-Key` header (per-principal, op+id-scoped, ~10min replay)
- */
-export const postApiV1AdminKeysByIdRotate = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact358);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, PostApiV1AdminKeysByIdRotateError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys/{id}/rotate',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact358, exactOptions);
-};
-
-/**
- * REVOKE a signed-token key: denylist it durably WITHOUT deleting the binding (GET /keys/{id} still shows the record; verify now fails). Idempotent: revoking an already-revoked key is 200. DELETE /keys/{id} tombstones the binding while retaining usage and audit attribution
- */
-export const postApiV1AdminKeysByIdRevoke = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact362);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, PostApiV1AdminKeysByIdRevokeError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/keys/{id}/revoke',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact362, exactOptions);
-};
-
-/**
- * ROTATE the busbar key-signing key. Rotation is REVOKE-ALL by design: a new signing key means every token minted under the OLD key stops verifying, so every outstanding key must be re-minted. 1.5.0 is single-key, so this reports the intent + current kid; the actual swap is an operator action (replace auth.signing_key / the persisted key file and restart/reload every node in lockstep) (1.5.0)
- */
-export const postApiV1AdminSigningKeyRotate = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminSigningKeyRotateData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact366);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminSigningKeyRotateResponse, PostApiV1AdminSigningKeyRotateError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/signing-key/rotate',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact366, exactOptions);
-};
-
-/**
- * Verify this node's ledger: checkpoints, sequences, the book and the identity
- * Every sealed checkpoint must re-hash to its own body, no node's sequence may go backwards between two checkpoints, the book as it stands is measured against the last checkpoint, and the ledger's postings must reconcile with the previous release's rows. A failed verification is still a 200: `ok` is the answer and `findings` says why. A read: it mutates nothing and needs `read-only`.
- */
-export const getApiV1AdminVerify = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminVerifyData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact372);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, GetApiV1AdminVerifyError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/verify',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact372, exactOptions);
-};
-
-/**
- * What a plane this node serves declares about itself
- * The plane's registry key, config sections, grant kinds, nouns, billable classes, fee units, metric families and served operation classes. A read: it mutates nothing and needs `read-only`.
- */
-export const getApiV1AdminPlaneFacts = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPlaneFactsData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact385);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPlaneFactsResponse, GetApiV1AdminPlaneFactsError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plane-facts',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact385, exactOptions);
-};
-
-/**
- * Upsert one record of a plane this node serves
- * Upserted by `(kind, id)` through the plane-facing store the planes persist through, and only for a `kind` the named plane declares in its `record_kinds` (`GET /plane-facts` lists them). `body` is stored as its JSON bytes and never decoded by the store; `terminal` is the retention disposition. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first answer.
- */
-export const postApiV1AdminPlaneRecordWrite = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact391);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, PostApiV1AdminPlaneRecordWriteError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/plane-record-write',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact391, exactOptions);
+    }), _exact76, exactOptions, exactRequest.fetch, "POST /api/v1/admin/auth/cache/flush");
 };
 
 /**
  * Deliberately break the journal chain (disaster recovery)
- * Admitted through the same gates as every other new verb, then handed to the store. The request body is not read.
+ * Admitted through the same gates as every other new verb, then handed to the store. The request body is not read. With `Idempotency-Key`, a retry is answered the first answer and breaks the chain no second time.
  */
-export const postApiV1AdminChainBreak = <ThrowOnError extends boolean = false>(options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>) => {
+export const postApiV1AdminChainBreak = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminChainBreakData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact393);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, PostApiV1AdminChainBreakError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact78);
+    return withExactResponse<Client, PostApiV1AdminChainBreakResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminChainBreakResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -2928,53 +915,18 @@ export const postApiV1AdminChainBreak = <ThrowOnError extends boolean = false>(o
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact393, exactOptions);
-};
-
-/**
- * Refused: the configured store has no restore operation (disaster recovery)
- * Refused, always: the configured store has no restore operation, so this node restores nothing, records nothing and changes nothing. Restores happen off-node, with the store's own tooling. A body that names no `backup_ref` is refused 400 before anything else; an admitted call is refused 503 `unavailable`, and the node logs one error line naming the verb.
- */
-export const postApiV1AdminStoreRestore = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminStoreRestoreData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact397);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminStoreRestoreResponse, PostApiV1AdminStoreRestoreError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/store-restore',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact397, exactOptions);
+    }), _exact78, exactOptions, exactRequest.fetch, "POST /api/v1/admin/chain-break");
 };
 
 /**
  * Commit the fleet to the release this node runs
  * The body names the release; one this node does not run is refused and seals nothing. The committed release is sealed on the node journal before the answer names its position and chain hash. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first commit and seals nothing again.
  */
-export const postApiV1AdminCommitUpgrade = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError>) => {
+export const postApiV1AdminCommitUpgrade = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminCommitUpgradeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact403);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, PostApiV1AdminCommitUpgradeError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact84);
+    return withExactResponse<Client, PostApiV1AdminCommitUpgradeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminCommitUpgradeResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -2990,28 +942,46 @@ export const postApiV1AdminCommitUpgrade = <ThrowOnError extends boolean = false
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact403, exactOptions);
+    }), _exact84, exactOptions, exactRequest.fetch, "POST /api/v1/admin/commit-upgrade");
 };
 
 /**
- * Correct a key's COUNTS by a signed delta, never a money figure
- * Correct counts at the original card epoch. With Idempotency-Key, the durable exact-Count profile binds actor/action to exact bytes and returns AdjustmentActionView. Without it, retain legacy signed-integer/nonretryable semantics. Applied, not_applied and unknown are distinct outcomes; never infer no effect from a failed response.
+ * Effective running config snapshot (redacted)
  */
-export const postApiV1AdminAdjust = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminAdjustData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact417);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminAdjustResponse, PostApiV1AdminAdjustError, ThrowOnError>({
+export const getApiV1AdminConfig = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact110);
+    return withExactResponse<Client, GetApiV1AdminConfigResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/adjust',
+        url: '/api/v1/admin/config',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact110, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config");
+};
+
+/**
+ * Apply a full config from the request body, atomically (live until next reload/restart; health preserved by lane identity)
+ */
+export const postApiV1AdminConfigApply = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigApplyData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact116);
+    return withExactResponse<Client, PostApiV1AdminConfigApplyResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigApplyResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/apply',
         ...options,
         headers: {
             'Content-Type': 'application/json',
@@ -3021,22 +991,981 @@ export const postApiV1AdminAdjust = <ThrowOnError extends boolean = false>(optio
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact417, exactOptions);
+    }), _exact116, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/apply");
+};
+
+/**
+ * Structured hook-surface diff between two retained versions
+ */
+export const getApiV1AdminConfigDiff = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigDiffData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact123);
+    return withExactResponse<Client, GetApiV1AdminConfigDiffResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigDiffResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/diff',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact123, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/diff");
+};
+
+/**
+ * Re-read config.yaml/providers.yaml from disk and apply atomically (health state preserved by lane identity)
+ */
+export const postApiV1AdminConfigReload = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminConfigReloadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact127);
+    return withExactResponse<Client, PostApiV1AdminConfigReloadResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigReloadResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/reload',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact127, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/reload");
+};
+
+/**
+ * Restore a retained version's hook surface (re-validated; a NEW version)
+ */
+export const postApiV1AdminConfigRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigRollbackData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact133);
+    return withExactResponse<Client, PostApiV1AdminConfigRollbackResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigRollbackResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/rollback',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact133, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/rollback");
+};
+
+/**
+ * Read the API-set single-value config overlay (root section: listen/tls/store/security/limits/…), only the operator's overrides; base config.yaml stands for the rest
+ */
+export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigSettingsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact137);
+    return withExactResponse<Client, GetApiV1AdminConfigSettingsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigSettingsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/settings',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact137, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/settings");
+};
+
+/**
+ * SET any single-value config section durably (1.5.0 full-config coverage): partial RootSettings merged onto the overlay, re-resolved + validated, swapped in. security/limits/… go live; listen/tls/admin_listen/admin_tls/admin_require_mtls/store are stored + flagged restart-to-apply (bound once at start / store reused across a hot reload). NEVER writes config.yaml
+ */
+export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact148);
+    return withExactResponse<Client, PutApiV1AdminConfigSettingsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/settings',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact148, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/config/settings");
+};
+
+/**
+ * The whole configuration, declared or effective, under the secret rule
+ * `view=effective` (the default) is the resolved generation: every section the kernel reads back (plugin and plane sections included) and `process`, the command-line and environment inputs. `view=declared` is the configuration as written, by `layer`: `base` (the operator's file as it stands), `overlay` (the Store overlay's per-section documents, tombstones, document-patch paths and version) or `merged` (both side by side, the default). `section=<dotted key>` narrows the sections served. Every secret position (a secret-named field, a plugin setting the plugin did not declare public, a private key) is `{set, secret_ref}`: never a value, never a hash of one; public key material is a `sha256` fingerprint. `digest` is over the projected sections. The ETag is the config ETag.
+ */
+export const getApiV1AdminConfigTree = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigTreeData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact155);
+    return withExactResponse<Client, GetApiV1AdminConfigTreeResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigTreeResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/tree',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact155, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/tree");
+};
+
+/**
+ * Dry-run validate a proposed config
+ */
+export const postApiV1AdminConfigValidate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminConfigValidateData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact159);
+    return withExactResponse<Client, PostApiV1AdminConfigValidateResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminConfigValidateResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/validate',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact159, exactOptions, exactRequest.fetch, "POST /api/v1/admin/config/validate");
+};
+
+/**
+ * Config version history (newest first; id/ts/principal/summary). Page: ?limit=, ?cursor=; returns {items, next_cursor}
+ */
+export const getApiV1AdminConfigVersions = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminConfigVersionsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact166);
+    return withExactResponse<Client, GetApiV1AdminConfigVersionsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/versions',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact166, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/versions");
+};
+
+/**
+ * One retained config version, with its hook-surface snapshot
+ */
+export const getApiV1AdminConfigVersionsByV = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminConfigVersionsByVData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact173);
+    return withExactResponse<Client, GetApiV1AdminConfigVersionsByVResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminConfigVersionsByVResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/config/versions/{v}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact173, exactOptions, exactRequest.fetch, "GET /api/v1/admin/config/versions/{v}");
+};
+
+/**
+ * Group registry: the limit tree (parent chain, limits, child_default budget template)
+ */
+export const getApiV1AdminGroups = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminGroupsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact197);
+    return withExactResponse<Client, GetApiV1AdminGroupsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact197, exactOptions, exactRequest.fetch, "GET /api/v1/admin/groups");
+};
+
+/**
+ * Create (or replace) a group at runtime, live immediately (upsert)
+ */
+export const postApiV1AdminGroups = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminGroupsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact208);
+    return withExactResponse<Client, PostApiV1AdminGroupsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminGroupsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact208, exactOptions, exactRequest.fetch, "POST /api/v1/admin/groups");
+};
+
+/**
+ * Remove an overlay group at runtime, live immediately
+ */
+export const deleteApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact210);
+    return withExactResponse<Client, DeleteApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminGroupsByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups/{name}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact210, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/groups/{name}");
+};
+
+/**
+ * One group definition (parent, enabled, limits, child_default)
+ */
+export const getApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact212);
+    return withExactResponse<Client, GetApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups/{name}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact212, exactOptions, exactRequest.fetch, "GET /api/v1/admin/groups/{name}");
+};
+
+/**
+ * Partial update: change only the fields present (e.g. raise a budget, freeze a group)
+ */
+export const patchApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact217);
+    return withExactResponse<Client, PatchApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminGroupsByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups/{name}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact217, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/groups/{name}");
+};
+
+/**
+ * Replace an overlay group definition, live immediately (limits rebuilt)
+ */
+export const putApiV1AdminGroupsByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminGroupsByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact220);
+    return withExactResponse<Client, PutApiV1AdminGroupsByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminGroupsByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups/{name}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact220, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/groups/{name}");
+};
+
+/**
+ * The group's derived current-window usage per (window, member set) enforcement bucket vs its caps: the self-service dashboard read (spend derives from the token ledger x the CURRENT rate card at read time)
+ */
+export const getApiV1AdminGroupsByNameUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminGroupsByNameUsageData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact223);
+    return withExactResponse<Client, GetApiV1AdminGroupsByNameUsageResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminGroupsByNameUsageResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/groups/{name}/usage',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact223, exactOptions, exactRequest.fetch, "GET /api/v1/admin/groups/{name}/usage");
+};
+
+/**
+ * Hook registry (definitions)
+ */
+export const getApiV1AdminHooks = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminHooksData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact227);
+    return withExactResponse<Client, GetApiV1AdminHooksResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact227, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks");
+};
+
+/**
+ * Register (or replace) a hook at runtime, live immediately
+ */
+export const postApiV1AdminHooks = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminHooksData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact233);
+    return withExactResponse<Client, PostApiV1AdminHooksResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminHooksResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact233, exactOptions, exactRequest.fetch, "POST /api/v1/admin/hooks");
+};
+
+/**
+ * Remove a hook at runtime, live immediately
+ */
+export const deleteApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact210);
+    return withExactResponse<Client, DeleteApiV1AdminHooksByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact210, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/hooks/{name}");
+};
+
+/**
+ * One hook definition
+ */
+export const getApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact235);
+    return withExactResponse<Client, GetApiV1AdminHooksByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact235, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}");
+};
+
+/**
+ * Replace an overlay hook definition, live immediately (grants immutable)
+ */
+export const putApiV1AdminHooksByName = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact239);
+    return withExactResponse<Client, PutApiV1AdminHooksByNameResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact239, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/hooks/{name}");
+};
+
+/**
+ * Detach a hook from one attach point
+ * `target` is `<root term>` (every walk, under the fallback plane's root term), `<root term>.<set>` (one member set), a plane section, or `<section>.<instance>`, exactly as `HookView.attachments[].target` lists it. Attaching places the hook at `position` (`last` or a zero-based place) in that list; an attach that changes nothing, and a repeat, answer the same hook without a new generation. A hook defined in the base config file is refused (`base_defined`). Audited as `hook.attach` and `hook.detach`; config budget.
+ */
+export const deleteApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact241);
+    return withExactResponse<Client, DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}/attachments/{target}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact241, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/hooks/{name}/attachments/{target}");
+};
+
+/**
+ * Attach a hook at one attach point
+ * `target` is `<root term>` (every walk, under the fallback plane's root term), `<root term>.<set>` (one member set), a plane section, or `<section>.<instance>`, exactly as `HookView.attachments[].target` lists it. Attaching places the hook at `position` (`last` or a zero-based place) in that list; an attach that changes nothing, and a repeat, answer the same hook without a new generation. A hook defined in the base config file is refused (`base_defined`). Audited as `hook.attach` and `hook.detach`; config budget.
+ */
+export const putApiV1AdminHooksByNameAttachmentsByTarget = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminHooksByNameAttachmentsByTargetData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact244);
+    return withExactResponse<Client, PutApiV1AdminHooksByNameAttachmentsByTargetResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminHooksByNameAttachmentsByTargetResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}/attachments/{target}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact244, exactOptions, exactRequest.fetch, "PUT /api/v1/admin/hooks/{name}/attachments/{target}");
+};
+
+/**
+ * Best-effort hook transport reachability
+ */
+export const getApiV1AdminHooksByNameHealth = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameHealthData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact247);
+    return withExactResponse<Client, GetApiV1AdminHooksByNameHealthResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameHealthResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}/health',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact247, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/health");
+};
+
+/**
+ * Settings JSON Schema from the configured hook's plugin registry entry
+ */
+export const getApiV1AdminHooksByNameSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameSchemaData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact251);
+    return withExactResponse<Client, GetApiV1AdminHooksByNameSchemaResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameSchemaResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}/schema',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact251, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/schema");
+};
+
+/**
+ * Push an opaque settings map to the running hook; COMMIT ON ACK
+ */
+export const patchApiV1AdminHooksByNameSettings = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminHooksByNameSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact254);
+    return withExactResponse<Client, PatchApiV1AdminHooksByNameSettingsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminHooksByNameSettingsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}/settings',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact254, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/hooks/{name}/settings");
+};
+
+/**
+ * The hook's desired settings metadata and recorded metrics. Running settings and drift are unavailable.
+ */
+export const getApiV1AdminHooksByNameStatus = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminHooksByNameStatusData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact263);
+    return withExactResponse<Client, GetApiV1AdminHooksByNameStatusResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminHooksByNameStatusResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/hooks/{name}/status',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact263, exactOptions, exactRequest.fetch, "GET /api/v1/admin/hooks/{name}/status");
+};
+
+/**
+ * Node identity: version, API revision, build, deployment, node, incarnation, warnings
+ */
+export const getApiV1AdminInfo = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminInfoData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact284);
+    return withExactResponse<Client, GetApiV1AdminInfoResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminInfoResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/info',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact284, exactOptions, exactRequest.fetch, "GET /api/v1/admin/info");
+};
+
+/**
+ * List virtual keys (metadata only; never secrets). Filters: ?enabled=, ?prefix=, ?group= (keys bound to a group; a `user:<sub>` leaf's keys are one person's). Paginate: ?limit=, ?cursor= (opaque)
+ */
+export const getApiV1AdminKeys = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminKeysData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact300);
+    return withExactResponse<Client, GetApiV1AdminKeysResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact300, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys");
+};
+
+/**
+ * Mint a virtual key. The secret is returned EXACTLY once. Honors an `Idempotency-Key` header (per-principal ~10min replay of a settled answer; a retry whose first attempt never settled is refused in flight, never minted again; a malformed header is refused, never ignored)
+ */
+export const postApiV1AdminKeys = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact311);
+    return withExactResponse<Client, PostApiV1AdminKeysResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact311, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys");
+};
+
+/**
+ * Revoke a key: it stops resolving immediately. Optional `If-Match` (the key's ETag)
+ */
+export const deleteApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact315);
+    return withExactResponse<Client, DeleteApiV1AdminKeysByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminKeysByIdResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys/{id}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact315, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/keys/{id}");
+};
+
+/**
+ * One key's metadata + `ETag` (never the secret/hash)
+ */
+export const getApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact317);
+    return withExactResponse<Client, GetApiV1AdminKeysByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys/{id}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact317, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys/{id}");
+};
+
+/**
+ * Enable/disable a key or rebind its group. Optional `If-Match` for optimistic concurrency
+ */
+export const patchApiV1AdminKeysById = async <ThrowOnError extends boolean = false>(options: Options<PatchApiV1AdminKeysByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact321);
+    return withExactResponse<Client, PatchApiV1AdminKeysByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.patch<PatchApiV1AdminKeysByIdResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys/{id}',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact321, exactOptions, exactRequest.fetch, "PATCH /api/v1/admin/keys/{id}");
+};
+
+/**
+ * REVOKE a signed-token key: denylist it durably WITHOUT deleting the binding (GET /keys/{id} still shows the record; verify now fails). Idempotent: revoking an already-revoked key is 200. DELETE /keys/{id} tombstones the binding while retaining usage and audit attribution
+ */
+export const postApiV1AdminKeysByIdRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRevokeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact325);
+    return withExactResponse<Client, PostApiV1AdminKeysByIdRevokeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRevokeResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys/{id}/revoke',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact325, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys/{id}/revoke");
+};
+
+/**
+ * Mint a fresh secret in place (same id, budgets, usage). The new secret is shown once; the old stops resolving. Honors an `Idempotency-Key` header (per-principal, op+id-scoped, ~10min replay of a settled answer; a retry whose first attempt never settled is refused in flight, never rotated again; a malformed header is refused, never ignored)
+ */
+export const postApiV1AdminKeysByIdRotate = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminKeysByIdRotateData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact329);
+    return withExactResponse<Client, PostApiV1AdminKeysByIdRotateResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminKeysByIdRotateResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys/{id}/rotate',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact329, exactOptions, exactRequest.fetch, "POST /api/v1/admin/keys/{id}/rotate");
+};
+
+/**
+ * Current-window usage for one key (spend / tokens / requests)
+ */
+export const getApiV1AdminKeysByIdUsage = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKeysByIdUsageData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact333);
+    return withExactResponse<Client, GetApiV1AdminKeysByIdUsageResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKeysByIdUsageResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/keys/{id}/usage',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact333, exactOptions, exactRequest.fetch, "GET /api/v1/admin/keys/{id}/usage");
+};
+
+/**
+ * What exists: every kind, by category
+ * One row per kind: the seven engine kinds (one per registered plane) and `core`, core's own subsystems. `category` is the engine kind; `kind` is the id a client routes on. `instance_count` counts the running instances; `views` and `record_attributes` are on the row when every instance declares the same descriptors (`descriptors_uniform`). The ETag moves whenever a kind or an instance is added, removed or reconfigured. Pages with `cursor` and `limit`.
+ */
+export const getApiV1AdminKinds = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminKindsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact342);
+    return withExactResponse<Client, GetApiV1AdminKindsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/kinds',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact342, exactOptions, exactRequest.fetch, "GET /api/v1/admin/kinds");
+};
+
+/**
+ * What is running: a kind's instances
+ * One row per instance: `id`, `name`, `plugin` (null for a core instance; the image's own name, version and publisher otherwise), `state`, `labels` and `etag`. Instance ids are unique across the deployment. Pages with `cursor` and `limit`.
+ */
+export const getApiV1AdminKindsByKindInstances = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact353);
+    return withExactResponse<Client, GetApiV1AdminKindsByKindInstancesResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/kinds/{kind}/instances',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact353, exactOptions, exactRequest.fetch, "GET /api/v1/admin/kinds/{kind}/instances");
+};
+
+/**
+ * Describe one instance
+ * Exactly the list-row members and `config` (under the secret rule: a secret position is `{set, secret_ref}`), `config_schema` (the image's schema, with `x-sensitive` beside `x-busbar-secret`), `state` and `state_schema` (the instance's own answer; core writes nothing into them), `runtime` (what core holds about a plugin instance; null for a core instance), `health`, `links`, `views` and `actions`. A plane instance also carries `provider_protocols`: the words a provider entry's `protocol` names that plane by, as its image states them. When that image declares a schema for its keys in a provider entry, the instance serves it in `provider_schema`.
+ */
+export const getApiV1AdminKindsByKindInstancesById = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact394);
+    return withExactResponse<Client, GetApiV1AdminKindsByKindInstancesByIdResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/kinds/{kind}/instances/{id}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact394, exactOptions, exactRequest.fetch, "GET /api/v1/admin/kinds/{kind}/instances/{id}");
+};
+
+/**
+ * One view of an instance: generic rows
+ * `{fields, rows, next_cursor, as_of}`: each row a positional array in `fields` order, each cell in its type's one wire encoding. `filter=<field>:<value>` (repeatable) is an exact match on a dimension or id field. Times are in milliseconds, steps in seconds. The cursor is valid while the ordered filtered rows and fields are unchanged. On 410, restart without a cursor.
+ */
+export const getApiV1AdminKindsByKindInstancesByIdViewsByView = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminKindsByKindInstancesByIdViewsByViewData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact400);
+    return withExactResponse<Client, GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminKindsByKindInstancesByIdViewsByViewResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/kinds/{kind}/instances/{id}/views/{view}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact400, exactOptions, exactRequest.fetch, "GET /api/v1/admin/kinds/{kind}/instances/{id}/views/{view}");
 };
 
 /**
  * Append a back-dated correction to the dated rate-card history
- * The correction out-ranks the entry it corrects and rewrites nothing; recompute reprices the corrected window against the new entry. A body carrying `currency` is refused. The durable record is written ahead of the append.
+ * The correction out-ranks the entry it corrects and rewrites nothing; recompute reprices the corrected window against the new entry. A body carrying `currency` is refused. The durable record is written ahead of the append. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first correction and appends nothing again.
  */
-export const postApiV1AdminLedgerAmendRateHistory = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError>) => {
+export const postApiV1AdminLedgerAmendRateHistory = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerAmendRateHistoryData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact426);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, PostApiV1AdminLedgerAmendRateHistoryError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact409);
+    return withExactResponse<Client, PostApiV1AdminLedgerAmendRateHistoryResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerAmendRateHistoryResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -3052,112 +1981,503 @@ export const postApiV1AdminLedgerAmendRateHistory = <ThrowOnError extends boolea
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact426, exactOptions);
+    }), _exact409, exactOptions, exactRequest.fetch, "POST /api/v1/admin/ledger/amend-rate-history");
 };
 
 /**
- * Inspect retained raw ledger operations requiring recovery
- * An observation-only POST requiring full scope and the ordinary CRUD budget. The opaque cursor belongs to this list; default limit 200, maximum 1000. Rows contain immutable operation identities and recovery versions, never raw bodies or mutable dollar balances. Listing does not grant resolution authority; can_resolve describes only this node's current authority.
+ * The sealed checkpoint figures: always an empty list
+ * Money is the one ledger's counts x the rate card, recomputed on every read, so no balance checkpoint is sealed and the list is empty. The shape is kept for clients that read it. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
  */
-export const postApiV1AdminLedgerRecoveryList = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerRecoveryListData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact436);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerRecoveryListResponse, PostApiV1AdminLedgerRecoveryListError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/ledger/recovery/list',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact436, exactOptions);
-};
-
-/**
- * Record an explicit landed or not-landed verdict for an exact retained operation
- * Requires full scope, the original operation id and immutable body fingerprint, the inspected recovery version and nonempty evidence (at most 1024 bytes). The instance-bound recovery facade checks current authority and confirms a durable, attributed verdict before reposting or releasing dependent negative work. An expired receipt never proves not-landed. The same verdict, version, actor and reason replays its durable outcome; a conflicting retry is refused. The Store operation survives cancellation of the HTTP waiter. No raw payload, credential or mutable dollar balance is returned.
- */
-export const postApiV1AdminLedgerRecoveryResolve = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminLedgerRecoveryResolveData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact440);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminLedgerRecoveryResolveResponse, PostApiV1AdminLedgerRecoveryResolveError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/ledger/recovery/resolve',
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...normalizeHeaders(options?.headers)
-        }
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact440, exactOptions);
-};
-
-/**
- * Bounded request-phase telemetry snapshot
- * An admin read of already-collected request-phase metrics. At most 32 identities and 65536 JSON bytes; omitted identities are explicitly counted. Counts, microsecond sums, bins and uptime are exact decimal strings. Bins are exclusive, not Prometheus cumulative buckets. The process boot nonce survives config reloads and scrapes; uptime_since_start_ms is monotonic time since shared process generation initialization (first info read or recorder setup), not OS process creation. LlmProducerDrive ends at producer completion; MountedResponseReady ends when the response is returned, before its body completes. Neither phase measures completed client delivery. This opens no outbound connection.
- */
-export const getApiV1AdminTelemetry = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTelemetryData, ThrowOnError>) => {
+export const getApiV1AdminLedgerCheckpoints = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact450);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTelemetryResponse, GetApiV1AdminTelemetryError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact422);
+    return withExactResponse<Client, GetApiV1AdminLedgerCheckpointsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/telemetry',
+        url: '/api/v1/admin/ledger/checkpoints',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact450, exactOptions);
+    }), _exact422, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/checkpoints");
+};
+
+/**
+ * Whether a migration marker was sealed: never, on this release
+ * The previous release's rows ARE the one ledger's counts, read as they are, so no migration is sealed: `migrated` is false and `marker` null. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ */
+export const getApiV1AdminLedgerMigration = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact428);
+    return withExactResponse<Client, GetApiV1AdminLedgerMigrationResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/ledger/migration',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact428, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/migration");
+};
+
+/**
+ * The dated rate-card history: every entry, its window and its rate card
+ * One row per entry of the fleet-shared rate-card history, read from the store (never this node's copy of it), in key order: the entry's identity, its window in milliseconds since the epoch, the spans in which it is the rate card in force, how and by whom it was written, and every rate and fee of its rate card as exact decimal text. A rate card prices an instant from its start, inclusive, to its end, exclusive. Every node answers the same rows for the same store state; `generation` names the state a page was read at. Pages with `cursor` and `limit`. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ */
+export const getApiV1AdminLedgerRateHistory = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerRateHistoryData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact459);
+    return withExactResponse<Client, GetApiV1AdminLedgerRateHistoryResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerRateHistoryResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/ledger/rate-history',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact459, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/rate-history");
+};
+
+/**
+ * Whether the one ledger prices whole
+ * There is one ledger, so there is no second set of figures to be out by: `discrepancies` is always empty, and `holds` is true unless a key's counts the rate card refused to price are named under `refused`. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ */
+export const getApiV1AdminLedgerReconciliation = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact471);
+    return withExactResponse<Client, GetApiV1AdminLedgerReconciliationResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/ledger/reconciliation',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact471, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/reconciliation");
+};
+
+/**
+ * What the one ledger's counts come to, per key
+ * Each key's usage counts priced by the one function against the rate card each era was earned under — the figure `GET /keys/{id}/usage` derives. A key whose counts the rate card refused to price is withheld and named under `refused`; every other key whose counts come to a figure, or that carries a billable request, is served: a key whose counts all read at nothing (a plugin's ledger thing no entry prices bills nothing) and that has no billable request is not a row. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ */
+export const getApiV1AdminLedgerTotals = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact478);
+    return withExactResponse<Client, GetApiV1AdminLedgerTotalsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/ledger/totals',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact478, exactOptions, exactRequest.fetch, "GET /api/v1/admin/ledger/totals");
+};
+
+/**
+ * This OpenAPI 3.1 document
+ */
+export const getApiV1AdminOpenapiJson = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminOpenapiJsonData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact480);
+    return withExactResponse<Client, GetApiV1AdminOpenapiJsonResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOpenapiJsonResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/openapi.json',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact480, exactOptions, exactRequest.fetch, "GET /api/v1/admin/openapi.json");
+};
+
+/**
+ * One idempotent operation, by its Idempotency-Key
+ * The caller's own operation under `Idempotency-Key`: `state` is one of `applied`, `rejected` or `in_flight`, with the status, the request digest, the times, the config generation it ran under, and the stored response. A 404 means the key is unknown or past retention. Only the principal that sent an operation reads it, at every scope: `?principal=` naming the caller is the same read, and naming any other principal is refused 403 `forbidden`, reason `foreign_principal`, before the key or the Store is read.
+ */
+export const getApiV1AdminOperationsByKey = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminOperationsByKeyData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact486);
+    return withExactResponse<Client, GetApiV1AdminOperationsByKeyResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminOperationsByKeyResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/operations/{key}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact486, exactOptions, exactRequest.fetch, "GET /api/v1/admin/operations/{key}");
+};
+
+/**
+ * DISCARD a section's overlay mutations and revert it to base config.yaml (section ∈ groups|hooks|root|plugin_versions|identity-providers|export). Per-section reset: the OTHER sections' overlay survives. A NEW config version; an already-empty section is an idempotent no-op (changed:false)
+ */
+export const deleteApiV1AdminOverlayBySection = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminOverlayBySectionData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact490);
+    return withExactResponse<Client, DeleteApiV1AdminOverlayBySectionResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminOverlayBySectionResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/overlay/{section}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact490, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/overlay/{section}");
+};
+
+/**
+ * Upsert one record of a plane this node serves
+ * Upserted by `(kind, id)` through the plane-facing store the planes persist through, and only for a `kind` the named plane declares in its `record_kinds` (the plane instance's `runtime.plane.facts` lists them). `body` is stored as its JSON bytes and never decoded by the store; `terminal` is the retention disposition. Honors an `Idempotency-Key` header (per-principal, ~10min replay): a retry with the same key and body answers the first answer.
+ */
+export const postApiV1AdminPlaneRecordWrite = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPlaneRecordWriteData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact496);
+    return withExactResponse<Client, PostApiV1AdminPlaneRecordWriteResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPlaneRecordWriteResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plane-record-write',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact496, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plane-record-write");
+};
+
+/**
+ * Plugin catalog by type (compiled-in + external + dynamic-library)
+ */
+export const getApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact512);
+    return withExactResponse<Client, GetApiV1AdminPluginsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact512, exactOptions, exactRequest.fetch, "GET /api/v1/admin/plugins");
+};
+
+/**
+ * Install a dynamic-library store plugin: upload the library (base64) + optional signed manifest; the engine RE-VERIFIES against the running trust posture, validates the store ABI, and writes it atomically into the plugins directory. Takes effect on the next store (re)load
+ */
+export const postApiV1AdminPlugins = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact519);
+    return withExactResponse<Client, PostApiV1AdminPluginsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact519, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins");
+};
+
+/**
+ * Stateless read-only preview of a candidate plugin tarball: verify its signature, parse its manifest, and report its settings schema WITHOUT installing anything
+ */
+export const postApiV1AdminPluginsInspect = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsInspectData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact523);
+    return withExactResponse<Client, PostApiV1AdminPluginsInspectResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsInspectResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins/inspect',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact523, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins/inspect");
+};
+
+/**
+ * Re-scan the plugins directory and report the reconciled dynamic-library inventory (the sibling of config/reload). A store change takes effect on the next store (re)load
+ */
+export const postApiV1AdminPluginsReload = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminPluginsReloadData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact527);
+    return withExactResponse<Client, PostApiV1AdminPluginsReloadResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsReloadResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins/reload',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact527, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins/reload");
+};
+
+/**
+ * EXPLICIT, authenticated, audited rollback of a plugin to a PRIOR version (1.5.0). Validates the target artifact (structure + trust) with the anti-downgrade floor lowered to EXACTLY the target's own version; a lower or untrusted artifact still fails (a rollback authenticates the OPERATOR, never the bytes). Persists the version pin to the overlay (survives restart) and hot-swaps via the same rebuild-and-swap path as plugins/reload
+ */
+export const postApiV1AdminPluginsRollback = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsRollbackData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact533);
+    return withExactResponse<Client, PostApiV1AdminPluginsRollbackResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsRollbackResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins/rollback',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact533, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins/rollback");
+};
+
+/**
+ * Remove a dynamic-library plugin (library + manifest sidecar) from the plugins directory. A loaded store keeps running until the next store (re)load
+ */
+export const deleteApiV1AdminPluginsByFile = async <ThrowOnError extends boolean = false>(options: Options<DeleteApiV1AdminPluginsByFileData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact210);
+    return withExactResponse<Client, DeleteApiV1AdminPluginsByFileResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.delete<DeleteApiV1AdminPluginsByFileResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins/{file}',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact210, exactOptions, exactRequest.fetch, "DELETE /api/v1/admin/plugins/{file}");
+};
+
+/**
+ * Read the settings JSON Schema for a module or configured hook from the current registry. An installed_archive lookup reads the named disk artifact and accepts an optional expected_archive_sha256 fence. The linked_statement selector returns 404.
+ */
+export const getApiV1AdminPluginsByFileSchema = async <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminPluginsByFileSchemaData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact535);
+    return withExactResponse<Client, GetApiV1AdminPluginsByFileSchemaResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminPluginsByFileSchemaResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins/{file}/schema',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact535, exactOptions, exactRequest.fetch, "GET /api/v1/admin/plugins/{file}/schema");
+};
+
+/**
+ * Reopen an open plugin instance now (skip the rest of its cooldown)
+ * Addressed by the kind's manifest word (`auth`, `store`, `secret`, `hook`, `export`, `plane`, `transport`) and the configured instance name. An OPEN instance (its breaker cooling down after a hang or faults in a row) serves again at once: its breaker closes with its counts kept, and one `plugin.health` row (`reopened`, cause `operator`) is written beside this verb's own `plugin.reopen` row, which names the admin principal. A STOPPED instance (integrity evidence) is never reopened in place: 409, and only a restart or a reload that opens it again from a verified image clears it. The request body is not read. With `Idempotency-Key`, a retry is answered the first answer and reopens nothing again.
+ */
+export const postApiV1AdminPluginsByKindByNameReopen = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminPluginsByKindByNameReopenData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+    const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact537);
+    return withExactResponse<Client, PostApiV1AdminPluginsByKindByNameReopenResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminPluginsByKindByNameReopenResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/plugins/{kind}/{name}/reopen',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact537, exactOptions, exactRequest.fetch, "POST /api/v1/admin/plugins/{kind}/{name}/reopen");
+};
+
+/**
+ * Per-unit records: the sealed audit chain, one record per unit, as a feed
+ * A read-time projection of this node's sealed per-unit audit records, oldest first. `next_cursor` is always a string; `complete: true` means caught up. With no cursor the feed starts at the oldest retained record. A request scans at most 10000 sealed records, so a filtered page may be short or empty with a cursor that continues. Records are per node: the `core/process` view `nodes` lists every node. Spend is priced at read by the rule `GET /usage` uses. A record's plane facts are its `attributes`, as its kind's `/kinds` row declares them (`record_attributes`); `attr.<name>=<value>` filters on one exactly, and an attribute no plane declares (or the `kind` filter's plane does not) is refused. A read: it mutates nothing and is never posture-gated.
+ */
+export const getApiV1AdminRecords = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminRecordsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact577);
+    return withExactResponse<Client, GetApiV1AdminRecordsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/records',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact577, exactOptions, exactRequest.fetch, "GET /api/v1/admin/records");
+};
+
+/**
+ * Per-unit records as a live event stream
+ * Every record `GET /records` serves, in chain order, as each unit is sealed: event `record`, `data` a `UnitRecord` priced as `GET /records` prices it, `id` the cursor that resumes after it. With no `Last-Event-ID`, no cursor and no `from_ms` the stream starts at the oldest retained record. The grant that admits `GET /records` admits it, and no other. Each event is `id`, `event` and one `data` line of compact JSON. With nothing to send for 30 seconds the stream writes a `:` comment line. At most one page is queued ahead of the reader; a reader that takes no event for 30 seconds while that page is full is sent a `close` event (`reason` `slow_reader`) and the stream ends. A stream also ends with a `close` event when the node drains (`draining`), when the chain does not answer (`unavailable`) or when its position is no longer retained (`cursor_expired`). Reconnect with `Last-Event-ID` to read on.
+ */
+export const getApiV1AdminRecordsStream = async <ThrowOnError extends boolean = false>(...[options]: [options?: Omit<Options<GetApiV1AdminRecordsStreamData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "stream" }] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact578);
+    return withExactResponse<Client, GetApiV1AdminRecordsStreamResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminRecordsStreamResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/records/stream',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'stream',
+    }), _exact578, exactOptions, exactRequest.fetch, "GET /api/v1/admin/records/stream");
+};
+
+/**
+ * Restart busbar to apply the restart-scoped settings (listen, admin_listen, tls, admin_tls, admin_require_mtls, store). Drains first; the supervisor brings it back
+ */
+export const postApiV1AdminRestart = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<PostApiV1AdminRestartData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact584);
+    return withExactResponse<Client, PostApiV1AdminRestartResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminRestartResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/api/v1/admin/restart',
+        ...options,
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact584, exactOptions, exactRequest.fetch, "POST /api/v1/admin/restart");
 };
 
 /**
  * Every trust key of the kernel's trust book and its state
- * The counterparties every plane instance this node serves declares, and the items sighted or approved at each: its key, state, what it is approved at and what it was last sighted at. A read: it mutates nothing and needs `read-only`.
+ * The counterparties every plane instance this node serves declares, and the items sighted or approved at each: its key, state, what it is approved at and what it was last sighted at. Pages with `cursor` and `limit` like every admin list (`{items, next_cursor}`, ordered by instance, counterparty and item, each counterparty before its items); follow `next_cursor` until null to read all of it. The same projection as the `core/trust` `subjects` and `items` views. A read: it mutates nothing and needs `read-only`.
  */
-export const getApiV1AdminTrust = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminTrustData, ThrowOnError>) => {
+export const getApiV1AdminTrust = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminTrustData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact457);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, GetApiV1AdminTrustError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact591);
+    return withExactResponse<Client, GetApiV1AdminTrustResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminTrustResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -3170,22 +2490,18 @@ export const getApiV1AdminTrust = <ThrowOnError extends boolean = false>(options
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact457, exactOptions);
+    }), _exact591, exactOptions, exactRequest.fetch, "GET /api/v1/admin/trust");
 };
 
 /**
- * Approve one trust key at what it was last sighted at
- * A counterparty is approved at the catalogue hash it last reported, which clears its quarantine; an item at the digest it was last sighted at. The decision is kept durably and outlives a restart. Optional `expected_digest` compares the current `seen` digest atomically before writing; a stale review conflicts. Without it, the key is approved at execution-time sighting.
+ * Approve one trust key at the digest the operator reviewed
+ * A counterparty is approved at the catalogue hash it last reported, which clears its quarantine; an item at the digest it was last sighted at. Both members of the body are required: `expected_digest` is the digest reviewed from `GET /trust` (omitted: 428 `reviewed_digest_required`; not current: 409 `reviewed_digest_stale`, nothing changes). Approve is strict: `expected_digest` must equal the current `seen`, and `null` is valid only while the key was never sighted. The decision is kept durably before the answer and outlives a restart; every attempt is audited as `trust_approve` or `trust_revoke`, naming the key. `Idempotency-Key` (1..128 of `A-Z a-z 0-9 . _ : -`; it is echoed as the `operation` of the kept decision) makes the request replayable: the same key and bytes answer the original outcome with `idempotent-replayed: true` and never decide again; other bytes are 409 `idempotency_mismatch`, a request still running 409 `idempotency_in_flight`. If a keyed write returns 503 with an unknown outcome, replay the same Idempotency-Key and identical request bytes to check the original receipt. Replay returns 200 when the decision is in force, 409 `outcome_not_applied` when the store proves it never applied, or the original 503 while neither outcome can be proved. If this build cannot read the receipt, it returns 503. In that case, stop replaying the request and inspect the key with `GET /trust` before considering a new decision. Replay never makes a new decision. Never retry automatically with a new key. `x-busbar-trust-effect` classifies the effect of the decision: `applied`, `not_applied` or `unknown`.
  */
-export const postApiV1AdminTrustApprove = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError>) => {
+export const postApiV1AdminTrustApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustApproveData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact461);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, PostApiV1AdminTrustApproveError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact595);
+    return withExactResponse<Client, PostApiV1AdminTrustApproveResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustApproveResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -3201,22 +2517,18 @@ export const postApiV1AdminTrustApprove = <ThrowOnError extends boolean = false>
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact461, exactOptions);
+    }), _exact595, exactOptions, exactRequest.fetch, "POST /api/v1/admin/trust/approve");
 };
 
 /**
  * Revoke one trust key
- * Refused until approved again: a counterparty revoked refuses everything at it, an item revoked refuses it over its configured approval. The decision is kept durably and outlives a restart. Optional `expected_digest` compares the current `seen` digest, not `approved`, before writing. A stale review conflicts; omission keeps the unconditional revoke.
+ * Refused until approved again: a counterparty revoked refuses everything at it, an item revoked refuses it over its configured approval. Both members of the body are required: `expected_digest` is the digest reviewed from `GET /trust` (omitted: 428 `reviewed_digest_required`; not current: 409 `reviewed_digest_stale`, nothing changes). Revoke accepts the current `seen` or the current `approved` digest; `null` matches a null one of them. The decision is kept durably before the answer and outlives a restart; every attempt is audited as `trust_approve` or `trust_revoke`, naming the key. `Idempotency-Key` (1..128 of `A-Z a-z 0-9 . _ : -`; it is echoed as the `operation` of the kept decision) makes the request replayable: the same key and bytes answer the original outcome with `idempotent-replayed: true` and never decide again; other bytes are 409 `idempotency_mismatch`, a request still running 409 `idempotency_in_flight`. If a keyed write returns 503 with an unknown outcome, replay the same Idempotency-Key and identical request bytes to check the original receipt. Replay returns 200 when the decision is in force, 409 `outcome_not_applied` when the store proves it never applied, or the original 503 while neither outcome can be proved. If this build cannot read the receipt, it returns 503. In that case, stop replaying the request and inspect the key with `GET /trust` before considering a new decision. Replay never makes a new decision. Never retry automatically with a new key. `x-busbar-trust-effect` classifies the effect of the decision: `applied`, `not_applied` or `unknown`.
  */
-export const postApiV1AdminTrustRevoke = <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError>) => {
+export const postApiV1AdminTrustRevoke = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminTrustRevokeData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact461);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, PostApiV1AdminTrustRevokeError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact595);
+    return withExactResponse<Client, PostApiV1AdminTrustRevokeResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminTrustRevokeResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
@@ -3232,229 +2544,200 @@ export const postApiV1AdminTrustRevoke = <ThrowOnError extends boolean = false>(
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact461, exactOptions);
+    }), _exact595, exactOptions, exactRequest.fetch, "POST /api/v1/admin/trust/revoke");
 };
 
 /**
- * What the one ledger's counts come to, per key
- * Each key's usage counts priced by the one function against the rate card each era was earned under — the figure `GET /keys/{id}/usage` derives. A key whose counts the rate card refused to price is withheld and named under `refused`; every other key with anything counted is served. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ * Metering: current UTC-day bucket ({window, as_of, currency, total, by_member, by_key}), raw class counts + derived spend_micros
  */
-export const getApiV1AdminLedgerTotals = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerTotalsData, ThrowOnError>) => {
+export const getApiV1AdminUsage = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminUsageData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact471);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerTotalsResponse, GetApiV1AdminLedgerTotalsError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact616);
+    return withExactResponse<Client, GetApiV1AdminUsageResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminUsageResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/ledger/totals',
+        url: '/api/v1/admin/usage',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact471, exactOptions);
+    }), _exact616, exactOptions, exactRequest.fetch, "GET /api/v1/admin/usage");
 };
 
 /**
- * The sealed checkpoint figures
- * Money is the one ledger's counts x the rate card, recomputed on every read, so no balance checkpoint is sealed and the list is empty. The shape is kept for clients that read it. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ * Verify this node's ledger: its priced counts, journal and audit chains
+ * The ledger's counts must price under the rate card, journal records must verify at restart, and the amendment chain and the retained and stored audit chains must keep their hash links, record sequence and signatures. No balance checkpoints are sealed on this release (money is computed on every read as rate card x ledger), so `checkpoints`, `since`, `book_verified` and `discrepancies` are not applicable and answer as constants, kept for API stability. A failed verification is still a 200: `ok` is the answer and `findings` says why. A read: it mutates nothing and needs `read-only`.
  */
-export const getApiV1AdminLedgerCheckpoints = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerCheckpointsData, ThrowOnError>) => {
+export const getApiV1AdminVerify = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminVerifyData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact484);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerCheckpointsResponse, GetApiV1AdminLedgerCheckpointsError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact622);
+    return withExactResponse<Client, GetApiV1AdminVerifyResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminVerifyResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/ledger/checkpoints',
+        url: '/api/v1/admin/verify',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact484, exactOptions);
+    }), _exact622, exactOptions, exactRequest.fetch, "GET /api/v1/admin/verify");
 };
 
 /**
- * Whether the one ledger prices whole
- * There is one ledger, so there is no second set of figures to be out by: `discrepancies` is always empty, and `holds` is true unless a key's counts the rate card refused to price are named under `refused`. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ * Who the admin chain says the caller is, and what the caller may do
+ * The caller's principal, the credential behind it (`operator`, `key`, `identity_provider`), its scope, and every verb of the closed table it may call, computed with the gate's own predicate. Any identified admin credential may read its own identity, whatever verbs it holds. A read: it mutates nothing. `rate.read.limit` is `0`: reads are not metered.
  */
-export const getApiV1AdminLedgerReconciliation = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerReconciliationData, ThrowOnError>) => {
+export const getApiV1AdminWhoami = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetApiV1AdminWhoamiData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact493);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerReconciliationResponse, GetApiV1AdminLedgerReconciliationError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact632);
+    return withExactResponse<Client, GetApiV1AdminWhoamiResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminWhoamiResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/ledger/reconciliation',
+        url: '/api/v1/admin/whoami',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact493, exactOptions);
+    }), _exact632, exactOptions, exactRequest.fetch, "GET /api/v1/admin/whoami");
 };
 
 /**
- * The marker the first boot after the upgrade sealed
- * The previous release's rows ARE the one ledger's counts, read as they are, so no migration is sealed: `migrated` is false and `marker` null. A read: it mutates nothing, is never posture-gated, and needs no more authority than `GET /usage`.
+ * Approve the item a plane sighted at one of its members, at the reviewed fingerprint
+ * Addressed by the root config term a running plane declares (`{term}`) and the member's name. The plane's own sighting of the member records the item it offers and reports its fingerprint, and approves nothing; this approves that item's trust key `<instance>/<name>/<item>` at that fingerprint, the same decision `POST /trust/approve` makes. The fingerprint must equal the item's current sighting: an item that changed since it was reviewed is 409 `reviewed_digest_stale`, and nothing changes. A member with no sighted item under the term is 404 `unknown_resource`; a name that names more than one sighted item key (two instances of the plane, or two items) is 409 `state_conflict` (approve the key through `POST /trust/approve`). The decision is kept durably before the answer; every attempt is audited once, as `trust_approve` naming the key when the trust book decided, else as `member_approve`. `Idempotency-Key` makes the request replayable as on `POST /trust/approve`, the key binding the member the path names with the body: the same key and body for another member is 409 `idempotency_mismatch`. `x-busbar-trust-effect` classifies every answer: `applied`, `not_applied` or `unknown`.
  */
-export const getApiV1AdminLedgerMigration = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerMigrationData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact499);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerMigrationResponse, GetApiV1AdminLedgerMigrationError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/ledger/migration',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact499, exactOptions);
-};
-
-/**
- * The full administrative OpenAPI 3.1 document, served at the ledger's own path
- * The committed, generated document, unfiltered: every operation this BUILD can serve, including each plane's. `GET /openapi.json` serves the same document filtered to the planes this node configured.
- */
-export const getApiV1AdminLedgerOpenapiJson = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminLedgerOpenapiJsonData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact501);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminLedgerOpenapiJsonResponse, GetApiV1AdminLedgerOpenapiJsonError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/ledger/openapi.json',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact501, exactOptions);
-};
-
-/**
- * The audit record chain's tip: position, digest, signature, key identifier and clock
- * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
- */
-export const getApiV1AdminAuditHead = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditHeadData, ThrowOnError>) => {
-    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact507);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditHeadResponse, GetApiV1AdminAuditHeadError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/audit/head',
-        ...options,
-        headers: normalizeHeaders(options?.headers)
-    ,
-        ...exactRequest,
-        ...exactTransport,
-        parseAs: 'text',
-    }), _exact507, exactOptions);
-};
-
-/**
- * Audit records by position, each with every field its digest was taken over
- * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
- */
-export const getApiV1AdminAuditRange = <ThrowOnError extends boolean = false>(options: Options<GetApiV1AdminAuditRangeData, ThrowOnError>) => {
+export const postApiV1AdminByTermByNameApprove = async <ThrowOnError extends boolean = false>(options: Options<PostApiV1AdminByTermByNameApproveData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact518);
-    return withExactResponse((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditRangeResponse, GetApiV1AdminAuditRangeError, ThrowOnError>({
+    const exactRequest = prepareExactRequest(exactOptions, _exact638);
+    return withExactResponse<Client, PostApiV1AdminByTermByNameApproveResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.post<PostApiV1AdminByTermByNameApproveResponse, unknown, false>({
         security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
             {
                 scheme: 'bearer',
                 type: 'http'
             }
         ],
-        url: '/api/v1/admin/audit/range',
+        url: '/api/v1/admin/{term}/{name}/approve',
         ...options,
-        headers: normalizeHeaders(options?.headers)
+        headers: {
+            'Content-Type': 'application/json',
+            ...normalizeHeaders(options?.headers)
+        }
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact518, exactOptions);
+    }), _exact638, exactOptions, exactRequest.fetch, "POST /api/v1/admin/{term}/{name}/approve");
 };
 
 /**
- * The public keys the audit chain is signed with
- * A pull, never a push: the node answers and opens no connection. A read: it mutates nothing and is never posture-gated.
+ * Serving health: judged from the live seats of this generation, every plane alike. No credential
  */
-export const getApiV1AdminAuditKeys = <ThrowOnError extends boolean = false>(options?: Options<GetApiV1AdminAuditKeysData, ThrowOnError>) => {
+export const getHealthz = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetHealthzData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact525);
-    return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetApiV1AdminAuditKeysResponse, GetApiV1AdminAuditKeysError, ThrowOnError>({
-        security: [
-            {
-                name: 'x-admin-token',
-                type: 'apiKey'
-            },
-            {
-                scheme: 'bearer',
-                type: 'http'
-            }
-        ],
-        url: '/api/v1/admin/audit/keys',
+    const exactRequest = prepareExactRequest(exactOptions, _exact640);
+    return withExactResponse<Client, GetHealthzResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetHealthzResponse, unknown, false>({
+        url: '/healthz',
         ...options,
         headers: normalizeHeaders(options?.headers)
     ,
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact525, exactOptions);
+    }), _exact640, exactOptions, exactRequest.fetch, "GET /healthz");
+};
+
+/**
+ * Process liveness, independent of readiness and of shutdown deregistration. No credential
+ */
+export const getLivez = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetLivezData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact641);
+    return withExactResponse<Client, GetLivezResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetLivezResponse, unknown, false>({
+        url: '/livez',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact641, exactOptions, exactRequest.fetch, "GET /livez");
+};
+
+/**
+ * Every metric family of the registry: core's and the plugins', in the representation `Accept` selects: text exposition 0.0.4 (absent, `**`, `text/plain` or nothing recognised), OpenMetrics text, or JSON
+ */
+export const getMetrics = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetMetricsData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact654);
+    return withExactResponse<Client, GetMetricsResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/metrics',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact654, exactOptions, exactRequest.fetch, "GET /metrics");
+};
+
+/**
+ * The metric families the hooks reported through their declared METRIC records, in the representation `Accept` selects: text exposition 0.0.4 (absent, `**`, `text/plain` or nothing recognised), OpenMetrics text, or JSON
+ */
+export const getMetricsHooks = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetMetricsHooksData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact654);
+    return withExactResponse<Client, GetMetricsHooksResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsHooksResponse, unknown, false>({
+        security: [
+            {
+                scheme: 'bearer',
+                type: 'http'
+            }
+        ],
+        url: '/metrics/hooks',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact654, exactOptions, exactRequest.fetch, "GET /metrics/hooks");
+};
+
+/**
+ * Admission readiness: the process admits new work (not stopping, the money journal accepts, every configured plane opened, a walked member usable). No credential
+ */
+export const getReadyz = async <ThrowOnError extends boolean = false>(...[options]: [options?: Options<GetReadyzData, ThrowOnError>] & (true extends ThrowOnError ? [options: { throwOnError: ThrowOnError }] : unknown)) => {
+    const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
+    const exactRequest = prepareExactRequest(exactOptions, _exact640);
+    return withExactResponse<Client, GetReadyzResponse, ThrowOnError>((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetReadyzResponse, unknown, false>({
+        url: '/readyz',
+        ...options,
+        headers: normalizeHeaders(options?.headers)
+    ,
+        ...exactRequest,
+        ...exactTransport,
+        parseAs: 'text',
+    }), _exact640, exactOptions, exactRequest.fetch, "GET /readyz");
 };

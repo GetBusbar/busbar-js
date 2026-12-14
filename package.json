@@ -1,12 +1,15 @@
 {
   "name": "@busbar/busbar-admin",
-  "version": "0.1.0",
+  "version": "0.5.0",
   "description": "TypeScript SDK for the Busbar admin API (generated from the typed OpenAPI 3.1 schema).",
   "license": "Apache-2.0",
   "author": "Busbar, Inc.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "engines": {
+    "node": ">=18.13.0"
+  },
   "files": [
     "dist",
     "openapi.json",
@@ -18,9 +21,10 @@
   },
   "scripts": {
     "generate": "node scripts/generate.mjs",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc -p tsconfig.build.json && node scripts/finalize-package.mjs",
-    "prepack": "npm run build && npm run test:package",
+    "typecheck": "node scripts/typecheck.mjs",
+    "build": "node scripts/build.mjs",
+    "prepack": "node scripts/prepack.mjs",
+    "pack:verified": "node scripts/pack-verified.mjs",
     "test:package": "node --test tests/package-smoke.mjs",
     "bench": "npm run build && node --expose-gc bench/hot-paths.mjs"
   },

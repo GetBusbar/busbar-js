@@ -2,7 +2,39 @@ import assert from "node:assert/strict";
 
 const INTEGER_FORMATS = ["uint64", "int64", "uint"];
 const INTEGER_TOKEN_REPRESENTATION = "json-integer-token";
-const IDEMPOTENCY_HEADER = "Idempotency-Key";
+
+export function withExactConfigCounters(specification) {
+  const tree = specification.components?.schemas?.ConfigTreeView;
+  if (!tree) return specification;
+  const properties = { ...tree.properties };
+  for (const name of ["config_generation", "config_version"]) {
+    const schema = properties[name];
+    assert.equal(schema?.type, "integer", `expected an integer schema for ConfigTreeView.${name}`);
+    properties[name] = { ...schema, format: "uint64" };
+  }
+  return {
+    ...specification,
+    components: {
+      ...specification.components,
+      schemas: { ...specification.components.schemas, ConfigTreeView: { ...tree, properties } },
+    },
+  };
+}
+
+const UINT64_URL_PARAMETERS = {
+  "/api/v1/admin/config/versions/{v}": ["path:v"],
+  "/api/v1/admin/config/diff": ["query:from", "query:to"],
+  "/api/v1/admin/audit/range": ["query:from", "query:to"],
+  "/api/v1/admin/kinds/{kind}/instances/{id}/views/{view}": ["query:from_ms", "query:to_ms", "query:step_s"],
+  "/api/v1/admin/records": ["query:from_ms", "query:to_ms"],
+  "/api/v1/admin/records/stream": ["query:from_ms", "query:to_ms"],
+};
+
+export function exactUrlParameterSchema(method, path, parameter) {
+  if (method !== "get" || !UINT64_URL_PARAMETERS[path]?.includes(`${parameter.in}:${parameter.name}`)) return;
+  assert.equal(parameter.schema?.type, "integer", `expected an integer schema for ${path} ${parameter.name}`);
+  return { ...parameter.schema, format: "uint64" };
+}
 
 export function exactScalar(schema) {
   const integer = schema?.type === "integer" || Array.isArray(schema?.type) && schema.type.includes("integer");
@@ -55,7 +87,8 @@ export function exactPlan(schema, specification, active = new Set()) {
     return exactPlan(target, specification, new Set(active).add(schema.$ref));
   }
   const descriptive = Object.keys(schema).every(key => ["description", "title", "default"].includes(key));
-  const freeObject = schema.type === "object" && !schema.properties && !schema.allOf && !schema.anyOf && !schema.oneOf && (schema.additionalProperties === undefined || schema.additionalProperties === true || typeof schema.additionalProperties === "object" && Object.keys(schema.additionalProperties).length === 0);
+  const objectType = schema.type === "object" || (Array.isArray(schema.type) && schema.type.includes("object"));
+  const freeObject = objectType && !schema.properties && !schema.allOf && !schema.anyOf && !schema.oneOf && (schema.additionalProperties === undefined || schema.additionalProperties === true || typeof schema.additionalProperties === "object" && Object.keys(schema.additionalProperties).length === 0);
   if (descriptive || freeObject) return { raw: true };
   let plan = {};
   const properties = schema.properties && Object.entries(schema.properties);
@@ -63,7 +96,7 @@ export function exactPlan(schema, specification, active = new Set()) {
     plan.fields = Object.fromEntries(properties.map(
       ([name, node]) => [name, exactPlan(node, specification, active) ?? {}],
     ));
-    if (schema.type === "object" && schema.additionalProperties === undefined) plan.values = { raw: true };
+    if (objectType && schema.additionalProperties === undefined) plan.values = { raw: true };
   }
   for (const [field, keyword] of [["items", "items"], ["values", "additionalProperties"]]) {
     const child = exactPlan(schema[keyword], specification, active);
@@ -78,30 +111,56 @@ export function exactPlan(schema, specification, active = new Set()) {
 
 export function exactOperations(specification) {
   assert.equal(specification["x-busbar-exact-numbers"]?.profile, "lossless-number-token-v1", "unsupported exact-number profile");
+  specification = withExactConfigCounters(specification);
   const result = new Map();
   for (const [path, item] of Object.entries(specification.paths)) for (const method of ["get", "put", "post", "patch", "delete", "head", "options", "trace"]) {
     const operation = item[method];
     if (!operation) continue;
     const responses = {};
+    const bodylessStatuses = [];
+    const jsonOrTextStatuses = [];
+    const textErrorStatuses = [];
+    const textSuccess = {};
+    const streamStatuses = [];
     for (const [status, response] of Object.entries(operation.responses ?? {})) {
-      const plan = exactPlan(response.content?.["application/json"]?.schema, specification);
-      if (plan) responses[status] = plan;
+      const content = response.content ?? {};
+      const json = content["application/json"];
+      if (json) responses[status] = exactPlan(json.schema, specification) ?? (/^2/.test(status) ? {} : { raw: true });
+      const mediaTypes = Object.keys(content);
+      if (!/^2\d\d$/.test(status)) {
+        if (/^[45]\d\d$/.test(status) && mediaTypes.length === 1 && content["text/plain"]?.schema?.type === "string") {
+          textErrorStatuses.push(Number(status));
+        }
+        continue;
+      }
+      if (!mediaTypes.length) bodylessStatuses.push(Number(status));
+      else if (json && mediaTypes.some(type => type !== "application/json")) jsonOrTextStatuses.push(Number(status));
+      else if (!json && Object.hasOwn(content, "text/event-stream")) streamStatuses.push(Number(status));
+      else if (mediaTypes.length === 1 && Object.hasOwn(content, "text/plain")) {
+        const schema = content["text/plain"].schema;
+        textSuccess[status] = typeof schema?.const === "string" ? [schema.const]
+          : schema?.enum?.filter(value => typeof value === "string") ?? null;
+      }
     }
     const request = operation.requestBody?.content?.["application/json"]?.schema;
-    let body = exactPlan(request, specification);
-    // This declared union is explicitly selected by its header, not by JSON shape.
-    if (path === "/api/v1/admin/adjust" && method === "post") {
-      assert.deepEqual(request?.anyOf?.map(node => node.$ref), ["#/components/schemas/AdjustReq", "#/components/schemas/ExactAdjustReq"]);
-      assert(operation.parameters.some(node => node.in === "header" && node.name === IDEMPOTENCY_HEADER));
-      body = { selectHeader: IDEMPOTENCY_HEADER, absent: exactPlan(request.anyOf[0], specification), present: exactPlan(request.anyOf[1], specification) };
-    }
+    const body = exactPlan(request, specification);
     const parameters = {};
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
       if (!["path", "query"].includes(node.in)) continue;
-      const plan = exactPlan(node.schema, specification);
+      const plan = exactPlan(exactUrlParameterSchema(method, path, node) ?? node.schema, specification);
       if (plan) (parameters[node.in] ??= { fields: {} }).fields[node.name] = plan;
     }
-    result.set(`${method.toUpperCase()} ${path}`, { responses, ...(request ? { jsonBody: true } : {}), ...(body ? { body } : {}), ...parameters });
+    result.set(`${method.toUpperCase()} ${path}`, {
+      responses,
+      ...(bodylessStatuses.length ? { bodylessStatuses } : {}),
+      ...(jsonOrTextStatuses.length ? { jsonOrTextStatuses } : {}),
+      ...(textErrorStatuses.length ? { textErrorStatuses } : {}),
+      ...(Object.keys(textSuccess).length ? { textSuccess } : {}),
+      ...(streamStatuses.length ? { streamStatuses } : {}),
+      ...(request ? { jsonBody: true } : {}),
+      ...(body ? { body } : {}),
+      ...parameters,
+    });
   }
   return result;
 }
@@ -115,7 +174,9 @@ export function browserExactSchemas(value) {
     for (const key of ["format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf", "anyOf", "oneOf", "allOf"]) delete value[key];
   }
   if (value["x-busbar-extensible-enum"] === true) {
-    assert.equal(value.type, "string");
+    const types = Array.isArray(value.type) ? value.type : [value.type];
+    assert(types.includes("string") && types.every(type => type === "string" || type === "null"),
+      "extensible enums require a string schema");
     delete value.enum;
   }
   for (const child of Object.values(value)) browserExactSchemas(child);
