@@ -341,7 +341,7 @@ function jsonProperty(value: unknown, key: string): unknown {
   return value;
 }
 
-function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string | boolean } | undefined {
+function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string | boolean | bigint } | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   // Probe the internal slots separately so errors from scalar coercion propagate.
   let numberBox = false;
@@ -354,6 +354,9 @@ function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string |
   try {
     return { ok: true, value: Boolean.prototype.valueOf.call(value) };
   } catch { /* no Boolean slot */ }
+  try {
+    return { ok: true, value: BigInt.prototype.valueOf.call(value) };
+  } catch { /* no BigInt slot */ }
 }
 
 function enterJsonObject(value: object, ancestors?: Set<object>): void {
@@ -727,6 +730,7 @@ function exactErrorDispatcher(response: Response, request: Request, options: { f
   if (response.ok || adaptedResponses.has(response)) return response;
   const adapted = adaptErrorResponse(response, dispatch.operation);
   adaptedResponses.add(adapted);
+  adaptedResponses.add(response);
   return adapted;
 }
 
@@ -781,6 +785,33 @@ function wrapFacadeHook(interceptors: ResponseInterceptors, hook: ResponseHook):
   return wrapped;
 }
 
+// The pinned client's eject looks up the hook by identity in its current array.
+// A forwarding facade can hide that array even when it delegates eject unchanged.
+function forwardedHookList(interceptors: ResponseInterceptors): ResponseHook[] | undefined {
+  const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, "indexOf");
+  if (!descriptor?.writable) return undefined;
+  const indexOf = Array.prototype.indexOf;
+  const probe = (response: Response) => response;
+  let hooks: ResponseHook[] | undefined;
+  const capture: typeof indexOf = function (this: unknown[], value, fromIndex) {
+    if (value === probe && indexOf.call(this, exactErrorDispatcher) !== -1) {
+      hooks = this as ResponseHook[];
+    }
+    return indexOf.call(this, value, fromIndex);
+  };
+  // Limit the probe to the synchronous public lookup.
+  Object.defineProperty(Array.prototype, "indexOf", { ...descriptor, value: capture });
+  try {
+    if (interceptors.exists) interceptors.exists(probe);
+    else interceptors.eject(probe);
+  } catch {
+    // Custom interceptor implementations may reject an unknown hook.
+  } finally {
+    Object.defineProperty(Array.prototype, "indexOf", descriptor);
+  }
+  return hooks;
+}
+
 function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: DispatcherState) {
   const use = interceptors.use;
   const useDescriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
@@ -791,20 +822,48 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
   // and removals back to the registered hook while tracking is active.
   const wrappers = new WeakMap<ResponseHook, ResponseHook>();
   const originals = new WeakMap<ResponseHook, ResponseHook>();
+  const wrap = (hook: ResponseHook) => {
+    if (typeof hook !== "function" || hook === exactErrorDispatcher || originals.has(hook) || trackedFacadeHooks.has(hook)) return hook;
+    let wrapped = wrappers.get(hook);
+    if (!wrapped) {
+      wrapped = trackingHook(hook);
+      wrappers.set(hook, wrapped);
+      originals.set(wrapped, hook);
+    }
+    return wrapped;
+  };
+  const forwardedIterators = new Map<ResponseHook[], () => void>();
+  const restoreForwarded = () => {
+    if (!forwardedIterators.size) return;
+    for (const restore of forwardedIterators.values()) restore();
+    forwardedIterators.clear();
+    const fns = forwardedHookList(interceptors);
+    if (fns) {
+      for (let i = 0; i < fns.length; i++) fns[i] = originals.get(fns[i]) ?? fns[i];
+    }
+  };
   const trackHooks = () => {
     const fns = interceptors._fns;
-    if (!Array.isArray(fns)) return;
-    for (let i = 0; i < fns.length; i++) {
-      const hook = fns[i];
-      if (typeof hook !== "function" || hook === exactErrorDispatcher || originals.has(hook) || trackedFacadeHooks.has(hook)) continue;
-      let wrapped = wrappers.get(hook);
-      if (!wrapped) {
-        wrapped = trackingHook(hook);
-        wrappers.set(hook, wrapped);
-        originals.set(wrapped, hook);
+    if (!Array.isArray(fns)) {
+      if (state.interceptors !== interceptors) return;
+      const forwarded = forwardedHookList(interceptors);
+      if (!forwarded || forwardedIterators.has(forwarded)) return;
+      const descriptor = Object.getOwnPropertyDescriptor(forwarded, Symbol.iterator);
+      const iterate = forwarded[Symbol.iterator];
+      // Keep the original entries available to public hook lookups.
+      const tracked = function* () {
+        for (const hook of { [Symbol.iterator]: () => iterate.call(forwarded) }) yield wrap(hook);
+      };
+      if (Reflect.defineProperty(forwarded, Symbol.iterator, { configurable: true, writable: true, value: tracked })) {
+        forwardedIterators.set(forwarded, () => {
+          if (forwarded[Symbol.iterator] !== tracked) return;
+          if (descriptor) Object.defineProperty(forwarded, Symbol.iterator, descriptor);
+          else Reflect.deleteProperty(forwarded, Symbol.iterator);
+        });
       }
-      fns[i] = wrapped;
+      return;
     }
+    for (let i = 0; i < fns.length; i++) fns[i] = wrap(fns[i]);
   };
   const restoreLookups: (() => void)[] = [];
   for (const method of ["eject", "exists"] as const) {
@@ -830,6 +889,7 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     const before = Array.isArray(this._fns) ? this._fns : undefined;
     if (this === interceptors && !before && hook !== exactErrorDispatcher) {
       // A facade can reorder registrations made through its own public API.
+      restoreForwarded();
       state.interceptors.eject(exactErrorDispatcher);
       try {
         return use.call(this, wrapFacadeHook(interceptors, hook));
@@ -861,6 +921,7 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
   });
   const restore = () => {
+    restoreForwarded();
     const fns = interceptors._fns;
     if (Array.isArray(fns)) {
       for (let i = 0; i < fns.length; i++) fns[i] = originals.get(fns[i]) ?? fns[i];
@@ -960,13 +1021,14 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       if (activeDispatches.get(fetch) === dispatch) activeDispatches.delete(fetch);
       if (requestDispatches.get(request) === dispatch) requestDispatches.delete(request);
       if (--state.pendingHooks === 0) {
-        try { state.interceptors.eject(exactErrorDispatcher); }
-        finally {
-          for (const [owner, methods] of state.restoreMethods) {
-            methods.restore();
-            responseDispatchers.delete(owner);
+        try {
+          for (const methods of state.restoreMethods.values()) methods.restore();
+        } finally {
+          try { state.interceptors.eject(exactErrorDispatcher); }
+          finally {
+            for (const owner of state.restoreMethods.keys()) responseDispatchers.delete(owner);
+            for (const getter of state.configGetters) facadeDispatchers.delete(getter);
           }
-          for (const getter of state.configGetters) facadeDispatchers.delete(getter);
         }
       }
     };

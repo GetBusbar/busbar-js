@@ -78,7 +78,7 @@ export function exactPlan(schema, specification, active = new Set()) {
     plan.fields = Object.fromEntries(properties.map(
       ([name, node]) => [name, exactPlan(node, specification, active) ?? {}],
     ));
-    if (schema.type === "object" && schema.additionalProperties === undefined) plan.values = { raw: true };
+    if (objectType && schema.additionalProperties === undefined) plan.values = { raw: true };
   }
   for (const [field, keyword] of [["items", "items"], ["values", "additionalProperties"]]) {
     const child = exactPlan(schema[keyword], specification, active);

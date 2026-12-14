@@ -333,7 +333,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.deepEqual(base.interceptors.response._fns, []);
   });
 
-  test("a facade tracks hooks already registered on a known base client", async () => {
+  test("a facade tracks pre-registered hooks on its first SDK call", async () => {
     const failure = new Error("base response interceptor failed");
     const cancelled = [];
     const streamResponse = name => new Response(new ReadableStream({
@@ -345,15 +345,14 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       baseUrl: "https://admin.example",
       fetch: async () => original,
     }));
-    await sdk.getApiV1AdminInfo({ client: base, fetch: async () => Response.json({}) });
     const client = responseHookFacade(base);
     const replace = () => replacement;
     const reject = response => {
       assert.equal(response, replacement);
       throw failure;
     };
-    base.interceptors.response.use(replace);
-    base.interceptors.response.use(reject);
+    client.interceptors.response.use(replace);
+    client.interceptors.response.use(reject);
 
     await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
     assert.deepEqual(cancelled.sort(), ["original", "replacement"]);
@@ -705,6 +704,17 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       assert.equal(response.bodyUsed, true);
       assert.equal(result.response.bodyUsed, true);
       await assert.rejects(result.response.text(), TypeError);
+
+      const throwingResponse = new CallerResponse('{"retry":18446744073709551615}', {
+        status: 409, headers: { "content-type": "application/json" },
+      });
+      if (restriction === "nonextensible") Object.preventExtensions(throwingResponse);
+      else Object.defineProperty(throwingResponse, "text", { value: throwingResponse.text, writable: false, configurable: false });
+      const throwingClient = createClient(createConfig({
+        baseUrl: "https://admin.example", fetch: async () => throwingResponse, throwOnError: true,
+      }));
+      await assert.rejects(requestWithPlan(throwingClient, operation), { retry: "18446744073709551615" });
+      assert.equal(throwingResponse.bodyUsed, true);
     });
   }
 
@@ -744,7 +754,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   test("Describe preserves exact numbers inside nullable free-form schemas", async () => {
     const maximum = "18446744073709551615";
     const schema = `{"properties":{"limit":{"maximum":${maximum}}}}`;
-    const body = `{"config_schema":${schema},"state_schema":${schema}}`;
+    const body = `{"config_schema":${schema},"state_schema":${schema},"runtime":{"extra":9007199254740993}}`;
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
       fetch: async () => new Response(body, { headers: { "content-type": "application/json" } }),
@@ -753,6 +763,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const { data } = await sdk.getApiV1AdminKindsByKindInstancesById({
       client, path: { kind: "plane", id: "example" }, throwOnError: true,
     });
+    assert.equal(sdk.stringifyExactJson(data.runtime.extra), "9007199254740993");
     for (const field of ["config_schema", "state_schema"]) {
       assert.equal(data[field].properties.limit.maximum.toString(), maximum);
       assert.equal(sdk.stringifyExactJson(data[field]), schema);
@@ -839,9 +850,9 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   test("exact-number request bodies serialize boxed scalars as JSON scalars, not as records", async () => {
     const sent = [];
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async request => { sent.push(await request.text()); return Response.json({}); } }));
-    await sdk.patchApiV1AdminHooksByNameSettings({ client, path: { name: "metrics" }, body: { settings: { n: new Number(5), s: new String("ab"), b: new Boolean(false) } } });
+    await sdk.patchApiV1AdminHooksByNameSettings({ client, path: { name: "metrics" }, body: { settings: { n: new Number(5), s: new String("ab"), b: new Boolean(false), big: Object(5n) } } });
     assert.equal(sent.length, 1);
-    assert.equal(sent[0], '{"settings":{"n":5,"s":"ab","b":false}}');
+    assert.equal(sent[0], '{"settings":{"n":5,"s":"ab","b":false,"big":5}}');
   });
 
   test("exact JSON unwraps cross-realm boxed scalars in request bodies and direct serialization", async () => {
@@ -1111,7 +1122,8 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
   }
 
   test("facade response replacement reaches native error interceptors with exact tokens and identity", async () => {
-    const original = new Response('{"seq":9007199254740993}', { status: 503 });
+    let cancelled = 0;
+    const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
     let reads = 0;
     const chunks = [new TextEncoder().encode('{"seq":9007199254740995,"scale":1.0}')];
     const replacement = new Response(new ReadableStream({
@@ -1147,7 +1159,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.deepEqual(result.error, expected);
     assert.equal(result.response, replacement);
     assert.equal(result.response.headers.get("X-Replaced"), "yes");
-    assert.equal(original.bodyUsed, false);
+    assert.equal(cancelled, 1);
     assert.equal(replacement.bodyUsed, true);
     assert.equal(intercepted, 1);
     assert.equal(reads, 1);
@@ -1155,7 +1167,8 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
 
   for (const kind of ["direct client", "facade"]) {
     test(`a response hook queued between fetch resolution and traversal gets exact decoding on a ${kind}`, async () => {
-      const original = new Response('{"seq":9007199254740993}', { status: 503 });
+      let cancelled = 0;
+      const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
       const replacement = new Response('{"seq":9007199254740995}', { status: 502 });
       const replace = response => {
         assert.equal(response, original);
@@ -1182,7 +1195,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
         assert.equal(result.response, replacement);
         assert.deepEqual(result.error, expected);
         assert.equal(intercepted, 1);
-        assert.equal(original.bodyUsed, false);
+        assert.equal(cancelled, 1);
         assert.equal(hooks.use, originalUse);
       } finally {
         hooks.eject(replace);
@@ -1193,7 +1206,8 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
   test("a late response hook on a facade without _fns still gets exact error decoding", async () => {
     const started = deferred();
     const fetchGate = deferred();
-    const original = new Response('{"seq":9007199254740993}', { status: 503 });
+    let cancelled = 0;
+    const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
     const replacement = new Response('{"seq":9007199254740995}', { status: 502 });
     const base = clientFor(async () => {
       started.resolve();
@@ -1215,7 +1229,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       const result = await request;
       assert.equal(result.response, replacement);
       assert.deepEqual(result.error, sdk.parseExactJson('{"seq":9007199254740995}'));
-      assert.equal(original.bodyUsed, false);
+      assert.equal(cancelled, 1);
     } finally {
       fetchGate.resolve();
       await outcome;
