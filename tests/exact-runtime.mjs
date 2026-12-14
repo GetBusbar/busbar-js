@@ -189,7 +189,13 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         if (++fetches === 1) return original;
         assert.equal(cancelled, false, "the original body remains readable during the retry");
         assert.equal(new URL(request.url).search, "?retry=1");
-        return new Response(body, { status: 400 });
+        return new Response(new ReadableStream({
+          pull(controller) {
+            assert.equal(cancelled, true, "the abandoned body is cancelled before buffering the selected response");
+            controller.enqueue(new TextEncoder().encode(body));
+            controller.close();
+          },
+        }, { highWaterMark: 0 }), { status: 400 });
       },
     }));
     const hooks = client.interceptors.response;
@@ -239,6 +245,57 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(result.response.status, 503);
     assert.equal(sdk.stringifyExactJson(result.error), body);
     assert.deepEqual(hooks._fns, [retry]);
+  });
+
+  test("request identity selects the right dispatcher when overlapping responses share a fetch callback", async () => {
+    const firstHookStarted = deferred();
+    const releaseFirstHook = deferred();
+    const firstBody = '{"seq":9007199254740993}';
+    const secondBody = '{"message":"maintenance"}';
+    const base = createClient(createConfig({ baseUrl: "https://admin.example" }));
+    let sharedFetch;
+    const hook = async (response, request, options) => {
+      if (new URL(request.url).pathname === "/first") {
+        sharedFetch = options.fetch;
+        firstHookStarted.resolve();
+        await releaseFirstHook.promise;
+      } else {
+        options.fetch = sharedFetch;
+      }
+      return response;
+    };
+    base.interceptors.response.use(hook);
+    const fetcher = async request => new URL(request.url).pathname === "/first"
+      ? new Response(firstBody, { status: 503 })
+      : new Response(secondBody, { status: 503, headers: { "Content-Type": "text/plain" } });
+    const call = (path, operation) => withExactResponse(base, (client, transport) =>
+      client.get({ url: path, ...transport }), operation, {}, fetcher, `GET ${path}`);
+    const first = call("/first", { responses: {} });
+    try {
+      await Promise.race([firstHookStarted.promise, first]);
+      const second = await call("/second", { responses: {}, textErrorStatuses: [503] });
+      assert.equal(second.error, secondBody);
+    } finally {
+      releaseFirstHook.resolve();
+      const result = await first;
+      assert.deepEqual(result.error, sdk.parseExactJson(firstBody));
+    }
+    assert.deepEqual(base.interceptors.response._fns, [hook]);
+  });
+
+  test("healthz preserves a JSON-looking text/plain 503 body as a string", async () => {
+    const body = '{"message":"maintenance"}';
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(body, { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } }),
+    }));
+    client.interceptors.error.use(error => {
+      assert.equal(error, body);
+      return error;
+    });
+    const result = await sdk.getHealthz({ client });
+    assert.equal(result.response.status, 503);
+    assert.equal(result.error, body);
   });
 
   test("a parallel retry that resolves after invocation closes cancels its body without registering a dispatcher", async () => {

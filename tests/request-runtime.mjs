@@ -46,14 +46,16 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         baseUrl: "https://admin.example",
         fetch: async () => new Response(`{"total":{"classes":{"duration":{"count":${quantity},"cost":27},"output":{"count":0,"cost":0}},"requests":1,"spend_micros":27},"by_member":[{"member":"model","provider":"provider","attributes":{},"requests":1,"spend_micros":27,"classes":{"duration":{"count":${quantity},"cost":27}}}],"by_key":[],"rate_card_version":"0000000000000000000000000000000000000001"}`, { headers: { "content-type": "application/json" } }),
       }));
-      const result = await getApiV1AdminUsage({ client, parseAs: "json", throwOnError: true });
-      assert.equal(result.data.total.classes.duration.count, quantity);
-      assert.equal(result.data.total.classes.output.count, "0");
-      assert.equal(result.data.by_member[0].classes.duration.cost, "27");
-      assert.equal(result.data.by_member[0].classes.duration.count, quantity);
-      assert.equal(result.data.total.requests, "1");
-      assert.equal(result.data.total.spend_micros, "27");
-      assert.equal(result.data.rate_card_version, "0000000000000000000000000000000000000001");
+      for (const options of [{}, { parseAs: "json" }]) {
+        const result = await getApiV1AdminUsage({ client, ...options, throwOnError: true });
+        assert.equal(result.data.total.classes.duration.count, quantity);
+        assert.equal(result.data.total.classes.output.count, "0");
+        assert.equal(result.data.by_member[0].classes.duration.cost, "27");
+        assert.equal(result.data.by_member[0].classes.duration.count, quantity);
+        assert.equal(result.data.total.requests, "1");
+        assert.equal(result.data.total.spend_micros, "27");
+        assert.equal(result.data.rate_card_version, "0000000000000000000000000000000000000001");
+      }
     }
   });
 

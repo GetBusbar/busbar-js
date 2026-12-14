@@ -647,20 +647,21 @@ const _exact636: Record<string, ExactPlan> = {"fingerprint": _exact0};
 const _exact637: ExactPlan = {"fields": _exact636, "values": _exact2};
 const _exact638: ExactOperation = {"responses": _exact635, "jsonBody": true, "body": _exact637};
 const _exact639: Record<string, ExactPlan> = {};
-const _exact640: ExactOperation = {"responses": _exact639};
-const _exact641: Record<string, ExactPlan> = {"count": _exact0, "le": _exact0};
-const _exact642: ExactPlan = {"fields": _exact641, "values": _exact2};
-const _exact643: ExactPlan = {"items": _exact642};
-const _exact644: Record<string, ExactPlan> = {"labels": _exact0, "name": _exact0, "value": _exact0, "buckets": _exact643, "count": _exact0, "sum": _exact0};
-const _exact645: ExactPlan = {"fields": _exact644, "values": _exact2};
-const _exact646: ExactPlan = {"items": _exact645};
-const _exact647: Record<string, ExactPlan> = {"help": _exact0, "labels": _exact0, "name": _exact0, "owner": _exact0, "series": _exact646, "type": _exact0};
-const _exact648: ExactPlan = {"fields": _exact647, "values": _exact2};
-const _exact649: ExactPlan = {"items": _exact648};
-const _exact650: Record<string, ExactPlan> = {"cursor": _exact0, "families": _exact649};
-const _exact651: ExactPlan = {"fields": _exact650, "values": _exact2};
-const _exact652: Record<string, ExactPlan> = {"200": _exact651, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
-const _exact653: ExactOperation = {"responses": _exact652, "jsonOrTextStatuses": [200]};
+const _exact640: ExactOperation = {"responses": _exact639, "textErrorStatuses": [503]};
+const _exact641: ExactOperation = {"responses": _exact639};
+const _exact642: Record<string, ExactPlan> = {"count": _exact0, "le": _exact0};
+const _exact643: ExactPlan = {"fields": _exact642, "values": _exact2};
+const _exact644: ExactPlan = {"items": _exact643};
+const _exact645: Record<string, ExactPlan> = {"labels": _exact0, "name": _exact0, "value": _exact0, "buckets": _exact644, "count": _exact0, "sum": _exact0};
+const _exact646: ExactPlan = {"fields": _exact645, "values": _exact2};
+const _exact647: ExactPlan = {"items": _exact646};
+const _exact648: Record<string, ExactPlan> = {"help": _exact0, "labels": _exact0, "name": _exact0, "owner": _exact0, "series": _exact647, "type": _exact0};
+const _exact649: ExactPlan = {"fields": _exact648, "values": _exact2};
+const _exact650: ExactPlan = {"items": _exact649};
+const _exact651: Record<string, ExactPlan> = {"cursor": _exact0, "families": _exact650};
+const _exact652: ExactPlan = {"fields": _exact651, "values": _exact2};
+const _exact653: Record<string, ExactPlan> = {"200": _exact652, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
+const _exact654: ExactOperation = {"responses": _exact653, "jsonOrTextStatuses": [200]};
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean> = Omit<ClientOptions<TData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" } & {
     /**
@@ -2666,7 +2667,7 @@ export const getHealthz = async <ThrowOnError extends boolean = false>(options?:
  */
 export const getLivez = async <ThrowOnError extends boolean = false>(options?: Options<GetLivezData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact640);
+    const exactRequest = prepareExactRequest(exactOptions, _exact641);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetLivezResponse, unknown | string | Record<string, never>, ThrowOnError>({
         url: '/livez',
         ...options,
@@ -2675,7 +2676,7 @@ export const getLivez = async <ThrowOnError extends boolean = false>(options?: O
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact640, exactOptions, exactRequest.fetch, "GET /livez");
+    }), _exact641, exactOptions, exactRequest.fetch, "GET /livez");
 };
 
 /**
@@ -2683,7 +2684,7 @@ export const getLivez = async <ThrowOnError extends boolean = false>(options?: O
  */
 export const getMetrics = async <ThrowOnError extends boolean = false>(options?: Options<GetMetricsData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact653);
+    const exactRequest = prepareExactRequest(exactOptions, _exact654);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsResponse, GetMetricsError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2698,7 +2699,7 @@ export const getMetrics = async <ThrowOnError extends boolean = false>(options?:
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact653, exactOptions, exactRequest.fetch, "GET /metrics");
+    }), _exact654, exactOptions, exactRequest.fetch, "GET /metrics");
 };
 
 /**
@@ -2706,7 +2707,7 @@ export const getMetrics = async <ThrowOnError extends boolean = false>(options?:
  */
 export const getMetricsHooks = async <ThrowOnError extends boolean = false>(options?: Options<GetMetricsHooksData, ThrowOnError>) => {
     const exactOptions = mergeExactConfig((options?.client ?? _heyApiClient).getConfig(), options);
-    const exactRequest = prepareExactRequest(exactOptions, _exact653);
+    const exactRequest = prepareExactRequest(exactOptions, _exact654);
     return withExactResponse((options?.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.get<GetMetricsHooksResponse, GetMetricsHooksError | string | Record<string, never>, ThrowOnError>({
         security: [
             {
@@ -2721,7 +2722,7 @@ export const getMetricsHooks = async <ThrowOnError extends boolean = false>(opti
         ...exactRequest,
         ...exactTransport,
         parseAs: 'text',
-    }), _exact653, exactOptions, exactRequest.fetch, "GET /metrics/hooks");
+    }), _exact654, exactOptions, exactRequest.fetch, "GET /metrics/hooks");
 };
 
 /**
