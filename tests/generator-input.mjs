@@ -30,6 +30,17 @@ test("generator input adapts declared exact browser types while preserving canon
   assert.equal(Object.keys(derived.components.schemas).length, 202);
   const methods = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
   assert.equal(Object.values(derived.paths).flatMap(item => Object.keys(item)).filter(key => methods.has(key)).length, 86);
+  const { bearerAuth } = canonical.components.securitySchemes;
+  assert.equal(bearerAuth.type, "http");
+  assert.equal(bearerAuth.scheme, "bearer");
+  for (const [path, item] of Object.entries(canonical.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (!methods.has(method)) continue;
+      const security = operation.security ?? canonical.security;
+      assert.ok(security?.length && security.every(requirement => Object.hasOwn(requirement, "bearerAuth")),
+        `${method.toUpperCase()} ${path} must require bearerAuth`);
+    }
+  }
   function countMarkers(value) {
     if (!value || typeof value !== "object") return 0;
     return (value["x-busbar-count-scale"] === 6 ? 1 : 0) + Object.values(value).reduce((sum, child) => sum + countMarkers(child), 0);

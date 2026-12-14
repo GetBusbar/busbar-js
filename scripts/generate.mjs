@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { createClient } from "@hey-api/openapi-ts";
 import ts from "typescript";
 import { exactOperations } from "./exact.mjs";
@@ -7,7 +8,7 @@ import { clientGeneratorInput } from "./schema-input.mjs";
 
 const specification = JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8"));
 const exact = exactOperations(specification);
-await createClient({ configFile: "./openapi-ts.config.ts", input: clientGeneratorInput(specification) });
+await createClient({ configFile: fileURLToPath(new URL("../openapi-ts.config.ts", import.meta.url)), input: clientGeneratorInput(specification) });
 const sdkPath = new URL("../src/sdk.gen.ts", import.meta.url);
 const text = readFileSync(sdkPath, "utf8");
 const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
@@ -82,7 +83,7 @@ for (const statement of source.statements) {
       assert(parameterType && ts.isTypeReferenceNode(parameterType), "SDK stream call must declare options");
       edits.push({
         start: parameterType.getStart(source), end: parameterType.end,
-        text: `Omit<${parameterType.getText(source)}, "parseAs"> & { parseAs?: "auto" | "json" | "text" | "stream" }`,
+        text: `Omit<${parameterType.getText(source)}, "parseAs"> & { parseAs?: "auto" | "stream" }`,
       });
     }
     edits.push({ start: fn.getStart(source), end: fn.getStart(source), text: "async " });

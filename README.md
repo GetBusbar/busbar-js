@@ -15,6 +15,8 @@ targets the frozen, additive-only `/api/v1/admin` surface.
 
 ## Install
 
+The published SDK requires Node.js 18.13.0 or later when used in Node.js.
+
 ```bash
 npm install @busbar/busbar-admin
 ```
@@ -83,9 +85,12 @@ values to the client's error interceptors and `throwOnError` handling. JSON
 decoding allows up to 1,024 nested objects or arrays. A success status that
 declares JSON must return a body, and HTTP 204 returns `data: undefined`.
 Custom JSON body serializers must preserve numeric wire types for exact fields.
-Generated operations accept `parseAs: "auto"`, `"json"`, or `"text"`. All three
-use the SDK's exact JSON decoder for JSON responses. Other modes, including
-`"stream"`, reject with a `TypeError`. A failed HTTP result can contain a
+`getApiV1AdminAuditStream` and `getApiV1AdminRecordsStream` accept
+`parseAs: "auto"` (the default) or `"stream"` and return a live
+`ReadableStream<Uint8Array>` on success. These operations reject `"json"`
+and `"text"` with a `TypeError`. All other operations accept `"auto"`,
+`"json"`, or `"text"` and use the exact JSON decoder for JSON responses.
+They reject `parseAs: "stream"` with a `TypeError`. A failed HTTP result can contain a
 structured API error, a plain-text string, or an empty object. Check the shape
 before reading fields such as `error.code`.
 
@@ -112,6 +117,11 @@ only declared exact quantities receive browser string types and extensible error
 enums remain open. Extract the
 extension's `schema` object before using its local references for configuration
 forms.
+
+The pinned generator requires Node.js 18.18 or later in the 18.x line,
+20.9 or later in the 20.x line, or 22.10 or later. The package's `prepack`
+script runs the build and smoke tests on a Node.js version supported by the
+development dependencies.
 
 To re-derive it:
 

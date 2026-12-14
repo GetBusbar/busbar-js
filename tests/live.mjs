@@ -111,6 +111,7 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
   host.endpoint = `http://127.0.0.1:${adminPort}`;
   const deadline = Date.now() + 90_000;
   const exited = () => spawnError !== undefined || host.process.exitCode !== null || host.process.signalCode !== null;
+  // Require the authenticated info payload while the spawned child is still alive.
   const ready = await pollReadiness(`${host.endpoint}/api/v1/admin/info`,
     { authorization: `Bearer ${host.token}` }, deadline, exited);
   if (spawnError) throw new Error(`Could not spawn ${bin}: ${spawnError.message}`, { cause: spawnError });

@@ -1,10 +1,11 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from '@hey-api/openapi-ts';
 
 // Pinned generator recipe. Regenerate with: npm run generate
 export default defineConfig({
-  input: './openapi.json',
+  input: fileURLToPath(new URL('./openapi.json', import.meta.url)),
   output: {
-    path: './src',
+    path: fileURLToPath(new URL('./src', import.meta.url)),
     format: false,
     lint: false,
   },

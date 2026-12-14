@@ -7,14 +7,20 @@ export async function pollReadiness(url, headers, deadline, hasExited) {
     try {
       const response = await fetch(url, {
         headers,
+        redirect: "error",
         signal: AbortSignal.timeout(Math.min(5_000, Math.max(1, deadline - Date.now()))),
       });
-      void response.body?.cancel().catch(() => {});
-      if (hasExited() || Date.now() >= deadline) return false;
-      if (response.status === 200) return true;
+      if (response.status === 200) {
+        const info = await response.json();
+        if (hasExited() || Date.now() >= deadline) return false;
+        if (typeof info?.version === "string" && Number.isInteger(info.api_revision) &&
+            info.readiness?.ready === true) return true;
+      } else {
+        void response.body?.cancel().catch(() => {});
+      }
     } catch { /* startup can leave the port unavailable or unresponsive */ }
     const remaining = deadline - Date.now();
-    if (remaining > 0) await delay(Math.min(500, remaining));
+    if (remaining > 0 && !hasExited()) await delay(Math.min(500, remaining));
   }
   return false;
 }

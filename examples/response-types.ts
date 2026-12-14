@@ -48,6 +48,10 @@ type InfoData = Awaited<ReturnType<typeof getApiV1AdminInfo>>["data"];
 type InfoError = NonNullable<Awaited<ReturnType<typeof getApiV1AdminInfo<false>>>["error"]>;
 type InfoParseAs = NonNullable<Parameters<typeof getApiV1AdminInfo>[0]>["parseAs"];
 export type InfoRejectsStreamDecoding = Assert<"stream" extends InfoParseAs ? false : true>;
+type AuditStreamParseAs = NonNullable<Parameters<typeof getApiV1AdminAuditStream>[0]>["parseAs"];
+type RecordsStreamParseAs = NonNullable<Parameters<typeof getApiV1AdminRecordsStream>[0]>["parseAs"];
+export type AuditStreamRejectsBufferedDecoding = Assert<AuditStreamParseAs extends "auto" | "stream" | undefined ? true : false>;
+export type RecordsStreamRejectsBufferedDecoding = Assert<RecordsStreamParseAs extends "auto" | "stream" | undefined ? true : false>;
 export type InfoErrorIncludesFallbacks = Assert<
   string extends InfoError ? Record<string, never> extends InfoError ? true : false : false
 >;

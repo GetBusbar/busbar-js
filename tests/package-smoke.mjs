@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -116,19 +116,19 @@ function unpackNpmArchive(archive, destination) {
   assert.fail("missing tar terminator");
 }
 
-function linkProductionDependencies(cwd, destination, manifest) {
+function stageProductionDependencies(cwd, destination, manifest) {
   const { packages } = JSON.parse(readFileSync(join(cwd, "package-lock.json"), "utf8"));
-  const linked = new Set();
+  const staged = new Set();
 
-  function linkDependency(name, parent, optional) {
+  function stageDependency(name, parent, optional) {
     assert(/^(?:@[a-z0-9._-]+\/)?[a-z0-9_-][a-z0-9._-]*$/i.test(name) &&
       !name.split("/").some(part => part.endsWith(".")), `invalid dependency name: ${name}`);
     let location = parent;
     while (true) {
       const candidate = location ? `${location}/node_modules/${name}` : `node_modules/${name}`;
       if (Object.hasOwn(packages, candidate) && existsSync(join(cwd, candidate, "package.json"))) {
-        if (linked.has(candidate)) return;
-        linked.add(candidate);
+        if (staged.has(candidate)) return;
+        staged.add(candidate);
         const metadata = packages[candidate];
         const source = join(cwd, candidate);
         const target = join(destination, candidate);
@@ -136,11 +136,11 @@ function linkProductionDependencies(cwd, destination, manifest) {
         // Keep dependency resolution inside the staged tree, including for nested packages.
         for (const entry of readdirSync(source, { withFileTypes: true })) {
           if (entry.name === "node_modules") continue;
-          symlinkSync(join(source, entry.name), join(target, entry.name), entry.isDirectory() ? "junction" : "file");
+          cpSync(join(source, entry.name), join(target, entry.name), { recursive: true, dereference: true });
         }
-        linkDependencies(metadata.dependencies, metadata.optionalDependencies, candidate);
+        stageDependencies(metadata.dependencies, metadata.optionalDependencies, candidate);
         for (const peer of Object.keys(metadata.peerDependencies ?? {}))
-          linkDependency(peer, location, metadata.peerDependenciesMeta?.[peer]?.optional);
+          stageDependency(peer, location, metadata.peerDependenciesMeta?.[peer]?.optional);
         return;
       }
       if (!location) break;
@@ -150,12 +150,12 @@ function linkProductionDependencies(cwd, destination, manifest) {
     assert(optional, `missing installed production dependency ${name}${parent ? ` of ${parent}` : ""}`);
   }
 
-  function linkDependencies(required, optional, parent) {
+  function stageDependencies(required, optional, parent) {
     for (const name of Object.keys({ ...required, ...optional }))
-      linkDependency(name, parent, Object.hasOwn(optional ?? {}, name));
+      stageDependency(name, parent, Object.hasOwn(optional ?? {}, name));
   }
 
-  linkDependencies(manifest.dependencies, manifest.optionalDependencies, "");
+  stageDependencies(manifest.dependencies, manifest.optionalDependencies, "");
 }
 
 test("packed archive preserves the canonical schema and loads from CommonJS and ESM", () => {
@@ -181,7 +181,7 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     const packedManifest = JSON.parse(readFileSync(join(installed, "package.json"), "utf8"));
     assert.deepEqual(packedManifest.dependencies, pkg.dependencies);
     assert.deepEqual(packedManifest.optionalDependencies, pkg.optionalDependencies);
-    linkProductionDependencies(cwd, installed, packedManifest);
+    stageProductionDependencies(cwd, installed, packedManifest);
     const distManifest = readFileSync(join(installed, "dist/package.json"), "utf8");
     assert.equal(JSON.parse(distManifest).type, "commonjs");
     const canonical = readFileSync(new URL("../openapi.json", import.meta.url));
@@ -214,7 +214,7 @@ test("benchmark resolves its default package directory when the path contains a 
     copyFileSync(new URL("../package.json", import.meta.url), join(work, "package.json"));
     symlinkSync(fileURLToPath(new URL("../dist", import.meta.url)), join(work, "dist"), "junction");
     const manifest = JSON.parse(readFileSync(join(work, "package.json"), "utf8"));
-    linkProductionDependencies(fileURLToPath(new URL("..", import.meta.url)), work, manifest);
+    stageProductionDependencies(fileURLToPath(new URL("..", import.meta.url)), work, manifest);
     // Load the benchmark with no package-dir argument and filter out timing loops.
     execFileSync(process.execPath, ["--preserve-symlinks", "--input-type=module", "-e",
       "process.argv[3] = 'skip all measurements'; await import(process.argv[1]);", pathToFileURL(benchmark).href]);
@@ -275,7 +275,7 @@ test("live readiness rejects a successful response after exit or deadline", asyn
     if (late) now = 200;
     else exited = true;
     responses++;
-    return new Response(null, { status: 200 });
+    return Response.json({ version: "1.6.0", api_revision: 1, readiness: { ready: true } });
   });
   for (late of [false, true]) {
     now = 100;

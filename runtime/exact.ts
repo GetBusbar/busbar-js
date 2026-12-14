@@ -356,7 +356,12 @@ function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string |
   } catch { /* no Boolean slot */ }
 }
 
-function stringifyLossless(value: unknown, propertyKey?: string): string | undefined {
+function enterJsonObject(value: object, ancestors?: Set<object>): void {
+  if (ancestors?.has(value)) throw new TypeError("Converting circular structure to JSON");
+  ancestors?.add(value);
+}
+
+function stringifyLossless(value: unknown, propertyKey?: string, ancestors = new Set<object>()): string | undefined {
   if (propertyKey !== undefined) value = jsonProperty(value, propertyKey);
   if (typeof value === "string") return quote(value);
   if (typeof value === "number") return Number.isFinite(value) ? `${value}` : "null";
@@ -366,30 +371,35 @@ function stringifyLossless(value: unknown, propertyKey?: string): string | undef
   if (scalar) return stringifyLossless(scalar.value);
   if (isLosslessNumber(value)) return value.toString();
   if (typeof value === "bigint") return value.toString();
-  if (Array.isArray(value)) {
-    const length = value.length;
-    if (length === 0) return "[]";
-    let text = "[";
-    for (let i = 0; i < length; i++) {
-      text += stringifyLossless(value[i], propertyKey === undefined ? undefined : String(i)) ?? "null";
-      if (i < length - 1) text += ",";
+  if (value !== null && typeof value === "object") {
+    enterJsonObject(value, ancestors);
+    try {
+      if (Array.isArray(value)) {
+        const length = value.length;
+        if (length === 0) return "[]";
+        let text = "[";
+        for (let i = 0; i < length; i++) {
+          text += stringifyLossless(value[i], propertyKey === undefined ? undefined : String(i), ancestors) ?? "null";
+          if (i < length - 1) text += ",";
+        }
+        return text + "]";
+      }
+      const object = value as Record<string, unknown>;
+      const keys = Object.keys(object);
+      if (keys.length === 0) return "{}";
+      let text = "{";
+      let first = true;
+      for (const key of keys) {
+        const serialized = stringifyLossless(object[key], propertyKey === undefined ? undefined : key, ancestors);
+        if (serialized === undefined) continue;
+        if (first) first = false;
+        else text += ",";
+        text += quote(key) + ":" + serialized;
+      }
+      return text + "}";
+    } finally {
+      ancestors.delete(value);
     }
-    return text + "]";
-  }
-  if (value && typeof value === "object") {
-    const object = value as Record<string, unknown>;
-    const keys = Object.keys(object);
-    if (keys.length === 0) return "{}";
-    let text = "{";
-    let first = true;
-    for (const key of keys) {
-      const serialized = stringifyLossless(object[key], propertyKey === undefined ? undefined : key);
-      if (serialized === undefined) continue;
-      if (first) first = false;
-      else text += ",";
-      text += quote(key) + ":" + serialized;
-    }
-    return text + "}";
   }
   return undefined;
 }
@@ -415,7 +425,9 @@ export function integerFromDecimal(text: string, format: ExactPlan["format"] = "
   return text;
 }
 
-function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "body" | "url" | "wire" | "json", key?: string): unknown {
+function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "body" | "url" | "wire" | "json",
+  key?: string, ancestors = mode === "response" ? undefined : new Set<object>(),
+): unknown {
   if (key !== undefined && (mode === "url" || mode === "json")) value = jsonProperty(value, key);
   if (mode === "json" && typeof value === "function") return undefined;
   if (value === undefined && mode !== "response" && mode !== "wire") return undefined;
@@ -424,13 +436,13 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
   if (plan?.alternatives) {
     let failure: unknown;
     for (const variant of plan.alternatives) {
-      try { return walk(value, variant, mode); } catch (error) { failure = error; }
+      try { return walk(value, variant, mode, undefined, ancestors); } catch (error) { failure = error; }
     }
     throw failure ?? new TypeError("No matching alternative in exact plan");
   }
   if (mode !== "response") {
     const scalar = unwrapBoxedScalar(value);
-    if (scalar) return walk(scalar.value, plan, mode);
+    if (scalar) return walk(scalar.value, plan, mode, undefined, ancestors);
   }
   if (plan?.kind) {
     const token = isLosslessNumber(value);
@@ -449,18 +461,23 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
   if (isLosslessNumber(value)) return mode === "response" ? Number(value.value) : mode === "url" ? value.value : value;
   if (typeof value === "bigint" && mode === "url") return value.toString();
   if (typeof value === "number" && (mode === "body" || mode === "url") && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw new TypeError("Use parseExactJson for numeric tokens outside the safe binary64 integer range");
-  if (Array.isArray(value)) return Array.from({ length: value.length }, (_, i) => walk(value[i], plan?.items, mode, String(i)));
   if (value !== null && typeof value === "object") {
-    const result: Record<string, unknown> = {};
-    for (const key of Object.keys(value)) {
-      const walked = walk((value as Record<string, unknown>)[key], plan?.fields && Object.hasOwn(plan.fields, key) ? plan.fields[key] : plan?.values, mode, key);
-      // Each key becomes an own data property. On a fresh object, assignment does exactly that
-      // unless the key is inherited (__proto__, or something added to Object.prototype), which
-      // is the only case that needs the much slower defineProperty.
-      if (key in result) Object.defineProperty(result, key, { value: walked, enumerable: true, writable: true, configurable: true });
-      else result[key] = walked;
+    enterJsonObject(value, ancestors);
+    try {
+      if (Array.isArray(value)) return Array.from({ length: value.length }, (_, i) => walk(value[i], plan?.items, mode, String(i), ancestors));
+      const result: Record<string, unknown> = {};
+      for (const key of Object.keys(value)) {
+        const walked = walk((value as Record<string, unknown>)[key], plan?.fields && Object.hasOwn(plan.fields, key) ? plan.fields[key] : plan?.values, mode, key, ancestors);
+        // Each key becomes an own data property. On a fresh object, assignment does exactly that
+        // unless the key is inherited (__proto__, or something added to Object.prototype), which
+        // is the only case that needs the much slower defineProperty.
+        if (key in result) Object.defineProperty(result, key, { value: walked, enumerable: true, writable: true, configurable: true });
+        else result[key] = walked;
+      }
+      return result;
+    } finally {
+      ancestors?.delete(value);
     }
-    return result;
   }
   return value;
 }
@@ -493,9 +510,10 @@ function mergeHeaderInput(headers: Headers, input: unknown): void {
 
 export function prepareExactRequest(config: Record<string, any>, operation: ExactOperation): Record<string, any> {
   const { parseAs } = config;
-  if (parseAs !== undefined && parseAs !== "auto" && parseAs !== "json" && parseAs !== "text" &&
-      !(parseAs === "stream" && operation.streamStatuses?.length)) {
-    throw new TypeError('Exact SDK responses support parseAs "auto", "json", or "text", and "stream" on streaming operations');
+  const streaming = Boolean(operation.streamStatuses?.length);
+  const supported = streaming ? ['auto', 'stream'] : ['auto', 'json', 'text'];
+  if (parseAs !== undefined && !supported.includes(parseAs)) {
+    throw new TypeError(`This operation supports parseAs ${supported.map(mode => JSON.stringify(mode)).join(", ")}`);
   }
   const result: Record<string, any> = {};
   for (const field of _URL_FIELDS)
@@ -503,7 +521,7 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   if (result.path) {
     for (const value of Object.values(result.path)) {
       const segment = String(value);
-      if (segment === "." || segment === "..") throw new RangeError("Path parameter cannot be a dot segment");
+      if (segment === "" || segment === "." || segment === "..") throw new RangeError("Path parameter cannot be empty or a dot segment");
     }
   }
   const selector = operation.body?.selectHeader;
@@ -542,7 +560,10 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
 ): Promise<T> {
   if (!result.response.ok) return result;
   const status = result.response.status;
-  if (operation.streamStatuses?.includes(status)) return result;
+  if (operation.streamStatuses?.includes(status)) {
+    if (result.response.body == null) throw new TypeError(`${operationKey} returned no stream body (HTTP ${status})`);
+    return { ...result, data: result.response.body };
+  }
   if (operation.jsonOrTextStatuses?.includes(status)) {
     const mediaType = result.response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
     if (!mediaType || !/^application\/(?:json|[^/\s]+\+json)$/.test(mediaType)) {
@@ -917,6 +938,10 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     }
   };
   const fetch: Fetcher = async request => {
+    if (latestResponse) {
+      cancelDiscardedResponses();
+      latestResponse = undefined;
+    }
     const response = await fetcher(request);
     latestResponse = response;
     observedResponses.add(response);

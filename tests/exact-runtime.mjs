@@ -69,6 +69,26 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
 
   const streamOperations = ["getApiV1AdminAuditStream", "getApiV1AdminRecordsStream"];
   for (const operation of streamOperations) {
+    test(`${operation} rejects JSON and text decoding before fetch`, async () => {
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => assert.fail("unsupported parseAs reached fetch"),
+      }));
+      for (const parseAs of ["json", "text"]) {
+        await assert.rejects(sdk[operation]({ client, parseAs }), { name: "TypeError", message: /parseAs/ });
+        client.setConfig({ parseAs });
+        await assert.rejects(sdk[operation]({ client }), { name: "TypeError", message: /parseAs/ });
+      }
+    });
+
+    test(`${operation} rejects a bodyless HTTP 200 stream`, async () => {
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(null, { headers: { "content-type": "text/event-stream" } }),
+      }));
+      await assert.rejects(sdk[operation]({ client }), { name: "TypeError", message: /no stream body/ });
+    });
+
     test(`${operation} delivers the first SSE event before EOF`, async () => {
       const event = 'id: 1\nevent: audit\ndata: {"id":1}\n\n';
       let cancelled = false;
@@ -136,15 +156,24 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   test("a response interceptor retry releases each dispatcher registration", async () => {
     const body = '{"error":{"details":{"cursor":9007199254740993}}}';
     let fetches = 0;
+    let cancelled = false;
+    const original = new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    }), { status: 503 });
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      fetch: async () => ++fetches === 1 ? new Response(null, { status: 503 }) : new Response(body, { status: 400 }),
+      fetch: async request => {
+        if (++fetches === 1) return original;
+        assert.equal(cancelled, true, "the abandoned body was cancelled before retry fetch");
+        assert.equal(new URL(request.url).search, "?retry=1");
+        return new Response(body, { status: 400 });
+      },
     }));
     const hooks = client.interceptors.response;
     const { use, clear } = hooks;
     const retry = (response, request, options) => {
       assert.equal(response.status, 503);
-      return options.fetch(request);
+      return options.fetch(new Request(`${request.url}?retry=1`, request));
     };
     hooks.use(retry);
     const result = await sdk.getApiV1AdminInfo({ client });
@@ -626,6 +655,40 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       assert.equal(failed.response.status, 503);
       assert.deepEqual(failed.error, body || {});
     }
+  });
+
+  test("circular settings and standalone JSON values fail without rejecting shared objects", async () => {
+    const object = {};
+    const array = [object];
+    object.array = array;
+    const error = { name: "TypeError", message: "Converting circular structure to JSON" };
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => assert.fail("circular settings reached fetch"),
+    }));
+    for (const circular of [object, array]) {
+      assert.throws(() => sdk.stringifyExactJson(circular), error);
+      await assert.rejects(sdk.patchApiV1AdminHooksByNameSettings({
+        client, path: { name: "metrics" }, body: { settings: { circular } },
+      }), error);
+    }
+    const shared = { nested: true };
+    assert.equal(sdk.stringifyExactJson([shared, shared]), '[{"nested":true},{"nested":true}]');
+  });
+
+  test("opaque settings may have a property named isLosslessNumber", async () => {
+    const body = { settings: { label: { isLosslessNumber: true, value: "not-a-number" } } };
+    assert.equal(sdk.stringifyExactJson(body), JSON.stringify(body));
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async request => {
+        assert.deepEqual(await request.json(), body);
+        return new Response("{}", { headers: { "content-type": "application/json" } });
+      },
+    }));
+    await sdk.patchApiV1AdminHooksByNameSettings({
+      client, path: { name: "metrics" }, body, throwOnError: true,
+    });
   });
 
   test("exact settings JSON codec preserves unsigned signed decimal and exponent tokens on wire", async () => {

@@ -3,7 +3,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 export function registerRequestTests(sdk, { createClient, createConfig }) {
-  test("path parameters reject whole dot segments before fetch", async () => {
+  test("path parameters reject empty and whole dot segments before fetch", async () => {
     const paths = [];
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
@@ -12,9 +12,9 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         return new Response(null, { status: 204 });
       },
     }));
-    for (const id of [".", "..", ["."]]) {
+    for (const id of ["", ".", "..", ["."]]) {
       await assert.rejects(sdk.getApiV1AdminKeysById({ client, path: { id } }),
-        { name: "RangeError", message: /dot segment/ });
+        { name: "RangeError", message: /empty or a dot segment/ });
     }
     assert.deepEqual(paths, []);
     await sdk.getApiV1AdminKeysById({ client, path: { id: "%2e" }, throwOnError: true });
