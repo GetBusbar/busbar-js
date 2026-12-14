@@ -1,0 +1,18 @@
+// Compile-only example proving the /info response is TYPED as InfoView.
+import { createClient, createConfig, getApiV1AdminInfo } from "../src";
+import type { InfoView, ExactInteger } from "../src";
+
+const client = createClient(
+  createConfig({
+    baseUrl: "http://localhost:8081",
+    headers: { Authorization: "Bearer YOUR_ADMIN_TOKEN" },
+  }),
+);
+
+export async function main(): Promise<void> {
+  const { data } = await getApiV1AdminInfo({ client, throwOnError: true });
+  const info: InfoView = data;              // TYPED — no cast or response guard
+  const version: string = info.version;     // .version is string
+  const generation: ExactInteger = info.config_generation;
+  console.log(version, info.readiness.ready, generation);
+}
