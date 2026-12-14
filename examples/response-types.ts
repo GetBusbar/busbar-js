@@ -79,24 +79,29 @@ export async function eventStreamResponseTypes(): Promise<void> {
   void streams;
 }
 type InfoData = Awaited<ReturnType<typeof getApiV1AdminInfo>>["data"];
-type InfoError = NonNullable<Awaited<ReturnType<typeof getApiV1AdminInfo<false>>>["error"]>;
+type InfoError = Awaited<ReturnType<typeof getApiV1AdminInfo<false>>>["error"];
 type InfoParseAs = NonNullable<Parameters<typeof getApiV1AdminInfo>[0]>["parseAs"];
 export type InfoRejectsStreamDecoding = Assert<"stream" extends InfoParseAs ? false : true>;
 type AuditStreamParseAs = NonNullable<Parameters<typeof getApiV1AdminAuditStream>[0]>["parseAs"];
 type RecordsStreamParseAs = NonNullable<Parameters<typeof getApiV1AdminRecordsStream>[0]>["parseAs"];
 export type AuditStreamRejectsBufferedDecoding = Assert<Equal<AuditStreamParseAs, "auto" | "stream" | undefined>>;
 export type RecordsStreamRejectsBufferedDecoding = Assert<Equal<RecordsStreamParseAs, "auto" | "stream" | undefined>>;
-export type InfoErrorIncludesFallbacks = Assert<
-  string extends InfoError ? Record<string, unknown> extends InfoError ? true : false : false
->;
+export type InfoErrorIsUnknown = Assert<Equal<InfoError, unknown>>;
 
 export async function infoErrorCode(): Promise<string | undefined> {
   const { error } = await getApiV1AdminInfo();
-  if (error && typeof error === "object") {
-    const detail = error.error;
-    // @ts-expect-error An arbitrary HTTP error object can have an untyped error field.
+  if (error !== undefined && typeof error !== "string") {
+    // @ts-expect-error Error interceptors can return other primitives or null.
+    const unchecked = () => "error" in error;
+    void unchecked;
+  }
+  if (typeof error === "object" && error !== null) {
+    // @ts-expect-error An arbitrary object need not have an error field.
     const unchecked = (): string | undefined => error.error?.code;
     void unchecked;
+  }
+  if (typeof error === "object" && error !== null && "error" in error) {
+    const detail = error.error;
     if (detail && typeof detail === "object" && "code" in detail && typeof detail.code === "string") {
       return detail.code;
     }
@@ -166,6 +171,27 @@ export async function namedMutationResponseTypes(): Promise<void> {
 }
 
 import { putApiV1AdminConfigSettings } from "../src";
+import type { ConfigInputLimit, PatchSettingsReq } from "../src";
+
+export async function exclusiveSettingsRequestTypes(): Promise<void> {
+  const path = { name: "example" };
+  await patchApiV1AdminHooksByNameSettings({ path, body: { settings: {} } });
+  await patchApiV1AdminHooksByNameSettings({ path, body: { edit: {} } });
+  // @ts-expect-error A hook request must choose replacement or edit.
+  await patchApiV1AdminHooksByNameSettings({ path, body: { settings: {}, edit: {} } });
+  await putApiV1AdminConfigSettings({ body: { listen: "127.0.0.1:8080" } });
+  await putApiV1AdminConfigSettings({ body: { document_patch: {} } });
+  // @ts-expect-error Typed sections and document patches are separate modes.
+  await putApiV1AdminConfigSettings({ body: { listen: "127.0.0.1:8080", document_patch: {} } });
+
+  const settings: PatchSettingsReq = { edit: {} };
+  const limit: ConfigInputLimit = { per: "day", requests: "1" };
+  // @ts-expect-error The shared settings schema also requires a single mode.
+  const mixedSettings: PatchSettingsReq = { settings: {}, edit: {} };
+  // @ts-expect-error A limit selects exactly one metric.
+  const mixedLimit: ConfigInputLimit = { per: "day", requests: "1", tokens: "2" };
+  void [settings, limit, mixedSettings, mixedLimit];
+}
 
 // Both declared mutation response arms carry the same exact u64 generation.
 export async function configurationMutationVersionType(): Promise<void> {

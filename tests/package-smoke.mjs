@@ -101,7 +101,12 @@ import { getApiV1AdminInfo } from "../src";
 
 export async function uncheckedErrorCode(): Promise<string | undefined> {
   const { error } = await getApiV1AdminInfo();
-  if (error && typeof error === "object") return error.error?.code;
+  if (typeof error === "object" && error !== null) return error.error?.code;
+}
+
+export async function uncheckedErrorProperty(): Promise<boolean> {
+  const { error } = await getApiV1AdminInfo();
+  return error !== undefined && typeof error !== "string" && "error" in error;
 }
 `);
     for (const entry of ["prepack", "pack-verified"]) {
@@ -113,6 +118,7 @@ export async function uncheckedErrorCode(): Promise<string | undefined> {
         assert.equal(error.status, 1);
         assert.match(error.stderr, /packaging-regression\.ts/);
         assert.match(error.stderr, /TS2339/);
+        assert.match(error.stderr, /TS2638/);
         return true;
       });
     }

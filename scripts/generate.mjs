@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { cpSync, existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { createClient } from "@hey-api/openapi-ts";
 import ts from "typescript";
 import { exactOperations } from "./exact.mjs";
@@ -48,6 +49,8 @@ async function generate(output) {
   const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
   const edits = [];
   const streamResponses = new Map();
+  const requestUnions = new Map();
+  const errorImports = new Set();
   const sdkOptions = source.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "Options");
   assert(sdkOptions && ts.isIntersectionTypeNode(sdkOptions.type), "SDK options type shape changed");
   const clientOptions = sdkOptions.type.types[0];
@@ -107,7 +110,8 @@ async function generate(output) {
       const url = options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText(source) === "url")?.initializer;
       assert(url && ts.isStringLiteral(url), "SDK operation must declare a literal URL");
       assert(ts.isPropertyAccessExpression(returned.expression), "SDK operation must call a client method");
-      const operationKey = `${returned.expression.name.text.toUpperCase()} ${url.text}`;
+      const method = returned.expression.name.text;
+      const operationKey = `${method.toUpperCase()} ${url.text}`;
       const exactOperation = exact.get(operationKey);
       assert(exactOperation, `missing exact plan for ${operationKey}`);
       const operationPlan = planConstant(exactOperation, "operation");
@@ -116,6 +120,10 @@ async function generate(output) {
       assert(fn.parameters.length === 1 && parameter?.name.getText(source) === "options" &&
         parameter.type && ts.isTypeReferenceNode(parameter.type), "SDK operation must declare options");
       const optionsType = parameter.type.getText(source);
+      const bodySchema = specification.paths[url.text][method].requestBody?.content?.["application/json"]?.schema;
+      if (bodySchema?.oneOf) {
+        requestUnions.set(parameter.type.typeArguments[0].getText(source), bodySchema);
+      }
       if (streaming) {
         const responseType = returned.typeArguments?.[0]?.getText(source);
         assert(responseType?.endsWith("Response"), "SDK stream call must declare a response type");
@@ -132,7 +140,8 @@ async function generate(output) {
       edits.push({ start: fn.getStart(source), end: fn.getStart(source), text: "async " });
       const errorType = returned.typeArguments?.[1];
       assert(errorType && returned.typeArguments.length === 3, "SDK client call must declare an error type");
-      edits.push({ start: errorType.end, end: errorType.end, text: " | string | Record<string, unknown>" });
+      errorImports.add(errorType.getText(source));
+      edits.push({ start: errorType.getStart(source), end: errorType.end, text: "unknown" });
       edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
       edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: '${streaming ? "stream" : "text"}',\n    ` });
       const receiver = returned.expression.expression;
@@ -158,6 +167,12 @@ async function generate(output) {
   assert.equal(operations, exact.size, "SDK generator must emit every OpenAPI operation");
   const lastImport = source.statements.filter(ts.isImportDeclaration).at(-1);
   assert(lastImport, "SDK output must import its client");
+  const typeImports = lastImport.importClause?.namedBindings;
+  assert(typeImports && ts.isNamedImports(typeImports), "SDK output must import operation types");
+  edits.push({
+    start: typeImports.getStart(source), end: typeImports.end,
+    text: `{ ${typeImports.elements.filter(item => !errorImports.has(item.name.text)).map(item => item.getText(source)).join(", ")} }`,
+  });
   edits.push({ start: lastImport.end, end: lastImport.end, text: `\n\n${planDeclarations.join("\n")}` });
   const firstLine = text.indexOf("\n") + 1;
   edits.push({ start: firstLine, end: firstLine, text: "\nimport { normalizeHeaders } from './runtime-headers.gen';\n" +
@@ -181,6 +196,82 @@ async function generate(output) {
   const typesSource = ts.createSourceFile("types.gen.ts", typesText, ts.ScriptTarget.Latest, true);
   const aliases = new Map(typesSource.statements.filter(ts.isTypeAliasDeclaration).map(alias => [alias.name.text, alias.type]));
   const typeEdits = [];
+  let usesExclusiveObjectUnion = false;
+  const schemas = specification.components.schemas;
+  for (const [name, schema] of Object.entries(schemas)) {
+    addExclusiveProperties(aliases.get(name), schema, name);
+  }
+  for (const [name, schema] of requestUnions) {
+    const type = aliases.get(name);
+    assert(type && ts.isTypeLiteralNode(type), `missing request type ${name}`);
+    addExclusiveProperties(type.members.find(member => member.name?.getText(typesSource) === "body")?.type, schema, name);
+  }
+  if (usesExclusiveObjectUnion) {
+    const start = typesText.indexOf("\n") + 1;
+    typeEdits.push({ start, end: start, text: `
+type UnionKeys<T> = T extends unknown ? keyof T : never;
+type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
+    T extends unknown ? T & { [Key in Exclude<Keys, keyof T>]?: never } : never;
+` });
+  }
+
+  function addExclusiveProperties(type, schema, name) {
+    if (!schema.oneOf) return;
+    const branches = schema.oneOf.map(branch => {
+      const ref = branch.$ref?.match(/^#\/components\/schemas\/([^/]+)$/);
+      return ref ? schemas[ref[1]] : branch;
+    });
+    if (!branches.every(branch => branch?.type === "object" && branch.properties)) return;
+    if (branches.every(branch => branch.additionalProperties === false && !branch.patternProperties)) {
+      assert(type && ts.isUnionTypeNode(type), `oneOf shape changed in ${name}`);
+      usesExclusiveObjectUnion = true;
+      typeEdits.push({ start: type.getStart(typesSource), end: type.getStart(typesSource), text: "ExclusiveObjectUnion<" });
+      typeEdits.push({ start: type.end, end: type.end, text: ">" });
+      return;
+    }
+    const keys = new Set(branches.flatMap(branch => Object.keys(branch.properties)));
+    const forbidden = branches.map((branch, index) => {
+      const { required = [], ...constraints } = branch;
+      const excluded = new Set([...keys].filter(key =>
+        (branch.additionalProperties === false && !branch.patternProperties && !Object.hasOwn(branch.properties, key)) ||
+        isDeepStrictEqual(branch.not, { required: [key] })));
+      for (const [otherIndex, sibling] of branches.entries()) {
+        if (index === otherIndex) continue;
+        const { required: competing = [], ...otherConstraints } = sibling;
+        // With identical constraints, adding the sibling's sole required key satisfies both branches.
+        if (competing.length === 1 && !required.includes(competing[0]) && isDeepStrictEqual(constraints, otherConstraints)) {
+          excluded.add(competing[0]);
+        }
+      }
+      return excluded;
+    });
+    if (!forbidden.some(keys => keys.size)) return;
+    assert(type && ts.isUnionTypeNode(type) && type.types.length === branches.length, `oneOf shape changed in ${name}`);
+    for (const [index, arm] of type.types.entries()) {
+      const excluded = forbidden[index];
+      if (!excluded.size) continue;
+      if (ts.isTypeLiteralNode(arm)) {
+        for (const member of arm.members) {
+          const key = member.name?.text;
+          if (!excluded.has(key)) continue;
+          assert(member.questionToken && member.type, `expected optional property ${key} in ${name}`);
+          typeEdits.push({ start: member.type.getStart(typesSource), end: member.type.end, text: "never" });
+          excluded.delete(key);
+        }
+        if (!excluded.size) continue;
+      } else {
+        assert(ts.isTypeReferenceNode(arm) || ts.isParenthesizedTypeNode(arm), `expected object branch in ${name}`);
+      }
+      const properties = [...excluded].map(key => `${JSON.stringify(key)}?: never;`);
+      if (ts.isTypeLiteralNode(arm)) {
+        const start = arm.getStart(typesSource) + 1;
+        const indent = /^\n( +)/.exec(typesText.slice(start))?.[1] ?? "    ";
+        typeEdits.push({ start, end: start, text: `\n${indent}${properties.join(`\n${indent}`)}` });
+      } else {
+        typeEdits.push({ start: arm.end, end: arm.end, text: ` & { ${properties.join(" ")} }` });
+      }
+    }
+  }
   for (const [name, statuses] of streamResponses) {
     const type = aliases.get(name);
     assert(type && ts.isTypeLiteralNode(type), `missing response status map ${name}`);

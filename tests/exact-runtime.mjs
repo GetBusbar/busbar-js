@@ -1249,6 +1249,8 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     // An error interceptor's return value is what the caller receives, as with the client.
     client.interceptors.error.use(() => "replaced");
     assert.equal((await sdk.getApiV1AdminInfo({ client })).error, "replaced");
+    client.interceptors.error.use(() => 503);
+    assert.equal((await sdk.getApiV1AdminInfo({ client })).error, 503);
   });
 
   test("exact-number request bodies serialize toJSON values like JSON instead of dropping them", async () => {
@@ -1352,6 +1354,21 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
 
 export function registerAuditRegressions(sdk, { createClient, createConfig }) {
   const clientFor = fetch => createClient(createConfig({ baseUrl: "https://admin.example", fetch }));
+
+  test("a request interceptor cannot disable the captured throwOnError policy for HTTP 502", async () => {
+    const body = '{"error":{"code":"unavailable","message":"later"},"seq":9007199254740993}';
+    const client = clientFor(async () => new Response(body, {
+      status: 502, headers: { "Content-Type": "application/json" },
+    }));
+    client.interceptors.request.use((request, options) => {
+      options.throwOnError = false;
+      return request;
+    });
+    await assert.rejects(sdk.getApiV1AdminInfo({ client, throwOnError: true }), error => {
+      assert.deepEqual(error, sdk.parseExactJson(body));
+      return true;
+    });
+  });
 
   test("generated mutations invoke an overridden client method with its original receiver", async () => {
     const denied = new Error("config writes disabled");

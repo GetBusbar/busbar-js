@@ -11,8 +11,7 @@ const client = createClient(
 );
 
 export async function main(): Promise<void> {
-  const { data, error } = await getApiV1AdminInfo({ client });
-  if (error !== undefined) throw error;
+  const { data } = await getApiV1AdminInfo({ client, throwOnError: true });
   const info: InfoView = data;              // TYPED — no cast or response guard
   const version: string = info.version;     // .version is string
   const generation: ExactInteger = info.config_generation;

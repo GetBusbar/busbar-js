@@ -1338,6 +1338,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
         if (hooks.throwOnError) throw error;
         return { ...result, error };
       }
+      if (!result.response.ok && hooks.throwOnError) throw result.error;
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
       selectedResponse = undefined;
