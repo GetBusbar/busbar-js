@@ -1320,15 +1320,22 @@ export type ConfigInputLimit = ExclusiveObjectUnion<{
     per: 'minute' | 'hour' | 'day' | 'month' | 'total';
     pool?: string;
     tasks: string;
-} | (unknown & {
+} | {
     budget: string;
-    downgrade_to?: string;
     of?: 'tokens' | 'decision' | 'request' | 'input_tokens' | 'output_tokens' | 'input' | 'output' | 'cache_read' | 'cache_write' | 'search_units' | 'classifications' | 'web_fetch_requests' | 'unitemized_tokens' | 'images' | 'audio_ms' | 'guardrail_automated_reasoning_policies' | 'guardrail_automated_reasoning_policy_units' | 'guardrail_content_policy_image_units' | 'guardrail_content_policy_units' | 'guardrail_contextual_grounding_policy_units' | 'guardrail_sensitive_information_policy_free_units' | 'guardrail_sensitive_information_policy_units' | 'guardrail_topic_policy_units' | 'guardrail_word_policy_units' | 'cache_write_30m' | 'cache_write_12h' | 'code_execution_requests' | 'image_tool_uncached_text_input_tokens' | 'image_tool_cached_text_input_tokens' | 'image_tool_text_input_cache_unknown_tokens' | 'image_tool_uncached_image_input_tokens' | 'image_tool_cached_image_input_tokens' | 'image_tool_image_input_cache_unknown_tokens' | 'image_tool_uncached_input_tokens' | 'image_tool_cached_input_tokens' | 'image_tool_input_cache_unknown_tokens' | 'image_tool_text_output_tokens' | 'image_tool_image_output_tokens' | 'image_tool_output_tokens' | 'image_generation_completed_calls' | 'code_interpreter_completed_calls' | 'hosted_shell_completed_calls' | 'characters' | 'tool_use_prompt_tokens' | 'interactions_flex_input_tokens' | 'interactions_flex_output_tokens' | 'interactions_flex_cache_read_tokens' | 'interactions_priority_input_tokens' | 'interactions_priority_output_tokens' | 'interactions_priority_cache_read_tokens' | 'per_request' | 'tool_calls' | 'bytes' | 'audio_tokens_in' | 'audio_tokens_out' | 'text_tokens_in' | 'text_tokens_out' | 'audio_seconds_in' | 'image_tokens_in' | 'video_tokens_in' | 'per_session' | 'session_ms' | 'a2a.request_bytes' | 'a2a.response_bytes' | 'tasks';
-    on_exhaust?: 'block' | 'downgrade';
     on_exhaustion?: 'finish';
     per: 'minute' | 'hour' | 'day' | 'month' | 'total';
     pool?: string;
-}) | {
+    on_exhaust?: 'block';
+} | {
+    budget: string;
+    downgrade_to: string;
+    of?: 'tokens' | 'decision' | 'request' | 'input_tokens' | 'output_tokens' | 'input' | 'output' | 'cache_read' | 'cache_write' | 'search_units' | 'classifications' | 'web_fetch_requests' | 'unitemized_tokens' | 'images' | 'audio_ms' | 'guardrail_automated_reasoning_policies' | 'guardrail_automated_reasoning_policy_units' | 'guardrail_content_policy_image_units' | 'guardrail_content_policy_units' | 'guardrail_contextual_grounding_policy_units' | 'guardrail_sensitive_information_policy_free_units' | 'guardrail_sensitive_information_policy_units' | 'guardrail_topic_policy_units' | 'guardrail_word_policy_units' | 'cache_write_30m' | 'cache_write_12h' | 'code_execution_requests' | 'image_tool_uncached_text_input_tokens' | 'image_tool_cached_text_input_tokens' | 'image_tool_text_input_cache_unknown_tokens' | 'image_tool_uncached_image_input_tokens' | 'image_tool_cached_image_input_tokens' | 'image_tool_image_input_cache_unknown_tokens' | 'image_tool_uncached_input_tokens' | 'image_tool_cached_input_tokens' | 'image_tool_input_cache_unknown_tokens' | 'image_tool_text_output_tokens' | 'image_tool_image_output_tokens' | 'image_tool_output_tokens' | 'image_generation_completed_calls' | 'code_interpreter_completed_calls' | 'hosted_shell_completed_calls' | 'characters' | 'tool_use_prompt_tokens' | 'interactions_flex_input_tokens' | 'interactions_flex_output_tokens' | 'interactions_flex_cache_read_tokens' | 'interactions_priority_input_tokens' | 'interactions_priority_output_tokens' | 'interactions_priority_cache_read_tokens' | 'per_request' | 'tool_calls' | 'bytes' | 'audio_tokens_in' | 'audio_tokens_out' | 'text_tokens_in' | 'text_tokens_out' | 'audio_seconds_in' | 'image_tokens_in' | 'video_tokens_in' | 'per_session' | 'session_ms' | 'a2a.request_bytes' | 'a2a.response_bytes' | 'tasks';
+    on_exhaust: 'downgrade';
+    on_exhaustion?: 'finish';
+    per: 'minute' | 'hour' | 'day' | 'month' | 'total';
+    pool: string;
+} | {
     concurrent: string;
 }>;
 

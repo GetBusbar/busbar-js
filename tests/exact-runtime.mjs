@@ -1360,6 +1360,79 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     status: 502, headers: { "Content-Type": "application/json" },
   });
 
+  test("a request interceptor cannot switch exact responses to native JSON parsing", async () => {
+    const client = clientFor(async () => new Response('{"config_generation":9007199254740993}', {
+      headers: { "Content-Type": "application/json" },
+    }));
+    let hookCalls = 0;
+    client.interceptors.request.use((request, options) => {
+      hookCalls++;
+      options.parseAs = "json";
+      return request;
+    });
+    const { data } = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    assert.equal(hookCalls, 1);
+    assert.equal(data.config_generation, "9007199254740993");
+  });
+
+  test("an SDK request decodes errors while a direct request is suspended at an old response lead", async () => {
+    const keepDispatcher = deferred();
+    const keeperEntered = deferred();
+    const directEntered = deferred();
+    const resumeDirect = deferred();
+    const response = unavailable();
+    const client = clientFor(async () => Response.json({ version: "test" }));
+    const hooks = client.interceptors.response;
+    const holdDispatcher = async response => {
+      keeperEntered.resolve();
+      await keepDispatcher.promise;
+      return response;
+    };
+    const use = hooks.use;
+    let wrapLead = true;
+    hooks.use = function (hook) {
+      use.call(this, hook);
+      if (hook === holdDispatcher || !wrapLead) return;
+      wrapLead = false;
+      this._fns[Symbol.iterator] = function* () {
+        for (let i = 0; i < this.length; i++) {
+          const entry = this[i];
+          yield entry === holdDispatcher ? entry : (response, request, options) => {
+            const result = entry(response, request, options);
+            if (new URL(request.url).pathname !== "/direct") return result;
+            directEntered.resolve();
+            return resumeDirect.promise.then(() => result);
+          };
+        }
+      };
+    };
+    hooks.use(holdDispatcher);
+    const keeper = sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    let direct;
+    try {
+      await Promise.race([keeperEntered.promise, keeper]);
+      direct = client.get({ url: "/direct" });
+      assert.equal(await Promise.race([directEntered.promise.then(() => true), direct]), true);
+      // Replace the array without advancing the direct request's old iterator.
+      hooks.clear();
+      let hookCalls = 0;
+      hooks.use(next => {
+        hookCalls++;
+        return next;
+      });
+      const result = await sdk.getApiV1AdminInfo({ client, fetch: async () => response });
+      assert.equal(result.response, response);
+      assert.equal(result.response.status, 502);
+      assert.deepEqual(result.error, sdk.parseExactJson(errorBody));
+      assert.equal(hookCalls, 1);
+    } finally {
+      resumeDirect.resolve();
+      keepDispatcher.resolve();
+      await Promise.allSettled([direct, keeper]);
+    }
+    await Promise.all([direct, keeper]);
+  });
+
   for (const policy of [false, true, undefined]) {
     test(`a request interceptor cannot change the captured HTTP throw policy (${policy})`, async () => {
       const response = unavailable();
@@ -1396,13 +1469,16 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       fetch: async () => response,
     }));
     const call = sdk.getApiV1AdminInfo({ client, throwOnError: false });
+    let hookCalls = 0;
     client.interceptors.request.clear();
     client.interceptors.request.use((request, options) => {
+      hookCalls++;
       options.throwOnError = true;
       return request;
     });
     releaseAuth();
     const result = await call;
+    assert.equal(hookCalls, 1);
     assert.equal(result.response, response);
     assert.deepEqual(result.error, sdk.parseExactJson(errorBody));
   });

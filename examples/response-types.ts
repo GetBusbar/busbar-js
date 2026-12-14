@@ -193,6 +193,22 @@ export async function exclusiveSettingsRequestTypes(): Promise<void> {
   void [settings, limit, mixedSettings, mixedLimit];
 }
 
+export function budgetLimitTypes(): void {
+  const block: ConfigInputLimit = { budget: "100", per: "day", on_exhaust: "block" };
+  const downgrade: ConfigInputLimit = { budget: "100", per: "day", on_exhaust: "downgrade", pool: "fallback", downgrade_to: "cheap" };
+  // @ts-expect-error A downgrade requires both a pool and a target.
+  const missingPoolAndTarget: ConfigInputLimit = { budget: "100", per: "day", on_exhaust: "downgrade" };
+  // @ts-expect-error A pool alone does not supply the downgrade target.
+  const missingTarget: ConfigInputLimit = { budget: "100", per: "day", on_exhaust: "downgrade", pool: "p" };
+  // @ts-expect-error A downgrade target alone does not supply the pool.
+  const missingPool: ConfigInputLimit = { budget: "100", per: "day", on_exhaust: "downgrade", downgrade_to: "cheap" };
+  // @ts-expect-error A downgrade target requires downgrade mode.
+  const missingMode: ConfigInputLimit = { budget: "100", per: "day", downgrade_to: "cheap" };
+  // @ts-expect-error Blocking cannot specify a downgrade target.
+  const blockWithTarget: ConfigInputLimit = { budget: "100", per: "day", on_exhaust: "block", downgrade_to: "cheap" };
+  void [block, downgrade, missingPoolAndTarget, missingTarget, missingPool, missingMode, blockWithTarget];
+}
+
 // Both declared mutation response arms carry the same exact u64 generation.
 export async function configurationMutationVersionType(): Promise<void> {
   const result = await putApiV1AdminConfigSettings({

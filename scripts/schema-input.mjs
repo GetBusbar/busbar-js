@@ -10,6 +10,23 @@ const FORM_EXTENSION = "x-busbar-config-schemas";
 export function clientGeneratorInput(specification) {
   const { [FORM_EXTENSION]: forms, ...retained } = specification;
   const input = structuredClone(retained["x-busbar-exact-numbers"] ? withExactConfigCounters(retained) : retained);
+  const limit = input.components?.schemas?.ConfigInputLimit;
+  if (limit?.oneOf) {
+    limit.oneOf = limit.oneOf.flatMap(branch => {
+      if (!branch.properties?.budget || !branch.allOf) return [branch];
+      // Lower the budget's conditional requirements for the TypeScript generator.
+      const { allOf, properties, ...object } = branch;
+      const { downgrade_to, on_exhaust, ...ordinary } = properties;
+      return [
+        { ...object, properties: { ...ordinary, on_exhaust: { const: "block" } } },
+        {
+          ...object,
+          properties: { ...properties, on_exhaust: { const: "downgrade" } },
+          required: [...object.required, "on_exhaust", "pool", "downgrade_to"],
+        },
+      ];
+    });
+  }
   if (Object.hasOwn(specification, FORM_EXTENSION)) {
     assert.equal(forms?.version, 1, "unsupported standalone config-form extension version");
     assert.equal(forms.context, "user_configuration", "unexpected config-form extension context");

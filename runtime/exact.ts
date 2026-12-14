@@ -723,7 +723,7 @@ function installErrorAdapter(response: Response, operation: ExactOperation, onRe
 }
 
 type Fetcher = (request: Request) => Promise<Response>;
-type TransportOptions = { fetch: Fetcher; throwOnError: false };
+type TransportOptions = { fetch: Fetcher; throwOnError: false; parseAs: "stream" | "text" };
 type RequestHook = (request: Request, options: TransportOptions) => Request | Promise<Request>;
 type RequestInterceptors = {
   _fns?: RequestHook[];
@@ -840,7 +840,6 @@ interface DispatcherState {
     active: number;
     superseded: boolean;
     canRestore(): boolean;
-    claim(): boolean;
     restore(): void;
   }>;
 }
@@ -864,6 +863,8 @@ const responseDispatches = new WeakMap<Response, Dispatch>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
 const facadeDispatchers = new WeakMap<Function, Set<DispatcherState>>();
 const facadeWrappers = new WeakMap<ResponseInterceptors, WeakMap<ResponseHook, ResponseHook>>();
+// The client invokes the yielded lead synchronously, before awaiting its result.
+let responseLead: ((dispatch: Dispatch | undefined) => boolean) | undefined;
 
 function dispatchFor(response: Response, request: Request, options: { fetch?: Fetcher }): Dispatch | undefined {
   const active = options.fetch && activeDispatches.get(options.fetch);
@@ -878,15 +879,11 @@ function dispatchFor(response: Response, request: Request, options: { fetch?: Fe
 
 function exactErrorDispatcher(response: Response, request: Request, options: { fetch?: Fetcher }): Response {
   const dispatch = dispatchFor(response, request, options);
+  const traversing = responseLead?.(dispatch);
   if (!dispatch) return response;
-  // An eject or use can replace the registration array while a traversal
-  // still holds its previous iterator.
-  for (const [hooks, methods] of dispatch.state.forwardedLists) {
-    if (methods.claim()) {
-      dispatch.traverse(hooks);
-      dispatch.track(response);
-      return response;
-    }
+  if (traversing) {
+    dispatch.track(response);
+    return response;
   }
   const { interceptors } = dispatch.state;
   const forwarded = Array.isArray(interceptors._fns) ? interceptors._fns : forwardedHookList(interceptors);
@@ -1016,7 +1013,7 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
   original: (hook: ResponseHook) => ResponseHook = hook => hook) {
   const iterate = hooks[Symbol.iterator];
   const descriptor = Object.getOwnPropertyDescriptor(hooks, Symbol.iterator);
-  let claim: (() => void) | undefined;
+  let pendingLeads = 0;
   const tracked = function* (): Generator<ResponseHook> {
     let traversing = false;
     let index = 0;
@@ -1025,14 +1022,28 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
       const hook = original(entry);
       // A custom iterator can yield a wrapper around the dispatcher.
       if (raw === exactErrorDispatcher || hook === exactErrorDispatcher) {
-        const markTraversal = () => { traversing = true; };
-        claim = markTraversal;
+        const previous = responseLead;
+        let pending = true;
+        pendingLeads++;
+        const clearLead = () => {
+          if (!pending) return;
+          pending = false;
+          pendingLeads--;
+          if (responseLead === claimLead) responseLead = previous;
+        };
+        const claimLead = (dispatch: Dispatch | undefined) => {
+          if (!pending) return false;
+          clearLead();
+          if (dispatch?.state !== state) return false;
+          dispatch.traverse(hooks);
+          traversing = true;
+          return true;
+        };
+        responseLead = claimLead;
         try { yield entry; }
         finally {
-          if (claim === markTraversal) {
-            claim = undefined;
-            if (methods.superseded && methods.canRestore()) evictSupersededHookLists(state);
-          }
+          clearLead();
+          if (methods.superseded && methods.canRestore()) evictSupersededHookLists(state);
         }
       } else if (traversing) {
         if (raw !== exactErrorTailDispatcher && raw !== passResponse && hook !== exactErrorTailDispatcher && hook !== passResponse) {
@@ -1053,13 +1064,7 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
   const methods = {
     active: 0,
     superseded: false,
-    canRestore() { return this.active === 0 && !claim; },
-    claim() {
-      if (!claim) return false;
-      claim();
-      claim = undefined;
-      return true;
-    },
+    canRestore() { return this.active === 0 && pendingLeads === 0; },
     restore() {
       if (descriptor) Object.defineProperty(hooks, Symbol.iterator, descriptor);
       else Reflect.deleteProperty(hooks, Symbol.iterator);
@@ -1427,6 +1432,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const fetch = wrapFetch(fetcher);
   let selectedFetch = fetch;
+  const expectedParseAs = operation.streamStatuses?.length ? "stream" : "text";
   protectTransport.set(fetch, options => {
     Object.defineProperties(options, {
       fetch: {
@@ -1443,12 +1449,18 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         get: () => false,
         set() {},
       },
+      parseAs: {
+        enumerable: true,
+        configurable: false,
+        get: () => expectedParseAs,
+        set() {},
+      },
     });
   });
   const releaseRequestTransport = acquireRequestTransport(exactClient.interceptors?.request);
   return (async () => {
     try {
-      const result = await call(client, { fetch, throwOnError: false });
+      const result = await call(client, { fetch, throwOnError: false, parseAs: expectedParseAs });
       clientDone = true;
       selectedResponse = result.response;
       if (selectedResponse) observedResponses.add(selectedResponse);
