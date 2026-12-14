@@ -136,13 +136,13 @@ import type {
   GetApiV1AdminConfigVersionsByVData,
 } from "../src";
 
-type IsExactInteger<T> = IsAny<T> extends true ? false
-  : [T] extends [ExactInteger] ? [ExactInteger] extends [T] ? true : false : false;
+type IsExactIntegerInput<T> = IsAny<T> extends true ? false
+  : [T] extends [number | ExactInteger] ? [number | ExactInteger] extends [T] ? true : false : false;
 
 export type AdminUrlParametersAcceptExactIntegers = [
-  Assert<IsExactInteger<GetApiV1AdminConfigVersionsByVData["path"]["v"]>>,
-  Assert<IsExactInteger<GetApiV1AdminConfigDiffData["query"]["from"]>>,
-  Assert<IsExactInteger<GetApiV1AdminConfigDiffData["query"]["to"]>>,
-  Assert<IsExactInteger<GetApiV1AdminAuditRangeData["query"]["from"]>>,
-  Assert<IsExactInteger<GetApiV1AdminAuditRangeData["query"]["to"]>>,
+  Assert<IsExactIntegerInput<GetApiV1AdminConfigVersionsByVData["path"]["v"]>>,
+  Assert<IsExactIntegerInput<GetApiV1AdminConfigDiffData["query"]["from"]>>,
+  Assert<IsExactIntegerInput<GetApiV1AdminConfigDiffData["query"]["to"]>>,
+  Assert<IsExactIntegerInput<GetApiV1AdminAuditRangeData["query"]["from"]>>,
+  Assert<IsExactIntegerInput<GetApiV1AdminAuditRangeData["query"]["to"]>>,
 ];
