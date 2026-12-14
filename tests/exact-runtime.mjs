@@ -30,6 +30,22 @@ function deferred() {
 }
 
 export function registerExactTests(sdk, { createClient, createConfig }) {
+  test("a throwing response interceptor cancels the unread fetch body", async () => {
+    const failure = new Error("response interceptor failed");
+    let cancellations = 0;
+    const response = new Response(new ReadableStream({ cancel() { cancellations++; } }));
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => response,
+    }));
+    client.interceptors.response.use(value => {
+      assert.equal(value, response);
+      throw failure;
+    });
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
+    assert.equal(cancellations, 1);
+  });
+
   test("usage observations preserve exact strings and remain optional", async () => {
     const observation = {
       key_id: "key-1", group: "team", instance: "gateway", destination: "provider",

@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { closeSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createServer } from "node:net";
@@ -34,6 +35,19 @@ function freePort() {
 }
 
 const host = { process: null, work: null, endpoint: null, token: null, hookModule: null };
+
+async function signalAndWait(child, signal) {
+  if (!child.pid || child.exitCode !== null || child.signalCode !== null) return true;
+  const exited = once(child, "exit", { signal: AbortSignal.timeout(5_000) });
+  child.kill(signal);
+  try {
+    await exited;
+    return true;
+  } catch (error) {
+    if (error.name === "AbortError") return false;
+    throw error;
+  }
+}
 
 async function boot() {
   const bin = resolve(need("BUSBAR_HOST_BIN"));
@@ -113,8 +127,11 @@ if (live) {
     await boot();
     client = createClient(createConfig({ baseUrl: host.endpoint, headers: { authorization: `Bearer ${host.token}` } }));
   });
-  after(() => {
-    host.process?.kill("SIGTERM");
+  after(async () => {
+    const child = host.process;
+    if (child && !await signalAndWait(child, "SIGTERM") && !await signalAndWait(child, "SIGKILL")) {
+      throw new Error("Busbar did not exit after SIGKILL");
+    }
     if (host.work) rmSync(host.work, { recursive: true, force: true });
   });
 

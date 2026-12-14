@@ -3,6 +3,35 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 
 export function registerRequestTests(sdk, { createClient, createConfig }) {
+  test("path parameters reject whole dot segments before fetch", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => assert.fail("dot segment reached fetch"),
+    }));
+    for (const id of [".", "..", "%2e", "%2E%2e", ".%2E", ["."], ["%2e."]]) {
+      await assert.rejects(sdk.getApiV1AdminKeysById({ client, path: { id } }),
+        { name: "RangeError", message: /dot segment/ });
+    }
+  });
+
+  test("header preparation failures reject the SDK promise", async () => {
+    const pending = sdk.getApiV1AdminInfo({ headers: { "X-Test": "first\nsecond" } });
+    const error = await pending.catch(error => error);
+    assert(error instanceof TypeError);
+  });
+
+  test("exact responses reject unsupported parseAs modes before fetch", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => assert.fail("unsupported parseAs reached fetch"),
+    }));
+    for (const parseAs of ["stream", "arrayBuffer", "blob", "formData"]) {
+      await assert.rejects(sdk.getApiV1AdminInfo({ client, parseAs }), { name: "TypeError", message: /parseAs/ });
+    }
+    client.setConfig({ parseAs: "stream" });
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), { name: "TypeError", message: /parseAs/ });
+  });
+
   test("default usage requests preserve Count decimals before JSON parsing, including custom clients", async () => {
     const { getApiV1AdminUsage } = sdk;
     for (const quantity of ["0.1", "27.5", "9007199254740993", "9223372036854.775807", "170141183460469231731687303715884.105727"]) {

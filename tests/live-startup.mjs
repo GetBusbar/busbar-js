@@ -10,6 +10,7 @@ export async function pollReadiness(url, headers, deadline, hasExited) {
         signal: AbortSignal.timeout(Math.min(5_000, Math.max(1, deadline - Date.now()))),
       });
       void response.body?.cancel().catch(() => {});
+      if (hasExited() || Date.now() >= deadline) return false;
       if (response.status === 200) return true;
     } catch { /* startup can leave the port unavailable or unresponsive */ }
     const remaining = deadline - Date.now();

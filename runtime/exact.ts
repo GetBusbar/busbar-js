@@ -490,9 +490,19 @@ function mergeHeaderInput(headers: Headers, input: unknown): void {
 }
 
 export function prepareExactRequest(config: Record<string, any>, operation: ExactOperation): Record<string, any> {
+  const { parseAs } = config;
+  if (parseAs !== undefined && parseAs !== "auto" && parseAs !== "json" && parseAs !== "text") {
+    throw new TypeError('Exact SDK responses support only parseAs "auto", "json", or "text"');
+  }
   const result: Record<string, any> = {};
   for (const field of _URL_FIELDS)
     if (config[field]) result[field] = walk(config[field], operation[field], "url", "");
+  if (result.path) {
+    for (const value of Object.values(result.path)) {
+      const segment = String(value).replace(/%2e/gi, ".");
+      if (segment === "." || segment === "..") throw new RangeError("Path parameter cannot be a dot segment");
+    }
+  }
   const selector = operation.body?.selectHeader;
   const selected = selector !== undefined && new Headers(config.headers).has(selector);
   const body = selector === undefined ? operation.body : selected ? operation.body?.present : operation.body?.absent;
@@ -763,8 +773,10 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
   let release: DispatchCleanup | undefined;
   let dispatchedResponse: Response | undefined;
+  let rawResponse: Response | undefined;
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
+    rawResponse = response;
     if (!interceptors) return adaptErrorResponse(response, operation);
 
     const state = acquireDispatcher(interceptors, getConfig);
@@ -806,6 +818,13 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
         }
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
+    } catch (error) {
+      const body = rawResponse?.body;
+      if (body && !rawResponse?.bodyUsed && !body.locked) {
+        // A cloned response can defer cancellation until its other branch finishes.
+        void body.cancel().catch(() => {});
+      }
+      throw error;
     } finally {
       release?.();
     }

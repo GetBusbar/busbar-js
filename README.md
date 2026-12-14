@@ -85,6 +85,11 @@ values to the client's error interceptors and `throwOnError` handling. JSON
 decoding allows up to 1,024 nested objects or arrays. A success status that
 declares JSON must return a body, and HTTP 204 returns `data: undefined`.
 Custom JSON body serializers must preserve numeric wire types for exact fields.
+Generated operations accept `parseAs: "auto"`, `"json"`, or `"text"`. All three
+use the SDK's exact JSON decoder for JSON responses. Other modes, including
+`"stream"`, reject with a `TypeError`. A failed HTTP result can contain a
+structured API error, a plain-text string, or an empty object. Check the shape
+before reading fields such as `error.code`.
 
 ## Regenerating the client
 

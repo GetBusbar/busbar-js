@@ -12,6 +12,14 @@ const sdkPath = new URL("../src/sdk.gen.ts", import.meta.url);
 const text = readFileSync(sdkPath, "utf8");
 const source = ts.createSourceFile("sdk.gen.ts", text, ts.ScriptTarget.Latest, true);
 const edits = [];
+const sdkOptions = source.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "Options");
+assert(sdkOptions && ts.isIntersectionTypeNode(sdkOptions.type), "SDK options type shape changed");
+const clientOptions = sdkOptions.type.types[0];
+assert.equal(clientOptions.getText(source), "ClientOptions<TData, ThrowOnError>");
+edits.push({
+  start: clientOptions.getStart(source), end: clientOptions.end,
+  text: `Omit<ClientOptions<TData, ThrowOnError>, "parseAs"> & { parseAs?: "auto" | "json" | "text" }`,
+});
 let operations = 0;
 // Exact plans are module constants, built once at load and shared by every call, instead of
 // object literals rebuilt on each call. Equal subtrees (the error envelope plan, `{}`, ...)
@@ -63,6 +71,10 @@ for (const statement of source.statements) {
     const exactOperation = exact.get(operationKey);
     assert(exactOperation, `missing exact plan for ${operationKey}`);
     const operationPlan = planConstant(exactOperation, "operation");
+    edits.push({ start: fn.getStart(source), end: fn.getStart(source), text: "async " });
+    const errorType = returned.typeArguments?.[1];
+    assert(errorType && returned.typeArguments.length === 3, "SDK client call must declare an error type");
+    edits.push({ start: errorType.end, end: errorType.end, text: " | string | Record<string, never>" });
     edits.push({ start: returnStatement.getStart(source), end: returnStatement.getStart(source), text: `const exactOptions = mergeExactConfig(${returned.expression.expression.getText(source)}.getConfig(), options);\n    const exactRequest = prepareExactRequest(exactOptions, ${operationPlan});\n    ` });
     edits.push({ start: options.end - 1, end: options.end - 1, text: `${options.properties.hasTrailingComma ? "" : ","}\n        ...exactRequest,\n        ...exactTransport,\n        parseAs: 'text',\n    ` });
     const receiver = returned.expression.expression;

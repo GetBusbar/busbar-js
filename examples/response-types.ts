@@ -28,6 +28,18 @@ export async function responseTypes(): Promise<void> {
 type Assert<T extends true> = T;
 type IsAny<T> = 0 extends (1 & T) ? true : false;
 type InfoData = Awaited<ReturnType<typeof getApiV1AdminInfo>>["data"];
+type InfoError = NonNullable<Awaited<ReturnType<typeof getApiV1AdminInfo<false>>>["error"]>;
+type InfoParseAs = NonNullable<Parameters<typeof getApiV1AdminInfo>[0]>["parseAs"];
+export type InfoRejectsStreamDecoding = Assert<"stream" extends InfoParseAs ? false : true>;
+export type InfoErrorIncludesFallbacks = Assert<
+  string extends InfoError ? Record<string, never> extends InfoError ? true : false : false
+>;
+
+export async function infoErrorCode(): Promise<string | undefined> {
+  const { error } = await getApiV1AdminInfo();
+  if (error && typeof error === "object") return error.error?.code;
+}
+
 export type InfoResponseRemainsTyped = Assert<
   IsAny<InfoData> extends true ? false : unknown extends InfoData ? false : true
 >;
