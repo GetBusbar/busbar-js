@@ -374,7 +374,13 @@ function stringifyLossless(value: unknown, propertyKey?: string, ancestors = new
   if (value === null) return "null";
   const scalar = unwrapBoxedScalar(value);
   if (scalar) return stringifyLossless(scalar.value);
-  if (isLosslessNumber(value)) return value.toString();
+  if (isLosslessNumber(value)) {
+    const token = value.toString();
+    if (typeof token !== "string" || !/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$/.test(token)) {
+      throw new TypeError("Invalid lossless JSON number");
+    }
+    return token;
+  }
   if (typeof value === "bigint") return value.toString();
   if (value !== null && typeof value === "object") {
     enterJsonObject(value, ancestors);
@@ -624,7 +630,11 @@ async function errorForClient(response: Response, operation: ExactOperation, via
     // that parse yields the original string, including when the body is valid
     // JSON such as true or null. An empty body still becomes {}.
     const fallback = () => viaText && text ? JSON.stringify(text) : text;
-    if (operation.textErrorStatuses?.includes(response.status) || !/^[\t\n\r ]*\{/.test(text)) return fallback();
+    const mediaType = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+    const json = mediaType === undefined
+      ? !operation.textErrorStatuses?.includes(response.status)
+      : /^(?:application\/json|[^/\s]+\/[^/\s]+\+json)$/.test(mediaType);
+    if (!json || !/^[\t\n\r ]*\{/.test(text)) return fallback();
     let parsed: unknown;
     try {
       parsed = parseBounded(text, true);
@@ -651,28 +661,33 @@ async function errorForClient(response: Response, operation: ExactOperation, via
   }
 }
 
-function adaptErrorResponse(response: Response, operation: ExactOperation): Response {
-  if (response.ok) return response;
+function installErrorAdapter(response: Response, operation: ExactOperation, onRead: () => void) {
   // Install the adapter only after caller response hooks have selected the final
   // response. Restore its original method as soon as the pinned client reads it.
   const original = Object.getOwnPropertyDescriptor(response, "text");
-  const read = () => {
+  let installed = true;
+  const restore = () => {
+    if (!installed) return;
+    installed = false;
+    if (Object.getOwnPropertyDescriptor(response, "text")?.value !== read) return;
     if (original) Object.defineProperty(response, "text", original);
     else Reflect.deleteProperty(response, "text");
+  };
+  const read = () => {
+    restore();
+    onRead();
     return errorForClient(response, operation);
   };
-  if (Reflect.defineProperty(response, "text", { configurable: true, writable: true, value: read })) return response;
+  if (Reflect.defineProperty(response, "text", { configurable: true, writable: true, value: read })) {
+    return { response, restore };
+  }
 
   // Frozen Responses still expose their original body and metadata. Bind
   // methods to the original Response so native and subclass accessors work.
   const methods = new WeakMap<Function, Function>();
-  let adapted = false;
-  return new Proxy(Object.create(response) as Response, {
+  const proxy = new Proxy(Object.create(response) as Response, {
     get(_target, key) {
-      if (key === "text" && !adapted) return () => {
-        adapted = true;
-        return errorForClient(response, operation);
-      };
+      if (key === "text" && installed) return read;
       const value = Reflect.get(response, key, response);
       if (typeof value !== "function" || key === "constructor") return value;
       const cached = methods.get(value);
@@ -685,6 +700,7 @@ function adaptErrorResponse(response: Response, operation: ExactOperation): Resp
       return Reflect.set(response, key, value, response);
     },
   });
+  return { response: proxy, restore };
 }
 
 type Fetcher = (request: Request) => Promise<Response>;
@@ -711,7 +727,7 @@ interface DispatcherState {
 }
 
 interface Dispatch {
-  operation: ExactOperation;
+  adapt(response: Response): Response;
   state: DispatcherState;
   deferredHooks?: ResponseHook[];
   defer(hooks: ResponseHook[]): void;
@@ -723,7 +739,6 @@ interface Dispatch {
 
 const activeDispatches = new WeakMap<Fetcher, Dispatch>();
 const requestDispatches = new WeakMap<Request, Dispatch>();
-const adaptedResponses = new WeakSet<Response>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
 const facadeDispatchers = new WeakMap<Function, DispatcherState>();
 const nativeInterceptors = new WeakMap<Function, ResponseInterceptors>();
@@ -784,11 +799,7 @@ function finishErrorDispatch(response: Response, dispatch: Dispatch): Response {
   dispatch.track(response);
   dispatch.select(response);
   dispatch.release();
-  if (response.ok || adaptedResponses.has(response)) return response;
-  const adapted = adaptErrorResponse(response, dispatch.operation);
-  adaptedResponses.add(adapted);
-  adaptedResponses.add(response);
-  return adapted;
+  return dispatch.adapt(response);
 }
 
 function trackingHook(hook: ResponseHook): ResponseHook {
@@ -1111,6 +1122,19 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   let invocationClosed = false;
   let selectedResponse: Response | undefined;
   const observedResponses = new Set<Response>();
+  const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
+  const decodedByAdapter = new WeakSet<Response>();
+  const adapt = (response: Response) => {
+    if (response.ok) return response;
+    const existing = installedAdapters.get(response);
+    if (existing) return existing.response;
+    const adapter = installErrorAdapter(response, operation, () => {
+      decodedByAdapter.add(response);
+      decodedByAdapter.add(adapter.response);
+    });
+    installedAdapters.set(response, adapter);
+    return adapter.response;
+  };
   const cancelDiscardedBody = (response: Response) => {
     const body = response.body;
     if (body && !body.locked) {
@@ -1132,7 +1156,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     }
     latestResponse = response;
     observedResponses.add(response);
-    if (!interceptors) return adaptErrorResponse(response, operation);
+    if (!interceptors) return adapt(response);
 
     const state = acquireDispatcher(interceptors, getConfig);
     let released = false;
@@ -1154,7 +1178,7 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       }
     };
     const dispatch: Dispatch = {
-      operation,
+      adapt,
       state,
       defer(hooks) {
         this.deferredHooks = hooks;
@@ -1177,7 +1201,8 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       selectedResponse = result.response;
       if (selectedResponse) observedResponses.add(selectedResponse);
       cancelDiscardedResponses(selectedResponse);
-      if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
+      if (interceptors && !result.response.ok && !decodedByAdapter.has(result.response)) {
+        for (const adapter of installedAdapters.values()) adapter.restore();
         if (result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
@@ -1188,12 +1213,13 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
       selectedResponse = undefined;
-      if (!clientDone && interceptors && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !adaptedResponses.has(latestResponse) && latestResponse.bodyUsed) {
+      if (!clientDone && interceptors && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {
         throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`);
       }
       throw error;
     } finally {
       invocationClosed = true;
+      for (const adapter of installedAdapters.values()) adapter.restore();
       cancelDiscardedResponses(selectedResponse);
       for (const release of releases) release();
     }

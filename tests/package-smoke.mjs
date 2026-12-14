@@ -37,6 +37,37 @@ test("generated runtime sources match their templates", () => {
   }
 });
 
+test("both packaging paths reject compile errors in examples", () => {
+  const work = mkdtempSync(join(tmpdir(), "busbar-package-typecheck-"));
+  try {
+    const root = fileURLToPath(new URL("..", import.meta.url));
+    for (const name of [
+      "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json",
+      "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "bench", "examples",
+    ]) {
+      cpSync(join(root, name), join(work, name), { recursive: true });
+    }
+    mkdirSync(join(work, "tests"));
+    symlinkSync(join(root, "node_modules"), join(work, "node_modules"), "junction");
+    writeFileSync(join(work, "examples", "packaging-regression.ts"), 'const invalid: string = 123;\n');
+    for (const entry of ["prepack", "pack-verified"]) {
+      assert.throws(() => execFileSync(process.execPath, [`scripts/${entry}.mjs`], {
+        cwd: work,
+        encoding: "utf8",
+        stdio: "pipe",
+      }), error => {
+        assert.equal(error.status, 1);
+        assert.match(error.stderr, /packaging-regression\.ts/);
+        assert.match(error.stderr, /TS2322/);
+        return true;
+      });
+    }
+    assert.equal(existsSync(join(work, "dist")), false);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+});
+
 function readExactLiteral(node, constants) {
   assert(node, "missing exact-number plan expression");
   if (ts.isIdentifier(node)) {

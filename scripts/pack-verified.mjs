@@ -12,11 +12,12 @@ await withGenerationLock(staging => {
   const cwd = join(staging, "package");
   for (const name of [
     "LICENSE", "README.md", "package.json", "package-lock.json", "openapi.json",
-    "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "tests", "bench",
+    "tsconfig.json", "tsconfig.build.json", "src", "runtime", "scripts", "tests", "bench", "examples",
   ]) {
     cpSync(join(root, name), join(cwd, name), { recursive: true });
   }
   symlinkSync(join(root, "node_modules"), join(cwd, "node_modules"), "junction");
+  execFileSync(process.execPath, ["scripts/typecheck.mjs"], { cwd, stdio: "inherit" });
   execFileSync(process.execPath, ["scripts/build.mjs"], { cwd, stdio: "inherit" });
 
   const npmCli = process.env.npm_execpath;

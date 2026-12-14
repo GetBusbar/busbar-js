@@ -39,6 +39,28 @@ function deferred() {
 }
 
 export function registerExactTests(sdk, { createClient, createConfig }) {
+  test("config tree counters preserve adjacent integers above Number.MAX_SAFE_INTEGER", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"config_generation":9007199254740992,"config_version":9007199254740993}', {
+        headers: { "Content-Type": "application/json" },
+      }),
+    }));
+    const { data } = await sdk.getApiV1AdminConfigTree({ client, throwOnError: true });
+    assert.equal(data.config_generation, "9007199254740992");
+    assert.equal(data.config_version, "9007199254740993");
+  });
+
+  test("exact JSON rejects mutated lossless number tokens", () => {
+    const parsed = sdk.parseExactJson('{"number":1}');
+    for (const token of ["NaN", "Infinity", "01", "+1", "1.", "1e", " 1", "1\n"]) {
+      parsed.number.value = token;
+      assert.throws(() => sdk.stringifyExactJson(parsed), { name: "TypeError", message: /lossless JSON number/ });
+    }
+    parsed.number.value = "-1.25e+2";
+    assert.equal(sdk.stringifyExactJson(parsed), '{"number":-1.25e+2}');
+  });
+
   for (const operation of ["getMetrics", "getMetricsHooks"]) {
     test(`${operation} decodes JSON and preserves negotiated text`, async () => {
       const document = { families: [], cursor: null };
@@ -266,7 +288,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     };
     base.interceptors.response.use(hook);
     const fetcher = async request => new URL(request.url).pathname === "/first"
-      ? new Response(firstBody, { status: 503 })
+      ? new Response(firstBody, { status: 503, headers: { "Content-Type": "application/json" } })
       : new Response(secondBody, { status: 503, headers: { "Content-Type": "text/plain" } });
     const call = (path, operation) => withExactResponse(base, (client, transport) =>
       client.get({ url: path, ...transport }), operation, {}, fetcher, `GET ${path}`);
@@ -723,7 +745,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const caller = response => {
       assert.ok(hooks._fns.length <= callerHooks + 1);
       assert.equal(Object.hasOwn(response, "text"), false);
-      return new Response('{"retry":18446744073709551615}', { status: 409 });
+      return new Response('{"retry":18446744073709551615}', { status: 409, headers: { "Content-Type": "application/json" } });
     };
     let firstHookCalls = 0;
     hooks.use(response => {
@@ -1005,7 +1027,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     const result = await requestWithPlan(client, operation);
     assert.equal(result.response.status, 409);
     assert.deepEqual(result.error, { retry: "18446744073709551615", details: sdk.parseExactJson('{"attempts":5,"ratio":0.5}') });
-    client.setConfig({ fetch: async () => new Response('{"retry":18446744073709551616}', { status: 409 }) });
+    client.setConfig({ fetch: async () => new Response('{"retry":18446744073709551616}', { status: 409, headers: { "Content-Type": "application/json" } }) });
     await assert.rejects(requestWithPlan(client, operation), /exceeds u64/);
   });
 
@@ -1272,7 +1294,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       let fetches = 0;
       const client = clientFor(async () => ++fetches === 1
         ? Response.json({ version: "test" })
-        : new Response(body, { status: 503 }));
+        : new Response(body, { status: 503, headers: { "Content-Type": "application/json" } }));
       const hooks = client.interceptors.response;
       const { clear, use } = hooks;
       const seen = [];
@@ -1370,7 +1392,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     test(`a response hook queued between fetch resolution and traversal gets exact decoding on a ${kind}`, async () => {
       let cancelled = 0;
       const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
-      const replacement = new Response('{"seq":9007199254740995}', { status: 502 });
+      const replacement = new Response('{"seq":9007199254740995}', { status: 502, headers: { "Content-Type": "application/json" } });
       const replace = response => {
         assert.equal(response, original);
         assert.equal(Object.hasOwn(response, "text"), false);
@@ -1434,7 +1456,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     const fetchGate = deferred();
     let cancelled = 0;
     const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
-    const replacement = new Response('{"seq":9007199254740995}', { status: 502 });
+    const replacement = new Response('{"seq":9007199254740995}', { status: 502, headers: { "Content-Type": "application/json" } });
     const base = clientFor(async () => {
       started.resolve();
       await fetchGate.promise;
@@ -1464,9 +1486,63 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(hooks._fns.length, 0);
   });
 
+  test("admin info error decoding honors the response media type", async () => {
+    const body = '{"message":"upstream unavailable"}';
+    for (const [media, expected] of [
+      ["text/plain", body],
+      ["text/html; charset=utf-8", body],
+      [undefined, { message: "upstream unavailable" }],
+      ["application/json", { message: "upstream unavailable" }],
+      ["Application/Problem+Json; charset=utf-8", { message: "upstream unavailable" }],
+    ]) {
+      const client = clientFor(async () => {
+        const response = new Response(body, { status: 502 });
+        if (media) response.headers.set("Content-Type", media);
+        else response.headers.delete("Content-Type");
+        return response;
+      });
+      client.interceptors.error.use(error => {
+        assert.deepEqual(error, expected);
+        return error;
+      });
+      const result = await sdk.getApiV1AdminInfo({ client });
+      assert.equal(result.response.status, 502);
+      assert.deepEqual(result.error, expected);
+    }
+  });
+
+  test("custom clients can return an unread error after response interception", async () => {
+    const body = '{"seq":9007199254740993}';
+    const response = new Response(body, { status: 502, headers: { "Content-Type": "application/json" } });
+    const base = clientFor(async () => response);
+    const hooks = base.interceptors.response;
+    let called = false;
+    hooks.use(value => {
+      called = true;
+      return value;
+    });
+    const client = {
+      getConfig: base.getConfig,
+      interceptors: { response: hooks },
+      async get(options) {
+        const request = new Request("https://admin.example/api/v1/admin/info");
+        let final = await options.fetch(request);
+        for (const hook of hooks._fns) final = await hook(final, request, options);
+        assert.equal(final.bodyUsed, false);
+        assert.equal(Object.hasOwn(final, "text"), true);
+        return { request, response: final };
+      },
+    };
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(called, true);
+    assert.equal(result.response, response);
+    assert.equal(Object.hasOwn(result.response, "text"), false);
+    assert.deepEqual(result.error, sdk.parseExactJson(body));
+  });
+
   test("non-object JSON errors reach error interceptors and callers as plain text", async () => {
     for (const body of ["true", "123", "null", "[]", '"message"']) {
-      const client = clientFor(async () => new Response(body, { status: 502 }));
+      const client = clientFor(async () => new Response(body, { status: 502, headers: { "Content-Type": "application/json" } }));
       client.interceptors.error.use(error => {
         assert.equal(error, body);
         return error;

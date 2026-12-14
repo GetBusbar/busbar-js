@@ -3,6 +3,24 @@ import assert from "node:assert/strict";
 const INTEGER_FORMATS = ["uint64", "int64", "uint"];
 const INTEGER_TOKEN_REPRESENTATION = "json-integer-token";
 
+export function withExactConfigCounters(specification) {
+  const tree = specification.components?.schemas?.ConfigTreeView;
+  if (!tree) return specification;
+  const properties = { ...tree.properties };
+  for (const name of ["config_generation", "config_version"]) {
+    const schema = properties[name];
+    assert.equal(schema?.type, "integer", `expected an integer schema for ConfigTreeView.${name}`);
+    properties[name] = { ...schema, format: "uint64" };
+  }
+  return {
+    ...specification,
+    components: {
+      ...specification.components,
+      schemas: { ...specification.components.schemas, ConfigTreeView: { ...tree, properties } },
+    },
+  };
+}
+
 const UINT64_URL_PARAMETERS = {
   "/api/v1/admin/config/versions/{v}": ["path:v"],
   "/api/v1/admin/config/diff": ["query:from", "query:to"],
@@ -93,6 +111,7 @@ export function exactPlan(schema, specification, active = new Set()) {
 
 export function exactOperations(specification) {
   assert.equal(specification["x-busbar-exact-numbers"]?.profile, "lossless-number-token-v1", "unsupported exact-number profile");
+  specification = withExactConfigCounters(specification);
   const result = new Map();
   for (const [path, item] of Object.entries(specification.paths)) for (const method of ["get", "put", "post", "patch", "delete", "head", "options", "trace"]) {
     const operation = item[method];

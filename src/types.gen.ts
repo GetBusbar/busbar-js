@@ -1465,8 +1465,8 @@ export type ConfigSettingsView = {
 };
 
 export type ConfigTreeView = {
-    config_generation: number;
-    config_version: number;
+    config_generation: string;
+    config_version: string;
     /**
      * AR-20: sha256 over the projected document and each projected section
      */

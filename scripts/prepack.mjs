@@ -2,11 +2,13 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { build } from "./build.mjs";
 import { withGenerationLock } from "./generation-lock.mjs";
+import { compile } from "./typescript.mjs";
 
 // npm pack and npm publish release this lock before npm reads dist/.
 // Use exclusive checkout access for direct packaging, or publish the tarball
 // produced by npm run pack:verified.
 await withGenerationLock(staging => {
+  if (!compile("tsconfig.json", { noEmit: true })) return;
   build(staging);
   if (process.exitCode) return;
 

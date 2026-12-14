@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { browserExactSchemas, exactUrlParameterSchema } from "./exact.mjs";
+import { browserExactSchemas, exactUrlParameterSchema, withExactConfigCounters } from "./exact.mjs";
 
 const FORM_EXTENSION = "x-busbar-config-schemas";
 
@@ -9,7 +9,7 @@ const FORM_EXTENSION = "x-busbar-config-schemas";
  */
 export function clientGeneratorInput(specification) {
   const { [FORM_EXTENSION]: forms, ...retained } = specification;
-  const input = structuredClone(retained);
+  const input = structuredClone(retained["x-busbar-exact-numbers"] ? withExactConfigCounters(retained) : retained);
   if (Object.hasOwn(specification, FORM_EXTENSION)) {
     assert.equal(forms?.version, 1, "unsupported standalone config-form extension version");
     assert.equal(forms.context, "user_configuration", "unexpected config-form extension context");

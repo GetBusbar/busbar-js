@@ -1,6 +1,6 @@
 import {
   getApiV1AdminAuditStream, getApiV1AdminInfo, getApiV1AdminKinds, getApiV1AdminRecordsStream,
-  getMetrics, getMetricsHooks,
+  getApiV1AdminConfigTree, getMetrics, getMetricsHooks,
 } from "../src";
 import type { InfoView, KindsPage, ExactInteger, MetricsDocument } from "../src";
 import { getApiV1AdminPlugins, getApiV1AdminPluginsByFileSchema } from "../src";
@@ -31,6 +31,9 @@ export async function responseTypes(): Promise<void> {
 type Assert<T extends true> = T;
 type IsAny<T> = 0 extends (1 & T) ? true : false;
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
+type ConfigTreeData = Awaited<ReturnType<typeof getApiV1AdminConfigTree<true>>>["data"];
+export type ConfigGenerationIsExact = Assert<Equal<ConfigTreeData["config_generation"], ExactInteger>>;
+export type ConfigVersionIsExact = Assert<Equal<ConfigTreeData["config_version"], ExactInteger>>;
 export type MetricsResponseIsNegotiated = Assert<
   Equal<Awaited<ReturnType<typeof getMetrics<true>>>["data"], MetricsDocument | string>
 >;
