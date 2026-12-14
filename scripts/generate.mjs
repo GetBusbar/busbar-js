@@ -166,5 +166,5 @@ for (const name of ["headers", "counts", "exact"]) {
 }
 
 const indexPath = new URL("../src/index.ts", import.meta.url);
-writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");
+writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { EXACT_RESPONSE_INTERCEPTORS, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");
 console.log(`Normalized headers and exact numbers for ${operations} SDK operations.`);

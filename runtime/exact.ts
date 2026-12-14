@@ -687,8 +687,12 @@ function adaptErrorResponse(response: Response, operation: ExactOperation): Resp
 
 type Fetcher = (request: Request) => Promise<Response>;
 type ResponseHook = (response: Response, request: Request, options: { fetch?: Fetcher }) => Response | Promise<Response>;
+/** Forwarding response interceptors can expose the collection that traverses their hooks. */
+export const EXACT_RESPONSE_INTERCEPTORS = Symbol.for("busbar.exactResponseInterceptors");
+
 interface ResponseInterceptors {
   _fns?: ResponseHook[];
+  [EXACT_RESPONSE_INTERCEPTORS]?: ResponseInterceptors;
   use(hook: ResponseHook): void;
   eject(hook: ResponseHook): void;
   clear?(): void;
@@ -788,6 +792,8 @@ function wrapFacadeHook(interceptors: ResponseInterceptors, hook: ResponseHook):
 // The pinned client's eject looks up the hook by identity in its current array.
 // A forwarding facade can hide that array even when it delegates eject unchanged.
 function forwardedHookList(interceptors: ResponseInterceptors): ResponseHook[] | undefined {
+  const underlying = interceptors[EXACT_RESPONSE_INTERCEPTORS];
+  if (underlying !== undefined) return Array.isArray(underlying?._fns) ? underlying._fns : undefined;
   const descriptor = Object.getOwnPropertyDescriptor(Array.prototype, "indexOf");
   if (!descriptor?.writable) return undefined;
   const indexOf = Array.prototype.indexOf;
@@ -812,6 +818,12 @@ function forwardedHookList(interceptors: ResponseInterceptors): ResponseHook[] |
   return hooks;
 }
 
+function moveDispatcherToTail(hooks: ResponseHook[]) {
+  if (hooks[hooks.length - 1] === exactErrorDispatcher) return;
+  const index = hooks.indexOf(exactErrorDispatcher);
+  if (index !== -1) hooks.push(...hooks.splice(index, 1));
+}
+
 function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: DispatcherState) {
   const use = interceptors.use;
   const useDescriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
@@ -834,13 +846,8 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
   };
   const forwardedIterators = new Map<ResponseHook[], () => void>();
   const restoreForwarded = () => {
-    if (!forwardedIterators.size) return;
     for (const restore of forwardedIterators.values()) restore();
     forwardedIterators.clear();
-    const fns = forwardedHookList(interceptors);
-    if (fns) {
-      for (let i = 0; i < fns.length; i++) fns[i] = originals.get(fns[i]) ?? fns[i];
-    }
   };
   const trackHooks = () => {
     const fns = interceptors._fns;
@@ -848,11 +855,25 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
       if (state.interceptors !== interceptors) return;
       const forwarded = forwardedHookList(interceptors);
       if (!forwarded || forwardedIterators.has(forwarded)) return;
+      moveDispatcherToTail(forwarded);
       const descriptor = Object.getOwnPropertyDescriptor(forwarded, Symbol.iterator);
       const iterate = forwarded[Symbol.iterator];
+      let traversals = 0;
       // Keep the original entries available to public hook lookups.
       const tracked = function* () {
-        for (const hook of { [Symbol.iterator]: () => iterate.call(forwarded) }) yield wrap(hook);
+        if (traversals === 0) moveDispatcherToTail(forwarded);
+        traversals++;
+        let hasDispatcher = false;
+        try {
+          for (const hook of { [Symbol.iterator]: () => iterate.call(forwarded) }) {
+            // A caller hook can append to the live array while traversal awaits it.
+            if (hook === exactErrorDispatcher) hasDispatcher = true;
+            else yield wrap(hook);
+          }
+        } finally {
+          traversals--;
+        }
+        if (hasDispatcher) yield exactErrorDispatcher;
       };
       if (Reflect.defineProperty(forwarded, Symbol.iterator, { configurable: true, writable: true, value: tracked })) {
         forwardedIterators.set(forwarded, () => {
@@ -967,10 +988,7 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
     }
     state.restoreMethods.get(candidate)?.trackHooks();
   }
-  if (currentFns && currentFns[currentFns.length - 1] !== exactErrorDispatcher) {
-    const index = currentFns.indexOf(exactErrorDispatcher);
-    if (index !== -1) currentFns.push(...currentFns.splice(index, 1));
-  }
+  if (currentFns) moveDispatcherToTail(currentFns);
   state.pendingHooks++;
   return state;
 }
@@ -990,9 +1008,9 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   let invocationClosed = false;
   let selectedResponse: Response | undefined;
   const observedResponses = new Set<Response>();
-  const cancelUnreadBody = (response: Response) => {
+  const cancelDiscardedBody = (response: Response) => {
     const body = response.body;
-    if (body && !response.bodyUsed && !body.locked) {
+    if (body && !body.locked) {
       // A cloned response can defer cancellation until its other branch finishes.
       void body.cancel().catch(() => {});
     }
@@ -1000,13 +1018,13 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const cancelDiscardedResponses = (selected?: Response) => {
     const selectedBody = selected?.body;
     for (const response of observedResponses) {
-      if (response !== selected && response.body !== selectedBody) cancelUnreadBody(response);
+      if (response !== selected && response.body !== selectedBody) cancelDiscardedBody(response);
     }
   };
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
     if (invocationClosed) {
-      cancelUnreadBody(response);
+      cancelDiscardedBody(response);
       return response;
     }
     latestResponse = response;

@@ -153,6 +153,29 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(await replacement.text(), "data: replacement\n\n");
   });
 
+  test("a replacement cancels a partially read response after its reader releases the lock", async () => {
+    let cancellations = 0;
+    const original = new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array([1])); },
+      cancel() { cancellations++; },
+    }));
+    const replacement = Response.json({});
+    const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => original }));
+    client.interceptors.response.use(async response => {
+      const reader = response.body.getReader();
+      try {
+        assert.deepEqual(await reader.read(), { value: new Uint8Array([1]), done: false });
+      } finally {
+        reader.releaseLock();
+      }
+      assert.equal(response.bodyUsed, true);
+      return replacement;
+    });
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(result.response, replacement);
+    assert.equal(cancellations, 1);
+  });
+
   test("a successful retry cancels the abandoned response on selection and releases each dispatcher registration", async () => {
     const body = '{"error":{"details":{"cursor":9007199254740993}}}';
     let fetches = 0;
@@ -357,6 +380,17 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
     assert.deepEqual(cancelled.sort(), ["original", "replacement"]);
     assert.deepEqual(base.interceptors.response._fns, [replace, reject]);
+  });
+
+  test("audit range decodes an unsafe unsigned upper bound as a decimal string", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"to":9007199254740993}', {
+        status: 200, headers: { "content-type": "application/json" },
+      }),
+    }));
+    const { data } = await sdk.getApiV1AdminAuditRange({ client, query: { from: 1, to: "9007199254740993" } });
+    assert.equal(data.to, "9007199254740993");
   });
 
   test("unsigned exact URL parameters preserve decimal text and validate version, audit and time-range fields", async () => {
@@ -1165,7 +1199,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(reads, 1);
   });
 
-  for (const kind of ["direct client", "facade"]) {
+  for (const kind of ["direct client", "facade", "underlying client of a facade", "underlying client with cross-realm hooks"]) {
     test(`a response hook queued between fetch resolution and traversal gets exact decoding on a ${kind}`, async () => {
       let cancelled = 0;
       const original = new Response(new ReadableStream({ cancel() { cancelled++; } }), { status: 503 });
@@ -1180,7 +1214,28 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
         return Promise.resolve(original);
       });
       const client = kind === "direct client" ? base : responseHookFacade(base);
-      const hooks = client.interceptors.response;
+      const underlying = base.interceptors.response;
+      const hooks = kind.startsWith("underlying") ? underlying : client.interceptors.response;
+      if (kind === "underlying client with cross-realm hooks") {
+        underlying._fns = runInNewContext(`
+          Object.defineProperty(Array.prototype, "indexOf", { writable: false, configurable: false });
+          [];
+        `);
+        const facadeHooks = client.interceptors.response;
+        assert.equal(sdk.EXACT_RESPONSE_INTERCEPTORS, Symbol.for("busbar.exactResponseInterceptors"));
+        facadeHooks[sdk.EXACT_RESPONSE_INTERCEPTORS] = underlying;
+        const exists = facadeHooks.exists;
+        const indexOf = Array.prototype.indexOf;
+        let probed = false;
+        facadeHooks.exists = hook => {
+          probed ||= Array.prototype.indexOf !== indexOf;
+          return exists(hook);
+        };
+        base.interceptors.error.use(error => {
+          assert.equal(probed, false);
+          return error;
+        });
+      }
       const originalUse = hooks.use;
       const expected = sdk.parseExactJson('{"seq":9007199254740995}');
       let intercepted = 0;
