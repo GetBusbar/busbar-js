@@ -4,14 +4,21 @@ import { runInNewContext } from "node:vm";
 
 export function registerRequestTests(sdk, { createClient, createConfig }) {
   test("path parameters reject whole dot segments before fetch", async () => {
+    const paths = [];
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      fetch: async () => assert.fail("dot segment reached fetch"),
+      fetch: async request => {
+        paths.push(new URL(request.url).pathname);
+        return new Response(null, { status: 204 });
+      },
     }));
-    for (const id of [".", "..", "%2e", "%2E%2e", ".%2E", ["."], ["%2e."]]) {
+    for (const id of [".", "..", ["."]]) {
       await assert.rejects(sdk.getApiV1AdminKeysById({ client, path: { id } }),
         { name: "RangeError", message: /dot segment/ });
     }
+    assert.deepEqual(paths, []);
+    await sdk.getApiV1AdminKeysById({ client, path: { id: "%2e" }, throwOnError: true });
+    assert.deepEqual(paths, ["/api/v1/admin/keys/%252e"]);
   });
 
   test("header preparation failures reject the SDK promise", async () => {

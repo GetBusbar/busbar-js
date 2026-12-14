@@ -500,7 +500,7 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
     if (config[field]) result[field] = walk(config[field], operation[field], "url", "");
   if (result.path) {
     for (const value of Object.values(result.path)) {
-      const segment = String(value).replace(/%2e/gi, ".");
+      const segment = String(value);
       if (segment === "." || segment === "..") throw new RangeError("Path parameter cannot be a dot segment");
     }
   }
@@ -583,33 +583,32 @@ async function readErrorBody(response: Response): Promise<string> {
 async function errorForClient(response: Response, operation: ExactOperation, viaText = true): Promise<unknown> {
   try {
     const text = await readErrorBody(response);
+    // The pinned client parses text() again. Quote a nonempty fallback so
+    // that parse yields the original string, including when the body is valid
+    // JSON such as true or null. An empty body still becomes {}.
+    const fallback = () => viaText && text ? JSON.stringify(text) : text;
+    if (!/^[\t\n\r ]*\{/.test(text)) return fallback();
     let parsed: unknown;
     try {
       parsed = parseBounded(text, true);
     } catch (cause) {
-      // Match the client's plain-text error behavior for non-JSON responses.
-      if (cause instanceof SyntaxError && !(cause instanceof JsonNestingError)) return text;
+      if (cause instanceof SyntaxError && !(cause instanceof JsonNestingError)) return fallback();
       throw cause;
     }
     const plan = operation.responses[response.status] ?? operation.responses.default;
-    const value = plan && (!isLosslessNumber(parsed) || plan.kind || plan.alternatives) ? walk(parsed, plan, "response") : parsed;
+    const value = plan ? walk(parsed, plan, "response") : parsed;
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return fallback();
     if (!viaText) return value;
-    // client-fetch 0.8.4 assigns the result of text() before trying JSON.parse.
-    // Keep that value on the parser's plain-text fallback path. Remove the
-    // temporary coercion hook before the client's error interceptor sees it.
-    if (value !== null && typeof value === "object") {
-      Object.defineProperty(value, Symbol.toPrimitive, {
-        configurable: true,
-        value() {
-          Reflect.deleteProperty(value, Symbol.toPrimitive);
-          throw new TypeError("Error body has already been decoded");
-        },
-      });
-      return value;
-    }
-    // Primitive JSON values have no opaque numeric children. Keep the original
-    // spelling when a declared plan hasn't converted the primitive to a string.
-    return value === parsed || typeof value === "number" ? text : JSON.stringify(value);
+    // client-fetch 0.8.4 keeps the original value if JSON.parse throws.
+    // Remove the temporary coercion hook before its error interceptors run.
+    Object.defineProperty(value, Symbol.toPrimitive, {
+      configurable: true,
+      value() {
+        Reflect.deleteProperty(value, Symbol.toPrimitive);
+        throw new TypeError("Error body has already been decoded");
+      },
+    });
+    return value;
   } catch (cause) {
     throw new Error(`Could not decode error body (HTTP ${response.status}): ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
@@ -652,7 +651,7 @@ function adaptErrorResponse(response: Response, operation: ExactOperation): Resp
 }
 
 type Fetcher = (request: Request) => Promise<Response>;
-type ResponseHook = (response: Response, request: Request, options: { fetch?: Fetcher }) => Response;
+type ResponseHook = (response: Response, request: Request, options: { fetch?: Fetcher }) => Response | Promise<Response>;
 interface ResponseInterceptors {
   _fns?: ResponseHook[];
   use(hook: ResponseHook): void;
@@ -668,22 +667,29 @@ interface DispatcherState {
   configGetters: Set<Function>;
 }
 
-const requestOperations = new WeakMap<Request, ExactOperation>();
-const fetchOperations = new WeakMap<Fetcher, ExactOperation>();
-type DispatchCleanup = (response?: Response) => void;
-const activeDispatches = new WeakMap<Fetcher, DispatchCleanup>();
-const requestDispatches = new WeakMap<Request, DispatchCleanup>();
+interface Dispatch {
+  operation: ExactOperation;
+  track(response: Response): void;
+  release(): void;
+}
+
+const activeDispatches = new WeakMap<Fetcher, Dispatch>();
+const requestDispatches = new WeakMap<Request, Dispatch>();
 const adaptedResponses = new WeakSet<Response>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
 const facadeDispatchers = new WeakMap<Function, DispatcherState>();
 
+function dispatchFor(request: Request, options: { fetch?: Fetcher }): Dispatch | undefined {
+  return (options.fetch && activeDispatches.get(options.fetch)) ?? requestDispatches.get(request);
+}
+
 function exactErrorDispatcher(response: Response, request: Request, options: { fetch?: Fetcher }): Response {
-  const fetch = options.fetch;
-  const operation = (fetch && fetchOperations.get(fetch)) ?? requestOperations.get(request);
-  if (!operation) return response;
-  ((fetch && activeDispatches.get(fetch)) ?? requestDispatches.get(request))?.(response);
+  const dispatch = dispatchFor(request, options);
+  if (!dispatch) return response;
+  dispatch.track(response);
+  dispatch.release();
   if (response.ok || adaptedResponses.has(response)) return response;
-  const adapted = adaptErrorResponse(response, operation);
+  const adapted = adaptErrorResponse(response, dispatch.operation);
   adaptedResponses.add(adapted);
   return adapted;
 }
@@ -693,6 +699,49 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
   const useDescriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
   const clear = interceptors.clear;
   const clearDescriptor = Object.getOwnPropertyDescriptor(interceptors, "clear");
+
+  // Keep the native array length and iterator intact. Translate public lookups
+  // and removals back to the registered hook while tracking is active.
+  const wrappers = new WeakMap<ResponseHook, ResponseHook>();
+  const originals = new WeakMap<ResponseHook, ResponseHook>();
+  const trackHooks = () => {
+    const fns = interceptors._fns;
+    if (!Array.isArray(fns)) return;
+    for (let i = 0; i < fns.length; i++) {
+      const hook = fns[i];
+      if (typeof hook !== "function" || hook === exactErrorDispatcher || originals.has(hook)) continue;
+      let wrapped = wrappers.get(hook);
+      if (!wrapped) {
+        wrapped = function (this: unknown, response, request, options) {
+          dispatchFor(request, options)?.track(response);
+          return hook.call(this, response, request, options);
+        };
+        wrappers.set(hook, wrapped);
+        originals.set(wrapped, hook);
+      }
+      fns[i] = wrapped;
+    }
+  };
+  const restoreLookups: (() => void)[] = [];
+  for (const method of ["eject", "exists"] as const) {
+    if (!Array.isArray(interceptors._fns)) break;
+    const original = interceptors[method];
+    if (typeof original !== "function") continue;
+    const descriptor = Object.getOwnPropertyDescriptor(interceptors, method);
+    const wrapped = function (this: ResponseInterceptors, hook: ResponseHook) {
+      const tracked = this === interceptors && wrappers.get(hook);
+      return original.call(this, tracked && this._fns?.includes(tracked) ? tracked : hook);
+    };
+    if (Reflect.defineProperty(interceptors, method, {
+      configurable: true, writable: true, enumerable: descriptor?.enumerable ?? false, value: wrapped,
+    })) {
+      restoreLookups.push(() => {
+        if (interceptors[method] !== wrapped) return;
+        if (descriptor) Object.defineProperty(interceptors, method, descriptor);
+        else Reflect.deleteProperty(interceptors, method);
+      });
+    }
+  }
   const wrappedUse: ResponseInterceptors["use"] = function (this: ResponseInterceptors, hook) {
     const before = Array.isArray(this._fns) ? this._fns : undefined;
     if (this === interceptors && !before && hook !== exactErrorDispatcher) {
@@ -709,6 +758,7 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
       after[tail] = hook;
       after[tail + 1] = exactErrorDispatcher;
     }
+    if (this === interceptors) trackHooks();
     return result;
   };
   const wrappedClear = typeof clear === "function" ? function (this: ResponseInterceptors) {
@@ -722,7 +772,13 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
   const clearWrapped = wrappedClear && Reflect.defineProperty(interceptors, "clear", {
     configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
   });
+  trackHooks();
   return () => {
+    const fns = interceptors._fns;
+    if (Array.isArray(fns)) {
+      for (let i = 0; i < fns.length; i++) fns[i] = originals.get(fns[i]) ?? fns[i];
+    }
+    for (const restore of restoreLookups) restore();
     if (useWrapped && interceptors.use === wrappedUse) {
       if (useDescriptor) Object.defineProperty(interceptors, "use", useDescriptor);
       else Reflect.deleteProperty(interceptors, "use");
@@ -772,8 +828,8 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   const responseHooks = exactClient.interceptors?.response;
   const interceptors = typeof responseHooks?.use === "function" && typeof responseHooks.eject === "function" ? responseHooks : undefined;
   const getConfig = typeof exactClient.getConfig === "function" ? exactClient.getConfig : undefined;
-  let release: DispatchCleanup | undefined;
-  let dispatchedResponse: Response | undefined;
+  let release: (() => void) | undefined;
+  let latestResponse: Response | undefined;
   let rawResponse: Response | undefined;
   const fetch: Fetcher = async request => {
     const response = await fetcher(request);
@@ -781,13 +837,8 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     if (!interceptors) return adaptErrorResponse(response, operation);
 
     const state = acquireDispatcher(interceptors, getConfig);
-    requestOperations.set(request, operation);
-    fetchOperations.set(fetch, operation);
-    release = response => {
+    release = () => {
       release = undefined;
-      dispatchedResponse = response;
-      requestOperations.delete(request);
-      fetchOperations.delete(fetch);
       activeDispatches.delete(fetch);
       requestDispatches.delete(request);
       if (--state.pendingHooks === 0) {
@@ -801,29 +852,35 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
         }
       }
     };
-    activeDispatches.set(fetch, release);
-    requestDispatches.set(request, release);
+    const dispatch: Dispatch = {
+      operation,
+      track(response) { latestResponse = response; },
+      release,
+    };
+    activeDispatches.set(fetch, dispatch);
+    requestDispatches.set(request, dispatch);
     return response;
   };
   return (async () => {
     try {
       const result = await call(client, { fetch });
       if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
-        if (!result.response.bodyUsed) {
-          // Some clients return the final error response without reading its body.
-          const error = await errorForClient(result.response, operation, false);
-          return { ...result, error: error || {} };
+        if (result.response.bodyUsed) {
+          throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
-        if (dispatchedResponse && dispatchedResponse !== result.response) {
-          throw new TypeError(`${operationKey} consumed a replacement error response before exact decoding (HTTP ${result.response.status})`);
-        }
+        // Some clients return the final error response without reading its body.
+        latestResponse = result.response;
+        const error = await errorForClient(result.response, operation, false);
+        return { ...result, error: error || {} };
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
-      const body = rawResponse?.body;
-      if (body && !rawResponse?.bodyUsed && !body.locked) {
-        // A cloned response can defer cancellation until its other branch finishes.
-        void body.cancel().catch(() => {});
+      for (const response of new Set([rawResponse, latestResponse])) {
+        const body = response?.body;
+        if (response && body && !response.bodyUsed && !body.locked) {
+          // A cloned response can defer cancellation until its other branch finishes.
+          void body.cancel().catch(() => {});
+        }
       }
       throw error;
     } finally {

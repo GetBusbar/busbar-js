@@ -150,9 +150,8 @@ if (live) {
     assert.equal(read.data.state, "active");
     assert.ok(read.data.token == null, "read must not return the one-time signed token");
     const listed = await sdk.getApiV1AdminKeys({ client, throwOnError: true });
-    assert.ok(JSON.stringify(listed.data).includes(id), "the new key is listed");
     const entries = Array.isArray(listed.data) ? listed.data : (listed.data?.items ?? listed.data?.keys ?? []);
-    assert.ok(entries.length > 0, "list must return at least one key entry");
+    assert.ok(entries.some((entry) => entry?.id === id), "the new key is listed");
     assert.ok(entries.every((entry) => entry?.token == null), "list entries must omit the one-time signed token");
     assert.ok(!JSON.stringify(listed.data).includes(created.data.token), "list must not expose the one-time signed token");
     await sdk.patchApiV1AdminKeysById({ client, throwOnError: true, path: { id }, body: { enabled: false } });

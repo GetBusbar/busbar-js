@@ -40,7 +40,9 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     assert(entries.includes("package/dist/index.js"));
     assert(entries.includes("package/dist/package.json"));
     assert(entries.includes("package/openapi.json"));
-    const packageName = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).name;
+    const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
+    assert(entries.includes(`package/${pkg.types.replace(/^\.\//, "")}`));
+    const packageName = pkg.name;
     const installed = join(work, "node_modules", packageName);
     mkdirSync(installed, { recursive: true });
     execFileSync("tar", ["-xzf", archive, "--strip-components", "1", "-C", installed]);

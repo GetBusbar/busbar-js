@@ -46,6 +46,34 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(cancellations, 1);
   });
 
+  test("a later response interceptor failure cancels both unread response bodies", async () => {
+    const failure = new Error("boom");
+    const cancelled = [];
+    const streamResponse = name => new Response(new ReadableStream({
+      cancel() { cancelled.push(name); },
+    }), { status: 503 });
+    const original = streamResponse("original");
+    const replacement = streamResponse("replacement");
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => original,
+    }));
+    const hooks = client.interceptors.response;
+    const replace = async () => replacement;
+    const reject = response => {
+      assert.equal(response, replacement);
+      hooks.eject(replace);
+      assert.equal(hooks._fns.length, 2, "eject removes the caller hook during traversal");
+      throw failure;
+    };
+    hooks.use(replace);
+    hooks.use(reject);
+
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
+    assert.deepEqual(cancelled.sort(), ["original", "replacement"]);
+    assert.deepEqual(hooks._fns, [reject]);
+  });
+
   test("usage observations preserve exact strings and remain optional", async () => {
     const observation = {
       key_id: "key-1", group: "team", instance: "gateway", destination: "provider",
@@ -651,6 +679,24 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("a saved clear before response traversal rejects an error parsed without exact decoding", async () => {
+    const response = new Response('{"seq":9007199254740993}', { status: 503 });
+    const client = clientFor(() => {
+      queueMicrotask(() => queueMicrotask(() => clear.call(hooks)));
+      return Promise.resolve(response);
+    });
+    const hooks = client.interceptors.response;
+    const { clear } = hooks;
+    hooks.use(() => assert.fail("the saved clear must run before traversal"));
+
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), {
+      name: "TypeError",
+      message: /consumed an error response before exact decoding \(HTTP 503\)/,
+    });
+    assert.equal(response.bodyUsed, true);
+    assert.deepEqual(hooks._fns, []);
+  });
+
   test("facade response replacement reaches native error interceptors with exact tokens and identity", async () => {
     const original = new Response('{"seq":9007199254740993}', { status: 503 });
     let reads = 0;
@@ -763,6 +809,27 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       hooks.eject(replace);
     }
     assert.equal(hooks._fns.length, 0);
+  });
+
+  test("non-object JSON errors reach error interceptors and callers as plain text", async () => {
+    for (const body of ["true", "123", "null", "[]", '"message"']) {
+      const client = clientFor(async () => new Response(body, { status: 502 }));
+      client.interceptors.error.use(error => {
+        assert.equal(error, body);
+        return error;
+      });
+      const result = await sdk.getApiV1AdminInfo({ client });
+      assert.equal(result.response.status, 502);
+      assert.equal(result.error, body);
+    }
+  });
+
+  test("plain-text errors skip the JSON nesting scan", async () => {
+    const body = "upstream unavailable " + "[".repeat(1025);
+    const client = clientFor(async () => new Response(body, { status: 502 }));
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(result.response.status, 502);
+    assert.equal(result.error, body);
   });
 
   test("error streams over the byte limit are cancelled before running error interceptors", async () => {
