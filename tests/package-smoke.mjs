@@ -68,6 +68,76 @@ test("both packaging paths reject compile errors in examples", () => {
   }
 });
 
+function withGenerationLockFixture(run) {
+  const work = mkdtempSync(join(tmpdir(), "busbar-generation-lock-"));
+  try {
+    mkdirSync(join(work, "scripts"));
+    copyFileSync(new URL("../scripts/generation-lock.mjs", import.meta.url), join(work, "scripts/generation-lock.mjs"));
+    run(work, script => execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      cwd: work,
+      encoding: "utf8",
+      env: { ...process.env, BUSBAR_JS_LOCK_TIMEOUT_MS: "500" },
+    }));
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+test("generation lock reclaims a live PID with a different process start identity", () => {
+  withGenerationLockFixture((work, exec) => {
+    exec(`
+      import assert from "node:assert/strict";
+      import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+      import { join } from "node:path";
+      import { withGenerationLock } from "./scripts/generation-lock.mjs";
+      const lock = ".busbar-js-generate-lock";
+      const start = await withGenerationLock(() =>
+        readFileSync(join(lock, readdirSync(lock)[0]), "utf8"));
+      assert.match(start, /^(proc|ps|windows):.+/);
+      const orphan = \`.busbar-js-generate-\${process.pid}-orphan\`;
+      const owner = \`\${process.pid}-\${orphan}\`;
+      mkdirSync(orphan);
+      mkdirSync(lock);
+      writeFileSync(join(lock, owner), start + ":different");
+      await withGenerationLock(() => {
+        assert.equal(existsSync(orphan), false);
+        const markers = readdirSync(lock);
+        assert.equal(markers.length, 1);
+        assert.notEqual(markers[0], owner);
+        assert.equal(readFileSync(join(lock, markers[0]), "utf8"), start);
+      });
+      assert.equal(existsSync(lock), false);
+    `);
+  });
+});
+
+test("generation lock restores source and build backups after an interrupted publication", () => {
+  withGenerationLockFixture((work, exec) => {
+    const pid = Number(exec("console.log(process.pid)"));
+    const lock = join(work, ".busbar-js-generate-lock");
+    const orphan = `.busbar-js-generate-${pid}-orphan`;
+    mkdirSync(join(work, orphan));
+    mkdirSync(lock);
+    writeFileSync(join(lock, `${pid}-${orphan}`), "");
+    for (const name of [".busbar-js-generate-backup", ".busbar-js-build-backup"]) {
+      mkdirSync(join(work, name));
+      writeFileSync(join(work, name, "published.txt"), name);
+    }
+    exec(`
+      import assert from "node:assert/strict";
+      import { readFileSync } from "node:fs";
+      import { withGenerationLock } from "./scripts/generation-lock.mjs";
+      await withGenerationLock(() => {
+        assert.equal(readFileSync("src/published.txt", "utf8"), ".busbar-js-generate-backup");
+        assert.equal(readFileSync("dist/published.txt", "utf8"), ".busbar-js-build-backup");
+      });
+    `);
+    for (const entry of [lock, join(work, orphan), join(work, ".busbar-js-generate-backup"), join(work, ".busbar-js-build-backup")]) {
+      assert.equal(existsSync(entry), false, entry);
+    }
+  });
+});
+
 function readExactLiteral(node, constants) {
   assert(node, "missing exact-number plan expression");
   if (ts.isIdentifier(node)) {

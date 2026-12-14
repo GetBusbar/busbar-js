@@ -876,6 +876,58 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.deepEqual(hooks._fns, []);
   });
 
+  test("superseded response hook lists are restored after their own traversals", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => Response.json({ version: "test" }),
+    }));
+    const hooks = client.interceptors.response;
+    const start = () => sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    const tracks = list => Object.hasOwn(list, Symbol.iterator);
+    const slowEntered = deferred();
+    const slowResume = deferred();
+    hooks.use(async response => {
+      slowEntered.resolve();
+      await slowResume.promise;
+      return response;
+    });
+    const slow = start();
+    try {
+      await Promise.race([slowEntered.promise, slow]);
+      const slowList = hooks._fns;
+      hooks.clear();
+      assert.equal(tracks(slowList), true);
+      for (let i = 0; i < 3; i++) {
+        const idleList = hooks._fns;
+        assert.equal(tracks(idleList), true);
+        const entered = deferred();
+        const resume = deferred();
+        hooks.use(async response => {
+          entered.resolve();
+          await resume.promise;
+          return response;
+        });
+        assert.equal(tracks(idleList), false, "an idle list is restored when use replaces it");
+        const list = hooks._fns;
+        const request = start();
+        try {
+          await Promise.race([entered.promise, request]);
+          hooks.clear();
+          assert.equal(tracks(list), true, "a superseded list still has an active traversal");
+        } finally {
+          resume.resolve();
+          await request;
+        }
+        assert.equal(tracks(list), false, "the finished traversal's list is restored");
+        assert.equal(tracks(slowList), true, "the original traversal is still pending");
+      }
+    } finally {
+      slowResume.resolve();
+      await slow;
+    }
+    assert.deepEqual(hooks._fns, []);
+  });
+
   test("rate-history amendment 503 preserves the error envelope and recovery headers", async () => {
     const error = { code: "BUSBAR-0001", error: { code: "unavailable", reason: "journal_unavailable",
       message: "The amendment journal is unavailable", request_id: "request-1", retryable: true, details: {} } };
@@ -1538,6 +1590,28 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(result.response, response);
     assert.equal(Object.hasOwn(result.response, "text"), false);
     assert.deepEqual(result.error, sdk.parseExactJson(body));
+  });
+
+  test("custom clients without response interceptors can return unread errors", async () => {
+    const body = '{"seq":9007199254740993}';
+    for (const mediaType of ["application/problem+json", "text/plain"]) {
+      const response = new Response(body, { status: 502, headers: { "Content-Type": mediaType } });
+      const base = clientFor(async () => response);
+      const client = {
+        getConfig: base.getConfig,
+        async get(options) {
+          const request = new Request("https://admin.example/api/v1/admin/info");
+          const final = await options.fetch(request);
+          assert.equal(final.bodyUsed, false);
+          assert.equal(Object.hasOwn(final, "text"), true);
+          return { request, response: final };
+        },
+      };
+      const result = await sdk.getApiV1AdminInfo({ client });
+      assert.equal(result.response, response);
+      assert.equal(Object.hasOwn(response, "text"), false);
+      assert.deepEqual(result.error, mediaType === "text/plain" ? body : sdk.parseExactJson(body));
+    }
   });
 
   test("non-object JSON errors reach error interceptors and callers as plain text", async () => {

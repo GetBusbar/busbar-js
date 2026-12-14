@@ -722,13 +722,20 @@ interface DispatcherState {
   restoreMethods: Map<ResponseInterceptors, { trackHooks(): void; restore(): void }>;
   configGetters: Set<Function>;
   tailLists: Set<ResponseHook[]>;
-  forwardedLists: Map<ResponseHook[], { claim(): boolean; restore(): void }>;
+  forwardedLists: Map<ResponseHook[], {
+    active: number;
+    superseded: boolean;
+    canRestore(): boolean;
+    claim(): boolean;
+    restore(): void;
+  }>;
 }
 
 interface Dispatch {
   adapt(response: Response): Response;
   state: DispatcherState;
   deferredHooks?: ResponseHook[];
+  traverse(hooks: ResponseHook[]): void;
   defer(hooks: ResponseHook[]): void;
   track(response: Response): void;
   select(response: Response): void;
@@ -752,8 +759,9 @@ function exactErrorDispatcher(response: Response, request: Request, options: { f
   if (!dispatch) return response;
   // An eject or use can replace the registration array while a traversal
   // still holds its previous iterator.
-  for (const methods of dispatch.state.forwardedLists.values()) {
+  for (const [hooks, methods] of dispatch.state.forwardedLists) {
     if (methods.claim()) {
+      dispatch.traverse(hooks);
       dispatch.track(response);
       return response;
     }
@@ -898,7 +906,12 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
         const markTraversal = () => { traversing = true; };
         claim = markTraversal;
         try { yield entry; }
-        finally { if (claim === markTraversal) claim = undefined; }
+        finally {
+          if (claim === markTraversal) {
+            claim = undefined;
+            if (methods.superseded && methods.canRestore()) evictSupersededHookLists(state);
+          }
+        }
       } else if (traversing) {
         if (raw !== exactErrorTailDispatcher && raw !== passResponse && hook !== exactErrorTailDispatcher && hook !== passResponse) {
           yield trackingHook(hook);
@@ -916,6 +929,9 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
   };
   Object.defineProperty(hooks, Symbol.iterator, { configurable: true, writable: true, value: tracked });
   const methods = {
+    active: 0,
+    superseded: false,
+    canRestore() { return this.active === 0 && !claim; },
     claim() {
       if (!claim) return false;
       claim();
@@ -959,6 +975,7 @@ function trackLateForwardedHooks(hooks: ResponseHook[], index: number, dispatch:
       },
     });
     methods.restore = () => {
+      if (slot && hooks[slot.index] === slot.trampoline) hooks[slot.index] = slot.hook;
       restoreIterator();
       if (sliceDescriptor) Object.defineProperty(hooks, "slice", sliceDescriptor);
       else Reflect.deleteProperty(hooks, "slice");
@@ -988,6 +1005,28 @@ function trackLateForwardedHooks(hooks: ResponseHook[], index: number, dispatch:
   arm(index + 1);
 }
 
+function restoreHookList(hooks: ResponseHook[], state: DispatcherState) {
+  state.forwardedLists.get(hooks)?.restore();
+  state.forwardedLists.delete(hooks);
+  if (!state.tailLists.delete(hooks)) return;
+  for (let i = hooks.length - 1; i >= 0; i--) {
+    if (hooks[i] === exactErrorTailDispatcher || hooks[i] === passResponse) hooks.splice(i, 1);
+  }
+}
+
+function evictSupersededHookLists(state: DispatcherState) {
+  if (!state.forwardedLists.size) return;
+  const { interceptors } = state;
+  const current = new Set([interceptors._fns ?? forwardedHookList(interceptors)]);
+  for (const collection of state.restoreMethods.keys()) {
+    if (collection._fns) current.add(collection._fns);
+  }
+  for (const [hooks, methods] of state.forwardedLists) {
+    methods.superseded = !current.has(hooks);
+    if (methods.superseded && methods.canRestore()) restoreHookList(hooks, state);
+  }
+}
+
 function removeDispatchers(state: DispatcherState) {
   const { interceptors, tailLists } = state;
   try {
@@ -1003,14 +1042,7 @@ function removeDispatchers(state: DispatcherState) {
   } finally {
     try { interceptors.eject(exactErrorDispatcher); }
     finally {
-      for (const methods of state.forwardedLists.values()) methods.restore();
-      state.forwardedLists.clear();
-      for (const hooks of tailLists) {
-        for (let i = hooks.length - 1; i >= 0; i--) {
-          if (hooks[i] === exactErrorTailDispatcher || hooks[i] === passResponse) hooks.splice(i, 1);
-        }
-      }
-      tailLists.clear();
+      for (const hooks of state.forwardedLists.keys()) restoreHookList(hooks, state);
     }
   }
 }
@@ -1018,6 +1050,8 @@ function removeDispatchers(state: DispatcherState) {
 function keepDispatcherTracked(interceptors: ResponseInterceptors, state: DispatcherState) {
   const use = interceptors.use;
   const useDescriptor = Object.getOwnPropertyDescriptor(interceptors, "use");
+  const eject = interceptors.eject;
+  const ejectDescriptor = Object.getOwnPropertyDescriptor(interceptors, "eject");
   const clear = interceptors.clear;
   const clearDescriptor = Object.getOwnPropertyDescriptor(interceptors, "clear");
 
@@ -1044,22 +1078,40 @@ function keepDispatcherTracked(interceptors: ResponseInterceptors, state: Dispat
       } finally {
         state.interceptors.use(exactErrorDispatcher);
         state.restoreMethods.get(state.interceptors)?.trackHooks();
+        evictSupersededHookLists(state);
       }
     }
     const result = use.call(this, hook);
-    if (this === interceptors) trackHooks();
+    if (this === interceptors) {
+      trackHooks();
+      evictSupersededHookLists(state);
+    }
     return result;
   };
   const wrappedClear = typeof clear === "function" ? function (this: ResponseInterceptors) {
     const result = clear.call(this);
-    if (this === interceptors && state.pendingHooks > 0) state.interceptors.use(exactErrorDispatcher);
+    if (this === interceptors && state.pendingHooks > 0) {
+      state.interceptors.use(exactErrorDispatcher);
+      evictSupersededHookLists(state);
+    }
     return result;
   } : undefined;
+  const wrappedEject: ResponseInterceptors["eject"] = function (this: ResponseInterceptors, hook) {
+    const result = eject.call(this, hook);
+    if (this === interceptors) {
+      trackHooks();
+      evictSupersededHookLists(state);
+    }
+    return result;
+  };
   const useWrapped = Reflect.defineProperty(interceptors, "use", {
     configurable: true, writable: true, enumerable: useDescriptor?.enumerable ?? false, value: wrappedUse,
   });
   const clearWrapped = wrappedClear && Reflect.defineProperty(interceptors, "clear", {
     configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
+  });
+  const ejectWrapped = Array.isArray(interceptors._fns) && Reflect.defineProperty(interceptors, "eject", {
+    configurable: true, writable: true, enumerable: ejectDescriptor?.enumerable ?? false, value: wrappedEject,
   });
   const restore = () => {
     if (useWrapped && interceptors.use === wrappedUse) {
@@ -1069,6 +1121,10 @@ function keepDispatcherTracked(interceptors: ResponseInterceptors, state: Dispat
     if (clearWrapped && interceptors.clear === wrappedClear) {
       if (clearDescriptor) Object.defineProperty(interceptors, "clear", clearDescriptor);
       else Reflect.deleteProperty(interceptors, "clear");
+    }
+    if (ejectWrapped && interceptors.eject === wrappedEject) {
+      if (ejectDescriptor) Object.defineProperty(interceptors, "eject", ejectDescriptor);
+      else Reflect.deleteProperty(interceptors, "eject");
     }
   };
   return { trackHooks, restore };
@@ -1101,11 +1157,12 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
     }
     state.restoreMethods.get(candidate)?.trackHooks();
   }
+  evictSupersededHookLists(state);
   state.pendingHooks++;
   return state;
 }
 
-export function withExactResponse<C, P extends Promise<{ data?: unknown; response: Response }>>(
+export function withExactResponse<C, P extends Promise<{ data?: unknown; error?: unknown; response: Response }>>(
   client: C, call: (client: C, transport: { fetch: Fetcher }) => P,
   operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
 ): P {
@@ -1158,12 +1215,16 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     if (!interceptors) return adapt(response);
 
     const state = acquireDispatcher(interceptors, getConfig);
+    const traversed = new Set<ResponseHook[]>();
     let released = false;
     const release = () => {
       if (released) return;
       released = true;
       if (activeDispatches.get(fetch) === dispatch) activeDispatches.delete(fetch);
       if (requestDispatches.get(request) === dispatch) requestDispatches.delete(request);
+      for (const hooks of traversed) state.forwardedLists.get(hooks)!.active--;
+      traversed.clear();
+      dispatch.deferredHooks = undefined;
       if (--state.pendingHooks === 0) {
         try {
           for (const methods of state.restoreMethods.values()) methods.restore();
@@ -1174,12 +1235,18 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
             for (const getter of state.configGetters) facadeDispatchers.delete(getter);
           }
         }
-      }
+      } else evictSupersededHookLists(state);
     };
     const dispatch: Dispatch = {
       adapt,
       state,
+      traverse(hooks) {
+        if (released || traversed.has(hooks)) return;
+        traversed.add(hooks);
+        state.forwardedLists.get(hooks)!.active++;
+      },
       defer(hooks) {
+        this.traverse(hooks);
         this.deferredHooks = hooks;
         tailDeferred = true;
       },
@@ -1200,14 +1267,16 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       selectedResponse = result.response;
       if (selectedResponse) observedResponses.add(selectedResponse);
       cancelDiscardedResponses(selectedResponse);
-      if (interceptors && !result.response.ok && !decodedByAdapter.has(result.response)) {
+      if (!result.response.ok && !decodedByAdapter.has(result.response)) {
         for (const adapter of installedAdapters.values()) adapter.restore();
-        if (result.response.bodyUsed) {
+        if (interceptors && result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
         // Some clients return the final error response without reading its body.
-        const error = await errorForClient(result.response, operation, false);
-        return { ...result, error: error || {} };
+        if (!result.response.bodyUsed && result.error === undefined) {
+          const error = await errorForClient(result.response, operation, false);
+          return { ...result, error: error || {} };
+        }
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {

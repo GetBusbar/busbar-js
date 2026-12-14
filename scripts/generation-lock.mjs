@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout } from "node:timers/promises";
@@ -57,6 +58,48 @@ function isDead(pid) {
   }
 }
 
+function processStart(pid) {
+  if (process.platform === "linux") {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      // The parenthesized command name can contain spaces and parentheses.
+      const start = stat.slice(stat.lastIndexOf(")") + 1).trim().split(/\s+/)[19];
+      const boot = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+      if (boot && /^\d+$/.test(start)) return `proc:${boot}:${start}`;
+    } catch {
+      // /proc can be unavailable in a restricted environment.
+    }
+  }
+  const options = { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2_000,
+    env: { ...process.env, LC_ALL: "C", TZ: "UTC" } };
+  try {
+    const windows = process.platform === "win32";
+    const start = windows
+      ? execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command",
+        `(Get-Process -Id ${pid} -ErrorAction Stop).StartTime.ToUniversalTime().Ticks`], options)
+      : execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], options);
+    const normalized = start.trim().replace(/\s+/g, " ");
+    if (normalized) return `${windows ? "windows" : "ps"}:${normalized}`;
+  } catch {
+    // An unobservable start time leaves the PID liveness check authoritative.
+  }
+}
+
+function isStaleOwner(pid, marker) {
+  if (isDead(pid)) return true;
+  let ownerStart;
+  try {
+    ownerStart = readFileSync(marker, "utf8").trim();
+  } catch {
+    return false;
+  }
+  if (!ownerStart) return false;
+  const start = processStart(pid);
+  // A fallback to a different clock cannot establish that the PID was reused.
+  const source = ownerStart.slice(0, ownerStart.indexOf(":") + 1);
+  return Boolean(source && start?.startsWith(source) && start !== ownerStart);
+}
+
 function reclaimOrphanedStaging() {
   for (const entry of readdirSync(root, { withFileTypes: true })) {
     const match = stagingPattern.exec(entry.name);
@@ -82,7 +125,7 @@ async function acquireLock(staging) {
   const candidate = join(staging, "lock");
   const owner = `${process.pid}-${basename(staging)}`;
   mkdirSync(candidate);
-  writeFileSync(join(candidate, owner), "");
+  writeFileSync(join(candidate, owner), processStart(process.pid) ?? "", { flag: "wx" });
   let ownerPid;
   const timedOut = () => new Error(`Timed out after ${timeout} ms acquiring generation lock ${lock} (recorded owner PID: ${ownerPid ?? "unknown"})`);
   acquire: while (true) {
@@ -113,9 +156,10 @@ async function acquireLock(staging) {
       const pid = Number(match?.[1]);
       assert(Number.isSafeInteger(pid) && pid > 0 && !["lock", "backup"].includes(match[2].slice(".busbar-js-generate-".length)), `Invalid generation lock owner: ${entry}`);
       ownerPid = pid;
-      if (isDead(pid)) {
+      const marker = join(lock, entry);
+      if (isStaleOwner(pid, marker)) {
         rmSync(join(root, match[2]), { recursive: true, force: true });
-        rmSync(join(lock, entry), { force: true });
+        rmSync(marker, { force: true });
         continue;
       }
       const remaining = deadline - performance.now();
