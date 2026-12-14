@@ -69,7 +69,8 @@ export function exactPlan(schema, specification, active = new Set()) {
     return exactPlan(target, specification, new Set(active).add(schema.$ref));
   }
   const descriptive = Object.keys(schema).every(key => ["description", "title", "default"].includes(key));
-  const freeObject = schema.type === "object" && !schema.properties && !schema.allOf && !schema.anyOf && !schema.oneOf && (schema.additionalProperties === undefined || schema.additionalProperties === true || typeof schema.additionalProperties === "object" && Object.keys(schema.additionalProperties).length === 0);
+  const objectType = schema.type === "object" || (Array.isArray(schema.type) && schema.type.includes("object"));
+  const freeObject = objectType && !schema.properties && !schema.allOf && !schema.anyOf && !schema.oneOf && (schema.additionalProperties === undefined || schema.additionalProperties === true || typeof schema.additionalProperties === "object" && Object.keys(schema.additionalProperties).length === 0);
   if (descriptive || freeObject) return { raw: true };
   let plan = {};
   const properties = schema.properties && Object.entries(schema.properties);

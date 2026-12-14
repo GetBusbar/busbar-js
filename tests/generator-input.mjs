@@ -33,9 +33,15 @@ test("generator input adapts declared exact browser types while preserving canon
   const { bearerAuth } = canonical.components.securitySchemes;
   assert.equal(bearerAuth.type, "http");
   assert.equal(bearerAuth.scheme, "bearer");
+  const publicProbes = new Set(["/healthz", "/livez", "/readyz"]);
+  for (const path of publicProbes) {
+    assert.ok(Object.hasOwn(canonical.paths, path), `${path} must exist`);
+    assert.deepEqual(canonical.paths[path].get?.security, [], `GET ${path} must explicitly allow public access`);
+  }
   for (const [path, item] of Object.entries(canonical.paths)) {
     for (const [method, operation] of Object.entries(item)) {
       if (!methods.has(method)) continue;
+      if (method === "get" && publicProbes.has(path)) continue;
       const security = operation.security ?? canonical.security;
       assert.ok(security?.length && security.every(requirement => Object.hasOwn(requirement, "bearerAuth")),
         `${method.toUpperCase()} ${path} must require bearerAuth`);

@@ -153,7 +153,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(await replacement.text(), "data: replacement\n\n");
   });
 
-  test("a response interceptor retry releases each dispatcher registration", async () => {
+  test("a successful retry cancels the abandoned response on selection and releases each dispatcher registration", async () => {
     const body = '{"error":{"details":{"cursor":9007199254740993}}}';
     let fetches = 0;
     let cancelled = false;
@@ -164,7 +164,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       baseUrl: "https://admin.example",
       fetch: async request => {
         if (++fetches === 1) return original;
-        assert.equal(cancelled, true, "the abandoned body was cancelled before retry fetch");
+        assert.equal(cancelled, false, "the original body remains readable during the retry");
         assert.equal(new URL(request.url).search, "?retry=1");
         return new Response(body, { status: 400 });
       },
@@ -178,11 +178,76 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     hooks.use(retry);
     const result = await sdk.getApiV1AdminInfo({ client });
     assert.equal(fetches, 2);
+    assert.equal(cancelled, true);
     assert.equal(result.response.status, 400);
     assert.equal(sdk.stringifyExactJson(result.error), body);
     assert.deepEqual(hooks._fns, [retry]);
     assert.equal(hooks.use, use);
     assert.equal(hooks.clear, clear);
+  });
+
+  test("an interceptor can return the original exact JSON error after a network retry fails", async () => {
+    const body = '{"error":{"code":"unavailable","message":"Try again later","details":{"cursor":9007199254740993}}}';
+    const original = new Response(body, { status: 503, headers: { "content-type": "application/json" } });
+    const failure = new Error("retry network failure");
+    let fetches = 0;
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => {
+        if (++fetches === 1) return original;
+        throw failure;
+      },
+    }));
+    const hooks = client.interceptors.response;
+    const retry = async (response, request, options) => {
+      try {
+        return await options.fetch(new Request(request));
+      } catch (error) {
+        assert.equal(error, failure);
+        assert.equal(response.bodyUsed, false);
+        return response;
+      }
+    };
+    hooks.use(retry);
+
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(fetches, 2);
+    assert.equal(result.response, original);
+    assert.equal(result.response.status, 503);
+    assert.equal(sdk.stringifyExactJson(result.error), body);
+    assert.deepEqual(hooks._fns, [retry]);
+  });
+
+  test("a parallel retry that resolves after invocation closes cancels its body without registering a dispatcher", async () => {
+    const late = deferred();
+    const original = Response.json({});
+    let cancellations = 0;
+    const lateResponse = new Response(new ReadableStream({
+      cancel() { cancellations++; },
+    }));
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async request => new URL(request.url).search ? late.promise : original,
+    }));
+    const hooks = client.interceptors.response;
+    const { use, eject } = hooks;
+    let lateRetry;
+    const retry = (response, request, options) => {
+      lateRetry = options.fetch(new Request(`${request.url}?retry=1`, request));
+      return response;
+    };
+    hooks.use(retry);
+
+    const result = await sdk.getApiV1AdminInfo({ client });
+    assert.equal(result.response, original);
+    assert.ok(lateRetry);
+    assert.deepEqual(hooks._fns, [retry]);
+    late.resolve(lateResponse);
+    assert.equal(await lateRetry, lateResponse);
+    assert.equal(cancellations, 1);
+    assert.deepEqual(hooks._fns, [retry]);
+    assert.equal(hooks.use, use);
+    assert.equal(hooks.eject, eject);
   });
 
   test("a throwing response interceptor cancels the unread fetch body", async () => {
@@ -674,6 +739,24 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     }
     const shared = { nested: true };
     assert.equal(sdk.stringifyExactJson([shared, shared]), '[{"nested":true},{"nested":true}]');
+  });
+
+  test("Describe preserves exact numbers inside nullable free-form schemas", async () => {
+    const maximum = "18446744073709551615";
+    const schema = `{"properties":{"limit":{"maximum":${maximum}}}}`;
+    const body = `{"config_schema":${schema},"state_schema":${schema}}`;
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(body, { headers: { "content-type": "application/json" } }),
+    }));
+
+    const { data } = await sdk.getApiV1AdminKindsByKindInstancesById({
+      client, path: { kind: "plane", id: "example" }, throwOnError: true,
+    });
+    for (const field of ["config_schema", "state_schema"]) {
+      assert.equal(data[field].properties.limit.maximum.toString(), maximum);
+      assert.equal(sdk.stringifyExactJson(data[field]), schema);
+    }
   });
 
   test("opaque settings may have a property named isLosslessNumber", async () => {

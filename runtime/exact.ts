@@ -926,23 +926,28 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
   let latestResponse: Response | undefined;
   let hookFailed = false;
   let clientDone = false;
+  let invocationClosed = false;
+  let selectedResponse: Response | undefined;
   const observedResponses = new Set<Response>();
+  const cancelUnreadBody = (response: Response) => {
+    const body = response.body;
+    if (body && !response.bodyUsed && !body.locked) {
+      // A cloned response can defer cancellation until its other branch finishes.
+      void body.cancel().catch(() => {});
+    }
+  };
   const cancelDiscardedResponses = (selected?: Response) => {
     const selectedBody = selected?.body;
     for (const response of observedResponses) {
-      const body = response.body;
-      if (response !== selected && body && body !== selectedBody && !response.bodyUsed && !body.locked) {
-        // A cloned response can defer cancellation until its other branch finishes.
-        void body.cancel().catch(() => {});
-      }
+      if (response !== selected && response.body !== selectedBody) cancelUnreadBody(response);
     }
   };
   const fetch: Fetcher = async request => {
-    if (latestResponse) {
-      cancelDiscardedResponses();
-      latestResponse = undefined;
-    }
     const response = await fetcher(request);
+    if (invocationClosed) {
+      cancelUnreadBody(response);
+      return response;
+    }
     latestResponse = response;
     observedResponses.add(response);
     if (!interceptors) return adaptErrorResponse(response, operation);
@@ -980,8 +985,9 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
     try {
       const result = await call(client, { fetch });
       clientDone = true;
-      if (result.response) { latestResponse = result.response; observedResponses.add(result.response); }
-      cancelDiscardedResponses(result.response);
+      selectedResponse = result.response;
+      if (selectedResponse) observedResponses.add(selectedResponse);
+      cancelDiscardedResponses(selectedResponse);
       if (interceptors && !result.response.ok && !adaptedResponses.has(result.response)) {
         if (result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
@@ -992,12 +998,14 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; respons
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
-      cancelDiscardedResponses();
+      selectedResponse = undefined;
       if (!clientDone && interceptors && !hookFailed && latestResponse && !latestResponse.ok && !adaptedResponses.has(latestResponse) && latestResponse.bodyUsed) {
         throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`);
       }
       throw error;
     } finally {
+      invocationClosed = true;
+      cancelDiscardedResponses(selectedResponse);
       for (const release of releases) release();
     }
   })() as unknown as P;
