@@ -111,6 +111,31 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       await assert.rejects(sdk[operation]({ client }), { name: "TypeError", message: /no stream body/ });
     });
 
+    for (const state of ["consumed", "locked"]) {
+      test(`${operation} rejects a ${state} HTTP 200 stream returned by a response interceptor`, async () => {
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response("data: event\n\n", { headers: { "content-type": "text/event-stream" } }),
+        }));
+        let reader;
+        client.interceptors.response.use(async response => {
+          if (state === "consumed") await response.text();
+          else reader = response.body.getReader();
+          return response;
+        });
+        try {
+          await assert.rejects(sdk[operation]({ client }), {
+            name: "TypeError", message: /consumed or locked stream body \(HTTP 200\)/,
+          });
+        } finally {
+          if (reader) {
+            await reader.cancel();
+            reader.releaseLock();
+          }
+        }
+      });
+    }
+
     test(`${operation} delivers the first SSE event before EOF`, async () => {
       const event = 'id: 1\nevent: audit\ndata: {"id":1}\n\n';
       let cancelled = false;
@@ -842,6 +867,50 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     }
     assert.equal(firstHookCalls, count);
     assert.equal(hooks._fns.length, callerHooks);
+  });
+
+  test("overlapping clients sharing getConfig decode errors through their own response hooks", async () => {
+    const body = '{"seq":9007199254740993}';
+    const getConfig = () => ({
+      fetch: async () => new Response(body, { status: 502, headers: { "Content-Type": "application/json" } }),
+    });
+    const started = deferred();
+    const proceed = deferred();
+    const makeClient = (beforeHooks = () => {}) => {
+      const hooks = new Set();
+      return {
+        getConfig,
+        interceptors: { response: {
+          use: hook => hooks.add(hook),
+          eject: hook => hooks.delete(hook),
+        } },
+        async get(options) {
+          const request = new Request("https://admin.example/api/v1/admin/info");
+          let response = await options.fetch(request);
+          await beforeHooks();
+          for (const hook of hooks) response = await hook(response, request, options);
+          return { request, response, error: await response.text() };
+        },
+      };
+    };
+    const first = makeClient(() => {
+      started.resolve();
+      return proceed.promise;
+    });
+    const pending = sdk.getApiV1AdminInfo({ client: first });
+    const expected = sdk.parseExactJson(body);
+    try {
+      await Promise.race([started.promise, pending]);
+      const result = await sdk.getApiV1AdminInfo({ client: makeClient() });
+      assert.equal(result.response.status, 502);
+      assert.deepEqual(result.error, expected);
+    } finally {
+      proceed.resolve();
+      await pending;
+    }
+    const result = await pending;
+    assert.equal(result.response.status, 502);
+    assert.deepEqual(result.error, expected);
   });
 
   test("distinct facades release response hooks while fetches and validators are pending", async () => {
@@ -1732,6 +1801,28 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       assert.deepEqual(result.error, mediaType === "text/plain" ? body : sdk.parseExactJson(body));
     }
   });
+
+  for (const throwOnError of [false, true]) {
+    test(`a custom client without response interceptors rejects an error read through json() (throwOnError: ${throwOnError})`, async () => {
+      const response = new Response('{"seq":9007199254740993}', {
+        status: 502, headers: { "Content-Type": "application/json" },
+      });
+      const client = {
+        getConfig: clientFor(async () => response).getConfig,
+        async get(options) {
+          const request = new Request("https://admin.example/api/v1/admin/info");
+          const final = await options.fetch(request);
+          const error = await final.json();
+          if (options.throwOnError) throw error;
+          return { request, response: final, error };
+        },
+      };
+      await assert.rejects(sdk.getApiV1AdminInfo({ client, throwOnError }), {
+        name: "TypeError", message: /consumed an error response before exact decoding \(HTTP 502\)/,
+      });
+      assert.equal(response.bodyUsed, true);
+    });
+  }
 
   test("non-object JSON errors reach error interceptors and callers as plain text", async () => {
     for (const body of ["true", "123", "null", "[]", '"message"']) {

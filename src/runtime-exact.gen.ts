@@ -583,8 +583,10 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
   if (!result.response.ok) return result;
   const status = result.response.status;
   if (operation.streamStatuses?.includes(status)) {
-    if (result.response.body == null) throw new TypeError(`${operationKey} returned no stream body (HTTP ${status})`);
-    return { ...result, data: result.response.body };
+    const { body, bodyUsed } = result.response;
+    if (!body) throw new TypeError(`${operationKey} returned no stream body (HTTP ${status})`);
+    if (bodyUsed || body.locked) throw new TypeError(`${operationKey} returned a consumed or locked stream body (HTTP ${status})`);
+    return { ...result, data: body };
   }
   if (operation.jsonOrTextStatuses?.includes(status)) {
     const mediaType = result.response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
@@ -771,8 +773,7 @@ const activeDispatches = new WeakMap<Fetcher, Dispatch>();
 const requestDispatches = new WeakMap<Request, Set<Dispatch>>();
 const responseDispatches = new WeakMap<Response, Dispatch>();
 const responseDispatchers = new WeakMap<ResponseInterceptors, DispatcherState>();
-const facadeDispatchers = new WeakMap<Function, DispatcherState>();
-const nativeInterceptors = new WeakMap<Function, ResponseInterceptors>();
+const facadeDispatchers = new WeakMap<Function, Set<DispatcherState>>();
 const facadeWrappers = new WeakMap<ResponseInterceptors, WeakMap<ResponseHook, ResponseHook>>();
 
 function dispatchFor(response: Response, request: Request, options: { fetch?: Fetcher }): Dispatch | undefined {
@@ -1164,18 +1165,27 @@ function keepDispatcherTracked(interceptors: ResponseInterceptors, state: Dispat
 
 function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Function): DispatcherState {
   const fns = Array.isArray(interceptors._fns) ? interceptors._fns : undefined;
-  // A facade can forward the base client’s getConfig closure across requests.
-  if (getConfig && fns) nativeInterceptors.set(getConfig, interceptors);
-  const native = interceptors[EXACT_RESPONSE_INTERCEPTORS] ?? (getConfig && nativeInterceptors.get(getConfig));
-  const shared = getConfig && facadeDispatchers.get(getConfig);
-  let state = responseDispatchers.get(interceptors) ?? (native ? responseDispatchers.get(native) : undefined);
-  if (!state) {
-    state = shared && (!fns || fns.includes(exactErrorDispatcher))
-      ? shared : { pendingHooks: 0, interceptors: native || interceptors, restoreMethods: new Map(), configGetters: new Set(), tailLists: new Set(), forwardedLists: new Map() };
+  const native = interceptors[EXACT_RESPONSE_INTERCEPTORS] ?? interceptors;
+  let candidates = getConfig && facadeDispatchers.get(getConfig);
+  let state = responseDispatchers.get(interceptors) ?? responseDispatchers.get(native);
+  // A shared getConfig can identify facade candidates, but only the hook list
+  // can confirm that their registrations are traversed by the same client.
+  if (!state && candidates?.size) {
+    const hooks = fns ?? native._fns ?? forwardedHookList(interceptors);
+    if (hooks) {
+      for (const candidate of candidates) {
+        const owner = candidate.interceptors;
+        if (hooks !== (owner._fns ?? forwardedHookList(owner))) continue;
+        state = candidate;
+        if (fns) state.interceptors = interceptors;
+        break;
+      }
+    }
   }
-  if (fns && shared === state) state.interceptors = interceptors;
-  if (getConfig && !shared) {
-    facadeDispatchers.set(getConfig, state);
+  state ??= { pendingHooks: 0, interceptors: native, restoreMethods: new Map(), configGetters: new Set(), tailLists: new Set(), forwardedLists: new Map() };
+  if (getConfig && !state.configGetters.has(getConfig)) {
+    if (!candidates) facadeDispatchers.set(getConfig, candidates = new Set());
+    candidates.add(state);
     state.configGetters.add(getConfig);
   }
   const owner = state.interceptors;
@@ -1270,7 +1280,11 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
           try { removeDispatchers(state); }
           finally {
             for (const owner of state.restoreMethods.keys()) responseDispatchers.delete(owner);
-            for (const getter of state.configGetters) facadeDispatchers.delete(getter);
+            for (const getter of state.configGetters) {
+              const candidates = facadeDispatchers.get(getter);
+              candidates?.delete(state);
+              if (!candidates?.size) facadeDispatchers.delete(getter);
+            }
           }
         }
       } else evictSupersededHookLists(state);
@@ -1317,20 +1331,18 @@ export function withExactResponse<C, P extends Promise<{ data?: unknown; error?:
       cancelDiscardedResponses(selectedResponse);
       if (!result.response.ok && !decodedByAdapter.has(result.response)) {
         for (const adapter of installedAdapters.values()) adapter.restore();
-        if (interceptors && result.response.bodyUsed) {
+        if (result.response.bodyUsed) {
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
         // Some clients return the final error response without reading its body.
-        if (!result.response.bodyUsed) {
-          const error = (await errorForClient(result.response, operation, false)) || {};
-          if (hooks.throwOnError) throw error;
-          return { ...result, error };
-        }
+        const error = (await errorForClient(result.response, operation, false)) || {};
+        if (hooks.throwOnError) throw error;
+        return { ...result, error };
       }
       return await decodeExactResponse(result, operation, hooks, operationKey);
     } catch (error) {
       selectedResponse = undefined;
-      if (!clientDone && interceptors && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {
+      if (!clientDone && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {
         throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`);
       }
       throw error;
