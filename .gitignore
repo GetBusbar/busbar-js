@@ -1,5 +1,6 @@
 node_modules/
 dist/
+/.busbar-js-build-backup/
 *.tsbuildinfo
 .DS_Store
 npm-debug.log*

@@ -10,6 +10,7 @@ import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 import { createRequire } from "node:module";
 import test from "node:test";
 import { gunzipSync } from "node:zlib";
+import ts from "typescript";
 import { exactOperations } from "../scripts/exact.mjs";
 
 const require = createRequire(import.meta.url);
@@ -28,12 +29,91 @@ registerFastPathTests();
 
 test("generated runtime sources match their templates", () => {
   for (const name of ["counts", "exact", "headers"]) {
-    const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url));
-    const generated = readFileSync(new URL(`../src/runtime-${name}.gen.ts`, import.meta.url));
-    const header = Buffer.from(`// Generated from runtime/${name}.ts by scripts/generate.mjs.\n`);
-    assert.ok(generated.equals(Buffer.concat([header, template])),
+    const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const generated = readFileSync(new URL(`../src/runtime-${name}.gen.ts`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const header = `// Generated from runtime/${name}.ts by scripts/generate.mjs.\n`;
+    assert.equal(generated, header + template,
       `src/runtime-${name}.gen.ts is stale. Run npm run generate.`);
   }
+});
+
+function readExactLiteral(node, constants) {
+  assert(node, "missing exact-number plan expression");
+  if (ts.isIdentifier(node)) {
+    assert(constants.has(node.text), `unknown exact-number constant ${node.text}`);
+    return constants.get(node.text);
+  }
+  if (ts.isObjectLiteralExpression(node)) {
+    return Object.fromEntries(node.properties.map(property => {
+      assert(ts.isPropertyAssignment(property) && ts.isStringLiteral(property.name),
+        "exact-number plan objects must use literal property assignments");
+      return [property.name.text, readExactLiteral(property.initializer, constants)];
+    }));
+  }
+  if (ts.isArrayLiteralExpression(node)) {
+    return node.elements.map(element => readExactLiteral(element, constants));
+  }
+  if (ts.isStringLiteral(node)) return node.text;
+  if (ts.isNumericLiteral(node)) return Number(node.text);
+  if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
+  if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
+  if (node.kind === ts.SyntaxKind.NullKeyword) return null;
+  assert.fail(`unsupported exact-number plan expression: ${ts.SyntaxKind[node.kind]}`);
+}
+
+test("committed SDK exact-number plans match all canonical operations", () => {
+  const canonicalSpec = JSON.parse(readFileSync(new URL("../openapi.json", import.meta.url), "utf8"));
+  const expected = exactOperations(canonicalSpec);
+  assert.equal(expected.size, 86);
+  const source = ts.createSourceFile("sdk.gen.ts",
+    readFileSync(new URL("../src/sdk.gen.ts", import.meta.url), "utf8"), ts.ScriptTarget.Latest);
+  const constants = new Map();
+  const seen = new Set();
+
+  for (const statement of source.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    const exported = statement.modifiers?.some(modifier => modifier.kind === ts.SyntaxKind.ExportKeyword);
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (ts.isIdentifier(name) && /^_exact\d+$/.test(name.text)) {
+        assert(statement.declarationList.flags & ts.NodeFlags.Const, `${name.text} must be constant`);
+        assert(!constants.has(name.text), `duplicate exact-number constant ${name.text}`);
+        constants.set(name.text, readExactLiteral(initializer, constants));
+      }
+      if (!exported) continue;
+      const label = name.getText(source);
+      assert(initializer && ts.isArrowFunction(initializer) && ts.isBlock(initializer.body),
+        `${label} must be an SDK operation`);
+      const statements = initializer.body.statements;
+      const request = statements.filter(ts.isVariableStatement)
+        .flatMap(statement => [...statement.declarationList.declarations])
+        .find(declaration => ts.isIdentifier(declaration.name) && declaration.name.text === "exactRequest")?.initializer;
+      assert(request && ts.isCallExpression(request) && ts.isIdentifier(request.expression) &&
+        request.expression.text === "prepareExactRequest", `${label} must bind an exact request plan`);
+      const response = statements.find(ts.isReturnStatement)?.expression;
+      assert(response && ts.isCallExpression(response) && ts.isIdentifier(response.expression) &&
+        response.expression.text === "withExactResponse", `${label} must bind an exact response plan`);
+
+      const callback = response.arguments[1];
+      assert(callback && ts.isArrowFunction(callback) && ts.isCallExpression(callback.body) &&
+        ts.isPropertyAccessExpression(callback.body.expression), `${label} must call a client method`);
+      const options = callback.body.arguments[0];
+      assert(options && ts.isObjectLiteralExpression(options), `${label} must declare request options`);
+      const url = options.properties.find(property => ts.isPropertyAssignment(property) &&
+        ts.isIdentifier(property.name) && property.name.text === "url")?.initializer;
+      assert(url && ts.isStringLiteral(url), `${label} must declare a literal route`);
+      const operationKey = `${callback.body.expression.name.text.toUpperCase()} ${url.text}`;
+      assert(expected.has(operationKey), `unexpected operation ${operationKey}`);
+      assert(!seen.has(operationKey), `duplicate operation ${operationKey}`);
+      seen.add(operationKey);
+
+      assert.equal(readExactLiteral(response.arguments[5], constants), operationKey);
+      for (const [binding, plan] of [["request", request.arguments[1]], ["response", response.arguments[2]]]) {
+        assert.deepEqual(readExactLiteral(plan, constants), expected.get(operationKey),
+          `${operationKey} has a stale exact-number ${binding} plan. Run npm run generate.`);
+      }
+    }
+  }
+  assert.deepEqual(seen, new Set(expected.keys()), "SDK must bind every canonical operation");
 });
 
 const TAR_BLOCK = 512;
@@ -173,18 +253,22 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
   const work = mkdtempSync(join(tmpdir(), "busbar-package-"));
   try {
     const cwd = fileURLToPath(new URL("..", import.meta.url));
-    const npmCli = process.env.npm_execpath;
-    const useNode = /\.[cm]?js$/i.test(npmCli ?? "");
-    const useCmd = !useNode && process.platform === "win32";
-    const npm = useNode ? process.execPath : useCmd ? "npm.cmd" : "npm";
-    const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${work}"` : work];
-    if (useNode) args.unshift(npmCli);
-    const [{ filename }] = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd }));
+    let archive = process.env.BUSBAR_JS_PACKED_TARBALL;
+    if (!archive) {
+      const npmCli = process.env.npm_execpath;
+      const useNode = /\.[cm]?js$/i.test(npmCli ?? "");
+      const useCmd = !useNode && process.platform === "win32";
+      const npm = useNode ? process.execPath : useCmd ? "npm.cmd" : "npm";
+      const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${work}"` : work];
+      if (useNode) args.unshift(npmCli);
+      const [{ filename }] = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd }));
+      archive = join(work, filename);
+    }
     const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8"));
     const packageName = pkg.name;
     const installed = join(work, "node_modules", packageName);
     mkdirSync(installed, { recursive: true });
-    const entries = unpackNpmArchive(join(work, filename), installed);
+    const entries = unpackNpmArchive(archive, installed);
     assert(entries.has("dist/index.js"));
     assert(entries.has("dist/package.json"));
     assert(entries.has("openapi.json"));

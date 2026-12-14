@@ -8,6 +8,8 @@ export const destination = fileURLToPath(new URL("../src", import.meta.url));
 const root = dirname(destination);
 const lock = join(root, ".busbar-js-generate-lock");
 export const backup = join(root, ".busbar-js-generate-backup");
+export const dist = join(root, "dist");
+export const distBackup = join(root, ".busbar-js-build-backup");
 const stagingPattern = /^\.busbar-js-generate-(\d+)-[a-zA-Z0-9]+$/;
 
 export async function withGenerationLock(action) {
@@ -16,16 +18,31 @@ export async function withGenerationLock(action) {
   try {
     release = await acquireLock(staging);
     // Recover a publisher killed between renames before opening any sources.
-    if (existsSync(backup)) {
-      if (existsSync(destination)) rmSync(backup, { recursive: true });
-      else renameSync(backup, destination);
-    }
+    recoverDirectory(destination, backup);
+    recoverDirectory(dist, distBackup);
     return await action(staging);
   } finally {
     // Keep the owner marker in place until its staging directory is gone.
     try { rmSync(staging, { recursive: true, force: true }); }
     finally { release?.(); }
   }
+}
+
+function recoverDirectory(target, previous) {
+  if (!existsSync(previous)) return;
+  if (existsSync(target)) rmSync(previous, { recursive: true });
+  else renameSync(previous, target);
+}
+
+export function publishDirectory(output, target, previous) {
+  if (existsSync(target)) renameSync(target, previous);
+  try {
+    renameSync(output, target);
+  } catch (error) {
+    recoverDirectory(target, previous);
+    throw error;
+  }
+  recoverDirectory(target, previous);
 }
 
 function isDead(pid) {

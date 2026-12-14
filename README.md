@@ -140,7 +140,20 @@ generics can silently change inferred response types. After regenerating, the co
 client must not drift: `git diff --exit-code` must be clean.
 
 The published package contains compiled JavaScript and TypeScript declarations.
-`npm pack` and `npm publish` build and smoke-test it automatically through `prepack`.
+Direct `npm pack` and `npm publish` require exclusive access to the checkout.
+The `prepack` script builds and smoke-tests the package under the generation lock,
+then releases the lock before npm reads `dist/`.
+
+To publish the exact archive that passed smoke testing, build and verify it in
+an isolated staging copy, then publish the resulting tarball.
+
+```bash
+npm run pack:verified
+npm publish ./busbar-busbar-admin-0.5.0.tgz
+```
+
+The verified tarball is written to the package directory by default. Pass an
+existing destination directory with `npm run pack:verified -- <directory>`.
 
 ## License
 
