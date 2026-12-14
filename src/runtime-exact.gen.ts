@@ -726,30 +726,95 @@ function installErrorAdapter(response: Response, operation: ExactOperation, onRe
 type Fetcher = (request: Request) => Promise<Response>;
 type TransportOptions = { fetch: Fetcher; throwOnError: false };
 type RequestHook = (request: Request, options: TransportOptions) => Request | Promise<Request>;
-type RequestInterceptors = { _fns?: RequestHook[]; eject(hook: RequestHook): void };
+type RequestInterceptors = {
+  _fns?: RequestHook[];
+  eject(hook: RequestHook): void;
+  clear?(): void;
+  use?(hook: RequestHook): void;
+};
+type RequestTransportState = { pending: number; restore?: () => void };
 
 const protectTransport = new WeakMap<Fetcher, (options: TransportOptions) => void>();
-const pendingRequests = new WeakMap<RequestInterceptors, number>();
+const pendingRequests = new WeakMap<RequestInterceptors, RequestTransportState>();
 const protectRequestTransport: RequestHook = (request, options) => {
   protectTransport.get(options.fetch)?.(options);
   return request;
 };
 
+function ensureRequestGuardFirst(interceptors: RequestInterceptors) {
+  if (!Array.isArray(interceptors._fns)) return;
+  if (interceptors._fns[0] === protectRequestTransport) return;
+  interceptors._fns = [
+    protectRequestTransport,
+    ...interceptors._fns.filter(hook => hook !== protectRequestTransport),
+  ];
+}
+
+function keepRequestGuardInstalled(interceptors: RequestInterceptors, state: RequestTransportState) {
+  const clear = typeof interceptors.clear === "function" ? interceptors.clear : undefined;
+  const use = typeof interceptors.use === "function" ? interceptors.use : undefined;
+  const eject = interceptors.eject;
+  const clearDescriptor = clear ? Object.getOwnPropertyDescriptor(interceptors, "clear") : undefined;
+  const useDescriptor = use ? Object.getOwnPropertyDescriptor(interceptors, "use") : undefined;
+  const ejectDescriptor = Object.getOwnPropertyDescriptor(interceptors, "eject");
+  const wrappedClear = clear ? function (this: RequestInterceptors) {
+    const result = clear.call(this);
+    if (this === interceptors && state.pending > 0) ensureRequestGuardFirst(interceptors);
+    return result;
+  } : undefined;
+  const wrappedUse = use ? function (this: RequestInterceptors, hook: RequestHook) {
+    const result = use.call(this, hook);
+    if (this === interceptors && state.pending > 0) ensureRequestGuardFirst(interceptors);
+    return result;
+  } : undefined;
+  const wrappedEject: RequestInterceptors["eject"] = function (this: RequestInterceptors, hook) {
+    const result = eject.call(this, hook);
+    if (this === interceptors && state.pending > 0) ensureRequestGuardFirst(interceptors);
+    return result;
+  };
+  const clearWrapped = wrappedClear && Reflect.defineProperty(interceptors, "clear", {
+    configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
+  });
+  const useWrapped = wrappedUse && Reflect.defineProperty(interceptors, "use", {
+    configurable: true, writable: true, enumerable: useDescriptor?.enumerable ?? false, value: wrappedUse,
+  });
+  const ejectWrapped = Reflect.defineProperty(interceptors, "eject", {
+    configurable: true, writable: true, enumerable: ejectDescriptor?.enumerable ?? false, value: wrappedEject,
+  });
+  return () => {
+    if (clearWrapped && interceptors.clear === wrappedClear) {
+      if (clearDescriptor) Object.defineProperty(interceptors, "clear", clearDescriptor);
+      else Reflect.deleteProperty(interceptors, "clear");
+    }
+    if (useWrapped && interceptors.use === wrappedUse) {
+      if (useDescriptor) Object.defineProperty(interceptors, "use", useDescriptor);
+      else Reflect.deleteProperty(interceptors, "use");
+    }
+    if (ejectWrapped && interceptors.eject === wrappedEject) {
+      if (ejectDescriptor) Object.defineProperty(interceptors, "eject", ejectDescriptor);
+      else Reflect.deleteProperty(interceptors, "eject");
+    }
+  };
+}
+
 function acquireRequestTransport(interceptors?: RequestInterceptors) {
   if (!Array.isArray(interceptors?._fns) || typeof interceptors.eject !== "function") return;
+  let state = pendingRequests.get(interceptors);
+  if (!state) {
+    state = { pending: 0 };
+    state.restore = keepRequestGuardInstalled(interceptors, state);
+    pendingRequests.set(interceptors, state);
+  }
+  state.pending++;
   // client-fetch spreads the input options before running request hooks. Install
   // the accessors on that local copy, ahead of the first user hook.
-  if (interceptors._fns[0] !== protectRequestTransport) {
-    interceptors._fns = [protectRequestTransport, ...interceptors._fns];
-  }
-  pendingRequests.set(interceptors, (pendingRequests.get(interceptors) ?? 0) + 1);
+  ensureRequestGuardFirst(interceptors);
   return () => {
-    const remaining = pendingRequests.get(interceptors)! - 1;
-    if (remaining) pendingRequests.set(interceptors, remaining);
-    else {
-      pendingRequests.delete(interceptors);
-      interceptors.eject(protectRequestTransport);
-    }
+    state.pending--;
+    if (state.pending > 0) return;
+    pendingRequests.delete(interceptors);
+    state.restore?.();
+    interceptors.eject(protectRequestTransport);
   };
 }
 

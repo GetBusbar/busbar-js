@@ -1383,6 +1383,30 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("clearing and re-registering request interceptors mid-call preserves the captured HTTP throw policy", async () => {
+    const response = unavailable();
+    let releaseAuth;
+    const authPending = new Promise(resolve => { releaseAuth = resolve; });
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      auth: async () => {
+        await authPending;
+        return "test-token";
+      },
+      fetch: async () => response,
+    }));
+    const call = sdk.getApiV1AdminInfo({ client, throwOnError: false });
+    client.interceptors.request.clear();
+    client.interceptors.request.use((request, options) => {
+      options.throwOnError = true;
+      return request;
+    });
+    releaseAuth();
+    const result = await call;
+    assert.equal(result.response, response);
+    assert.deepEqual(result.error, sdk.parseExactJson(errorBody));
+  });
+
   for (const throwOnError of [false, true]) {
     test(`interceptor-selected fetch preserves exact HTTP 502 decoding (throwOnError=${throwOnError})`, async () => {
       const response = unavailable();
