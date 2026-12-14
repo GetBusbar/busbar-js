@@ -413,6 +413,82 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.deepEqual(base.interceptors.response._fns, []);
   });
 
+  test("direct registration and ejection preserve identities during facade traversal", async () => {
+    const base = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => Response.json({}),
+    }));
+    const hooks = base.interceptors.response;
+    const client = responseHookFacade(base);
+    const started = deferred();
+    const proceed = deferred();
+    let retainedCalls = 0;
+    const retained = response => {
+      retainedCalls++;
+      return response;
+    };
+    const original = async response => {
+      started.resolve();
+      await proceed.promise;
+      return response;
+    };
+    const late = response => response;
+    hooks.use(original);
+    hooks.use(retained);
+    const request = sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    try {
+      await Promise.race([started.promise, request]);
+      hooks.use(late);
+      assert.equal(hooks.exists(retained), true);
+      hooks.eject(original);
+      assert.equal(hooks.exists(original), false);
+    } finally {
+      proceed.resolve();
+      await request;
+    }
+    assert.deepEqual(hooks._fns, [retained, late]);
+    await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    assert.equal(retainedCalls, 2);
+  });
+
+  test("late hooks registered on the underlying client cancel a discarded replacement", async () => {
+    const failure = new Error("late response interceptor failed");
+    const cancelled = [];
+    const streamResponse = name => new Response(new ReadableStream({
+      cancel() { cancelled.push(name); },
+    }), { status: 503 });
+    const original = streamResponse("original");
+    const replacement = streamResponse("replacement");
+    const base = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: () => {
+        queueMicrotask(() => queueMicrotask(() => {
+          hooks.use(replace);
+          hooks.use(reject);
+        }));
+        return Promise.resolve(original);
+      },
+    }));
+    const hooks = base.interceptors.response;
+    const client = responseHookFacade(base);
+    const late = response => response;
+    const replace = async response => {
+      assert.equal(response, original);
+      hooks.use(late);
+      hooks.eject(replace);
+      assert.equal(hooks.exists(replace), false);
+      return replacement;
+    };
+    const reject = response => {
+      assert.equal(response, replacement);
+      throw failure;
+    };
+
+    await assert.rejects(sdk.getApiV1AdminInfo({ client }), error => error === failure);
+    assert.deepEqual(cancelled.sort(), ["original", "replacement"]);
+    assert.deepEqual(hooks._fns, [reject, late]);
+  });
+
   test("a facade tracks pre-registered hooks on its first SDK call", async () => {
     const failure = new Error("base response interceptor failed");
     const cancelled = [];

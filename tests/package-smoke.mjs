@@ -25,6 +25,16 @@ registerAuditRegressions(require("../"), await import("@hey-api/client-fetch"));
 const { registerFastPathTests } = await import("./fast-path-runtime.mjs");
 registerFastPathTests();
 
+test("generated runtime sources match their templates", () => {
+  for (const name of ["counts", "exact", "headers"]) {
+    const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url));
+    const generated = readFileSync(new URL(`../src/runtime-${name}.gen.ts`, import.meta.url));
+    const header = Buffer.from(`// Generated from runtime/${name}.ts by scripts/generate.mjs.\n`);
+    assert.ok(generated.equals(Buffer.concat([header, template])),
+      `src/runtime-${name}.gen.ts is stale. Run npm run generate.`);
+  }
+});
+
 const TAR_BLOCK = 512;
 
 function tarText(bytes) {

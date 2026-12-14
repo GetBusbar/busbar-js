@@ -706,6 +706,7 @@ interface DispatcherState {
   restoreMethods: Map<ResponseInterceptors, { trackHooks(): void; restore(): void }>;
   configGetters: Set<Function>;
   tailLists: Set<ResponseHook[]>;
+  forwardedLists: Map<ResponseHook[], { claim(): boolean; restore(): void }>;
 }
 
 interface Dispatch {
@@ -736,13 +737,17 @@ function exactErrorDispatcher(response: Response, request: Request, options: { f
   const dispatch = dispatchFor(request, options);
   if (!dispatch) return response;
   const { interceptors } = dispatch.state;
-  if (!Array.isArray(interceptors._fns)) {
-    const forwarded = forwardedHookList(interceptors);
-    const index = forwarded?.indexOf(exactErrorDispatcher) ?? -1;
-    if (forwarded && index !== -1 && index < forwarded.length - 1) {
-      appendErrorTail(forwarded, dispatch.state);
-      dispatch.defer(forwarded);
+  const native = Array.isArray(interceptors._fns) ? interceptors._fns : undefined;
+  const forwarded = native ?? forwardedHookList(interceptors);
+  if (forwarded && dispatch.state.forwardedLists.get(forwarded)?.claim()) {
+    dispatch.track(response);
+    return response;
+  }
+  if (!native && forwarded) {
+    const index = forwarded.indexOf(exactErrorDispatcher);
+    if (index !== -1 && index < forwarded.length - 1) {
       dispatch.track(response);
+      trackLateForwardedHooks(forwarded, index, dispatch);
       return response;
     }
   }
@@ -863,6 +868,109 @@ function forwardedHookList(interceptors: ResponseInterceptors): ResponseHook[] |
   return hooks;
 }
 
+// A synchronous copy never calls the lead hook. Response traversal calls it
+// before asking the iterator for its next hook, so only that iterator tracks.
+function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
+  original: (hook: ResponseHook) => ResponseHook = hook => hook) {
+  const iterate = hooks[Symbol.iterator];
+  const descriptor = Object.getOwnPropertyDescriptor(hooks, Symbol.iterator);
+  let claim: (() => void) | undefined;
+  const tracked = function* (): Generator<ResponseHook> {
+    let traversing = false;
+    for (const entry of { [Symbol.iterator]: () => iterate.call(hooks) }) {
+      const hook = original(entry);
+      if (hook === exactErrorDispatcher) {
+        const markTraversal = () => { traversing = true; };
+        claim = markTraversal;
+        try { yield hook; }
+        finally { if (claim === markTraversal) claim = undefined; }
+      } else if (traversing) {
+        if (hook !== exactErrorTailDispatcher && hook !== passResponse) yield trackingHook(hook);
+      } else {
+        yield hook;
+      }
+    }
+    if (traversing) {
+      yield (response, request, options) => {
+        const dispatch = dispatchFor(request, options);
+        return dispatch ? finishErrorDispatch(response, dispatch) : response;
+      };
+    }
+  };
+  Object.defineProperty(hooks, Symbol.iterator, { configurable: true, writable: true, value: tracked });
+  const methods = {
+    claim() {
+      if (!claim) return false;
+      claim();
+      claim = undefined;
+      return true;
+    },
+    restore() {
+      if (descriptor) Object.defineProperty(hooks, Symbol.iterator, descriptor);
+      else Reflect.deleteProperty(hooks, Symbol.iterator);
+    },
+  };
+  state.forwardedLists.set(hooks, methods);
+  return methods;
+}
+
+function trackLateForwardedHooks(hooks: ResponseHook[], index: number, dispatch: Dispatch) {
+  // A late native registration created a fresh array whose default iterator
+  // already started. Arm only its next slot and restore it before caller code.
+  // Copies and lookups also see the original during the gap between awaits.
+  let slot: { index: number; hook: ResponseHook; trampoline: ResponseHook } | undefined;
+  const original = (hook: ResponseHook) => slot?.trampoline === hook ? slot.hook : hook;
+  if (!dispatch.state.forwardedLists.has(hooks)) {
+    const slice = hooks.slice;
+    const sliceDescriptor = Object.getOwnPropertyDescriptor(hooks, "slice");
+    const indexOfDescriptor = Object.getOwnPropertyDescriptor(hooks, "indexOf");
+    const methods = trackForwardedList(hooks, dispatch.state, original);
+    const restoreIterator = methods.restore;
+    Object.defineProperties(hooks, {
+      slice: {
+        configurable: true, writable: true,
+        value: (start?: number, end?: number) => slice.call(hooks, start, end).map(original),
+      },
+      indexOf: {
+        configurable: true, writable: true,
+        value: (hook: ResponseHook, fromIndex = 0) => {
+          const index = Array.prototype.indexOf.call(hooks, hook, fromIndex);
+          if (slot?.hook !== hook) return index;
+          const start = fromIndex < 0 ? Math.max(0, hooks.length + fromIndex) : fromIndex;
+          return start <= slot.index && (index === -1 || slot.index < index) ? slot.index : index;
+        },
+      },
+    });
+    methods.restore = () => {
+      restoreIterator();
+      if (sliceDescriptor) Object.defineProperty(hooks, "slice", sliceDescriptor);
+      else Reflect.deleteProperty(hooks, "slice");
+      if (indexOfDescriptor) Object.defineProperty(hooks, "indexOf", indexOfDescriptor);
+      else Reflect.deleteProperty(hooks, "indexOf");
+    };
+  }
+
+  appendErrorTail(hooks, dispatch.state);
+  dispatch.defer(hooks);
+  const arm = (index: number) => {
+    const hook = hooks[index];
+    if (!hook || hook === exactErrorTailDispatcher) return;
+    const tracked = trackingHook(hook);
+    const trampoline: ResponseHook = (response, request, options) => {
+      if (dispatchFor(request, options) !== dispatch) return hook(response, request, options);
+      hooks[index] = hook;
+      slot = undefined;
+      return Promise.resolve(tracked(response, request, options)).then(replacement => {
+        arm(index + 1);
+        return replacement;
+      });
+    };
+    slot = { index, hook, trampoline };
+    hooks[index] = trampoline;
+  };
+  arm(index + 1);
+}
+
 function moveDispatcherToTail(hooks: ResponseHook[]) {
   if (hooks[hooks.length - 1] === exactErrorDispatcher) return;
   const index = hooks.indexOf(exactErrorDispatcher);
@@ -884,6 +992,8 @@ function removeDispatchers(state: DispatcherState) {
   } finally {
     try { interceptors.eject(exactErrorDispatcher); }
     finally {
+      for (const methods of state.forwardedLists.values()) methods.restore();
+      state.forwardedLists.clear();
       for (const hooks of tailLists) {
         for (let i = hooks.length - 1; i >= 0; i--) {
           if (hooks[i] === exactErrorTailDispatcher || hooks[i] === passResponse) hooks.splice(i, 1);
@@ -914,61 +1024,22 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     }
     return wrapped;
   };
-  const forwardedIterators = new Map<ResponseHook[], () => void>();
-  const restoreForwarded = () => {
-    for (const restore of forwardedIterators.values()) restore();
-    forwardedIterators.clear();
-  };
-  const trackForwarded = (forwarded: ResponseHook[]) => {
-    if (forwardedIterators.has(forwarded) || forwarded.includes(exactErrorTailDispatcher) || !forwarded.includes(exactErrorDispatcher)) return;
-    moveDispatcherToTail(forwarded);
-    const descriptor = Object.getOwnPropertyDescriptor(forwarded, Symbol.iterator);
-    const iterate = forwarded[Symbol.iterator];
-    let traversals = 0;
-    // Keep the original entries available to public hook lookups.
-    const tracked = function* () {
-      if (traversals === 0) moveDispatcherToTail(forwarded);
-      traversals++;
-      let hasDispatcher = false;
-      try {
-        for (const hook of { [Symbol.iterator]: () => iterate.call(forwarded) }) {
-          // A caller hook can append to the live array while traversal awaits it.
-          if (hook === exactErrorDispatcher) hasDispatcher = true;
-          else yield wrap(hook);
-        }
-      } finally {
-        traversals--;
-      }
-      if (hasDispatcher) {
-        // This traversal already visited all of its hooks, even if a caller
-        // replaced the live collection while one of those hooks was pending.
-        if (forwarded[forwarded.length - 1] === exactErrorDispatcher && forwardedHookList(interceptors) === forwarded) {
-          yield exactErrorDispatcher;
-        } else {
-          const finishTrackedResponse: ResponseHook = (response, request, options) => {
-            const dispatch = dispatchFor(request, options);
-            return dispatch ? finishErrorDispatch(response, dispatch) : response;
-          };
-          yield finishTrackedResponse;
-        }
-      }
-    };
-    if (Reflect.defineProperty(forwarded, Symbol.iterator, { configurable: true, writable: true, value: tracked })) {
-      forwardedIterators.set(forwarded, () => {
-        if (forwarded[Symbol.iterator] !== tracked) return;
-        if (descriptor) Object.defineProperty(forwarded, Symbol.iterator, descriptor);
-        else Reflect.deleteProperty(forwarded, Symbol.iterator);
-      });
-    }
-  };
   const trackHooks = () => {
     const fns = interceptors._fns;
     if (!Array.isArray(fns)) {
       if (state.interceptors !== interceptors) return;
       const forwarded = forwardedHookList(interceptors);
-      if (forwarded) trackForwarded(forwarded);
+      if (forwarded && !state.forwardedLists.has(forwarded)) {
+        const index = forwarded.indexOf(exactErrorDispatcher);
+        if (index !== -1) {
+          // Native use() copies this lead hook along with the original registrations.
+          if (index !== 0) forwarded.unshift(...forwarded.splice(index, 1));
+          trackForwardedList(forwarded, state);
+        }
+      }
       return;
     }
+    if (state.forwardedLists.has(fns)) return;
     moveDispatcherToTail(fns);
     for (let i = 0; i < fns.length; i++) fns[i] = wrap(fns[i]);
   };
@@ -996,7 +1067,7 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     const before = Array.isArray(this._fns) ? this._fns : undefined;
     if (this === interceptors && !before && hook !== exactErrorDispatcher) {
       // A facade can reorder registrations made through its own public API.
-      restoreForwarded();
+      if (forwardedHookList(state.interceptors)) return use.call(this, hook);
       state.interceptors.eject(exactErrorDispatcher);
       try {
         return use.call(this, wrapFacadeHook(interceptors, hook));
@@ -1028,7 +1099,6 @@ function keepDispatcherAtTail(interceptors: ResponseInterceptors, state: Dispatc
     configurable: true, writable: true, enumerable: clearDescriptor?.enumerable ?? false, value: wrappedClear,
   });
   const restore = () => {
-    restoreForwarded();
     const fns = interceptors._fns ?? (state.interceptors === interceptors ? forwardedHookList(interceptors) : undefined);
     if (Array.isArray(fns)) {
       for (let i = 0; i < fns.length; i++) fns[i] = originals.get(fns[i]) ?? fns[i];
@@ -1055,7 +1125,7 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
   let state = responseDispatchers.get(interceptors) ?? (native ? responseDispatchers.get(native) : undefined);
   if (!state) {
     state = shared && (!fns || fns.includes(exactErrorDispatcher))
-      ? shared : { pendingHooks: 0, interceptors: native || interceptors, restoreMethods: new Map(), configGetters: new Set(), tailLists: new Set() };
+      ? shared : { pendingHooks: 0, interceptors: native || interceptors, restoreMethods: new Map(), configGetters: new Set(), tailLists: new Set(), forwardedLists: new Map() };
   }
   if (fns && shared === state) state.interceptors = interceptors;
   if (getConfig && !shared) {
@@ -1073,7 +1143,7 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
     }
     state.restoreMethods.get(candidate)?.trackHooks();
   }
-  if (currentFns) moveDispatcherToTail(currentFns);
+  if (currentFns && !state.forwardedLists.has(currentFns)) moveDispatcherToTail(currentFns);
   state.pendingHooks++;
   return state;
 }
