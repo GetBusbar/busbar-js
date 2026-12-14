@@ -127,7 +127,16 @@ if (live) {
 
   before(async () => {
     await boot();
-    client = createClient(createConfig({ baseUrl: host.endpoint, headers: { authorization: `Bearer ${host.token}` } }));
+    const boundedFetch = request => {
+      const timeout = AbortSignal.timeout(30_000);
+      const signal = request.signal ? AbortSignal.any([request.signal, timeout]) : timeout;
+      return globalThis.fetch(new Request(request, { signal }));
+    };
+    client = createClient(createConfig({
+      baseUrl: host.endpoint,
+      headers: { authorization: `Bearer ${host.token}` },
+      fetch: boundedFetch,
+    }));
   });
   after(async () => {
     const child = host.process;
@@ -185,6 +194,8 @@ if (live) {
     const read = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
     assert.equal(read.data.kind, "gate");
     assert.equal(read.data.timeout_ms, "50");
+    assert.equal(read.data.priority, 3);
+    assert.deepEqual(read.data.settings_keys, ["url"]);
     await sdk.putApiV1AdminHooksByName({ client, throwOnError: true, path: { name }, body: { config: { ...config, timeout_ms: 120, priority: 9 } } });
     const replaced = await sdk.getApiV1AdminHooksByName({ client, throwOnError: true, path: { name } });
     assert.equal(replaced.data.timeout_ms, "120");

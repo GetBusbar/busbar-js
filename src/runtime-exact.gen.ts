@@ -1433,8 +1433,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const fetch = wrapFetch(fetcher);
   let selectedFetch = fetch;
+  let liveOptions: Record<string, any> = hooks;
   const expectedParseAs = operation.streamStatuses?.length ? "stream" : "text";
   protectTransport.set(fetch, options => {
+    liveOptions = options;
     Object.defineProperties(options, {
       fetch: {
         enumerable: true,
@@ -1477,7 +1479,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         return { ...result, error };
       }
       if (!result.response.ok && throwOnError) throw result.error;
-      return await decodeExactResponse(result, operation, hooks, operationKey);
+      return await decodeExactResponse(result, operation, liveOptions, operationKey);
     } catch (error) {
       selectedResponse = undefined;
       if (!clientDone && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {

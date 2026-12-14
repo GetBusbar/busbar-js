@@ -1483,6 +1483,32 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.deepEqual(result.error, sdk.parseExactJson(errorBody));
   });
 
+  test("exact decoding honors responseValidator and responseTransformer set by a request interceptor", async () => {
+    const exactOkBody = '{"version":"1.6.0","api_revision":1,"config_generation":9007199254740993,"incarnation":null,"config_digest":null,"started_at_ms":null,"readiness":{"ready":true,"reasons":[]},"build":{"auth_modules":[]},"crypto":{"validated_mode":false,"validation":null},"warnings":[]}';
+    const rejection = new Error("rejected by interceptor validator");
+    const rejectClient = clientFor(async () => new Response(exactOkBody, {
+      status: 200, headers: { "Content-Type": "application/json" },
+    }));
+    rejectClient.interceptors.request.use((request, options) => {
+      options.responseValidator = async data => {
+        assert.equal(data.config_generation, "9007199254740993");
+        throw rejection;
+      };
+      return request;
+    });
+    await assert.rejects(sdk.getApiV1AdminInfo({ client: rejectClient }), error => error === rejection);
+
+    const transformClient = clientFor(async () => new Response(exactOkBody, {
+      status: 200, headers: { "Content-Type": "application/json" },
+    }));
+    transformClient.interceptors.request.use((request, options) => {
+      options.responseTransformer = async data => ({ ...data, transformed: data.config_generation });
+      return request;
+    });
+    const transformed = await sdk.getApiV1AdminInfo({ client: transformClient, throwOnError: true });
+    assert.equal(transformed.data.transformed, "9007199254740993");
+  });
+
   for (const throwOnError of [false, true]) {
     test(`interceptor-selected fetch preserves exact HTTP 502 decoding (throwOnError=${throwOnError})`, async () => {
       const response = unavailable();
