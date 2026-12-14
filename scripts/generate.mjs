@@ -1,29 +1,103 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createClient } from "@hey-api/openapi-ts";
 import ts from "typescript";
 import { exactOperations } from "./exact.mjs";
 import { clientGeneratorInput } from "./schema-input.mjs";
 
-const destination = fileURLToPath(new URL("../src/", import.meta.url));
-const staging = mkdtempSync(join(tmpdir(), "busbar-js-generate-"));
-const lock = join(tmpdir(), `busbar-js-generate-${createHash("sha256").update(destination).digest("hex")}.lock`);
+const destination = fileURLToPath(new URL("../src", import.meta.url));
+const root = dirname(destination);
+const lock = join(root, ".busbar-js-generate-lock");
+const backup = join(root, ".busbar-js-generate-backup");
+const staging = mkdtempSync(join(root, ".busbar-js-generate-"));
 try {
-  const operations = await generate(staging);
-  // Serialize publishing and replace each fully patched file by rename.
-  mkdirSync(lock);
+  const release = acquireLock();
   try {
-    for (const name of readdirSync(staging)) renameSync(join(staging, name), join(destination, name));
+    // Recover a previous publisher killed between the two renames.
+    if (existsSync(backup)) {
+      if (existsSync(destination)) rmSync(backup, { recursive: true });
+      else renameSync(backup, destination);
+    }
+    const output = join(staging, "src");
+    const operations = await generate(output);
+    publish(output);
+    console.log(`Normalized headers and exact numbers for ${operations} SDK operations.`);
   } finally {
-    rmdirSync(lock);
+    release();
   }
-  console.log(`Normalized headers and exact numbers for ${operations} SDK operations.`);
 } finally {
   rmSync(staging, { recursive: true, force: true });
+}
+
+function removeEmptyLock() {
+  try {
+    rmdirSync(lock);
+  } catch (error) {
+    if (!["ENOENT", "ENOTEMPTY", "EEXIST"].includes(error.code)) throw error;
+  }
+}
+
+function acquireLock() {
+  const candidate = join(staging, "lock");
+  const owner = `${process.pid}-${basename(staging)}`;
+  mkdirSync(candidate);
+  writeFileSync(join(candidate, owner), "");
+  while (true) {
+    try {
+      // Publish a nonempty lock in one step. A concurrent stale-lock cleanup
+      // can remove only its old owner marker and an empty directory.
+      renameSync(candidate, lock);
+      return () => {
+        rmSync(join(lock, owner));
+        removeEmptyLock();
+      };
+    } catch (error) {
+      if (!["ENOTEMPTY", "EEXIST"].includes(error.code) && !(error.code === "EPERM" && existsSync(lock))) throw error;
+    }
+    let owners;
+    try {
+      owners = readdirSync(lock);
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    for (const entry of owners) {
+      const pid = Number(/^(\d+)-\.busbar-js-generate-/.exec(entry)?.[1]);
+      assert(Number.isSafeInteger(pid) && pid > 0, `Invalid generation lock owner: ${entry}`);
+      try {
+        process.kill(pid, 0);
+      } catch (error) {
+        if (error.code === "ESRCH") {
+          rmSync(join(lock, entry), { force: true });
+          continue;
+        }
+        if (error.code !== "EPERM") throw error;
+      }
+      throw new Error(`SDK generation is already running (PID ${pid}).`);
+    }
+    removeEmptyLock();
+  }
+}
+
+function publish(output) {
+  if (!existsSync(destination)) {
+    renameSync(output, destination);
+    return;
+  }
+  // Keep the existing entry point and any other hand-maintained source files.
+  for (const name of readdirSync(destination)) {
+    if (!name.endsWith(".gen.ts")) cpSync(join(destination, name), join(output, name), { recursive: true, verbatimSymlinks: true });
+  }
+  renameSync(destination, backup);
+  try {
+    renameSync(output, destination);
+  } catch (error) {
+    renameSync(backup, destination);
+    throw error;
+  }
+  rmSync(backup, { recursive: true });
 }
 
 async function generate(output) {

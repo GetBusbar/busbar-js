@@ -195,10 +195,29 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     execFileSync(process.execPath, ["--preserve-symlinks", "--no-global-search-paths", "--input-type=module", "-e", `
       import assert from "node:assert/strict";
       import { createRequire } from "node:module";
-      import { getApiV1AdminInfo } from ${JSON.stringify(packageName)};
+      import { getApiV1AdminInfo, stringifyExactJson } from ${JSON.stringify(packageName)};
       const require = createRequire(import.meta.url);
-      assert.equal(typeof require(${JSON.stringify(packageName)}).getApiV1AdminInfo, "function");
-      assert.equal(typeof getApiV1AdminInfo, "function");
+      const commonjs = require(${JSON.stringify(packageName)});
+      const packageRequire = createRequire(require.resolve(${JSON.stringify(packageName)}));
+      const { createClient, createConfig } = packageRequire("@hey-api/client-fetch");
+      const baseUrl = "https://admin.example";
+      const body = '{"api_revision":1,"config_generation":9007199254740993}';
+      for (const sdk of [{ getApiV1AdminInfo, stringifyExactJson }, commonjs]) {
+        let calls = 0;
+        const mockedFetch = async request => {
+          calls++;
+          assert.equal(request.url, baseUrl + "/api/v1/admin/info");
+          assert.equal(request.headers.get("Authorization"), "Bearer test-token");
+          return new Response(body, { headers: { "content-type": "application/json" } });
+        };
+        const client = createClient(createConfig({
+          baseUrl, headers: { authorization: "Bearer test-token" }, fetch: mockedFetch,
+        }));
+        const { data } = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+        assert.deepEqual(data, { api_revision: 1, config_generation: "9007199254740993" });
+        assert.equal(sdk.stringifyExactJson(data), '{"api_revision":1,"config_generation":"9007199254740993"}');
+        assert.equal(calls, 1);
+      }
     `], { cwd: work, env: { ...process.env, NODE_PATH: "", NODE_OPTIONS: "" } });
   } finally {
     rmSync(work, { recursive: true, force: true });
