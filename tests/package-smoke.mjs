@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -13,6 +13,7 @@ import test from "node:test";
 import { gunzipSync } from "node:zlib";
 import ts from "typescript";
 import { exactOperations } from "../scripts/exact.mjs";
+import { build, resolveStagingOutput } from "../scripts/build.mjs";
 import { processStart } from "../scripts/generation-lock.mjs";
 
 const require = createRequire(import.meta.url);
@@ -639,4 +640,28 @@ test("live readiness rejects a successful response after exit or deadline", asyn
     assert.equal(await pollReadiness("http://localhost/", {}, 200, () => exited), false);
   }
   assert.equal(responses, 2);
+});
+
+test("build enforces repo-root staging path containment", () => {
+  const repoRoot = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+  const outside = mkdtempSync(join(tmpdir(), "busbar-js-outside-"));
+  const validStaging = mkdtempSync(join(repoRoot, ".busbar-js-test-staging-"));
+  const symlinkEscape = join(repoRoot, `.busbar-js-test-escape-${process.pid}`);
+  try {
+    for (const bad of ["", null, undefined, `${validStaging}\0`, repoRoot, outside, join(validStaging, ".."), join(validStaging, "..", "..")]) {
+      assert.throws(() => resolveStagingOutput(bad), RangeError);
+      assert.throws(() => build(bad), RangeError);
+    }
+    symlinkSync(outside, symlinkEscape);
+    assert.throws(() => resolveStagingOutput(symlinkEscape), RangeError);
+    assert.throws(() => build(symlinkEscape), RangeError);
+
+    const resolved = resolveStagingOutput(validStaging);
+    assert.equal(resolved.output, join(validStaging, "dist"));
+    assert.equal(resolved.pkgJson, join(validStaging, "dist", "package.json"));
+  } finally {
+    rmSync(symlinkEscape, { recursive: true, force: true });
+    rmSync(validStaging, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
 });
