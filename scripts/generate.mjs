@@ -296,7 +296,16 @@ type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
       `// Generated from runtime/${name}.ts by scripts/generate.mjs.\n${template}`);
   }
 
+  const clientPath = join(output, "client.gen.ts");
+  const clientText = readFileSync(clientPath, "utf8");
+  const defaultClientNeedle = "export const client = createClient(createConfig<ClientOptions>());";
+  assert(clientText.includes(defaultClientNeedle), "SDK default client shape changed");
+  writeFileSync(clientPath, clientText.replace(
+    defaultClientNeedle,
+    "export const client = createClient(createConfig<ClientOptions>({ redirect: 'error' }));",
+  ));
+
   const indexPath = join(output, "index.ts");
-  writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { EXACT_RESPONSE_INTERCEPTORS, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");
+  writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { DEFAULT_REQUEST_TIMEOUT_MS, EXACT_RESPONSE_INTERCEPTORS, MAX_RESPONSE_BYTES, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");
   return operations;
 }

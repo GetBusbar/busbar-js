@@ -4,4 +4,4 @@ export * from './sdk.gen';
 export type { Count } from './runtime-counts.gen';
 export { countFromDecimal } from './runtime-counts.gen';
 export type { ExactInteger } from './runtime-exact.gen';
-export { EXACT_RESPONSE_INTERCEPTORS, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';
+export { DEFAULT_REQUEST_TIMEOUT_MS, EXACT_RESPONSE_INTERCEPTORS, MAX_RESPONSE_BYTES, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';

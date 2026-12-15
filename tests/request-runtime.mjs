@@ -283,4 +283,44 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     });
     assert.equal(calls, 1);
   });
+
+  test("requests default to redirect error, attach a default timeout signal, and bound success bodies", async () => {
+    const seen = [];
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      headers: { Authorization: "Bearer test-token" },
+      fetch: async (request) => {
+        seen.push({ redirect: request.redirect, hasSignal: request.signal instanceof AbortSignal });
+        return Response.json({ version: "1.6.0", config_generation: 1 });
+      },
+    }));
+    await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    await sdk.getApiV1AdminInfo({ client, redirect: "manual", throwOnError: true });
+    assert.deepEqual(seen, [
+      { redirect: "error", hasSignal: true },
+      { redirect: "manual", hasSignal: true },
+    ]);
+    assert.equal(sdk.DEFAULT_REQUEST_TIMEOUT_MS, 30_000);
+    assert.equal(sdk.MAX_RESPONSE_BYTES, 64 * 1024 * 1024);
+
+    // Oversized non-streaming success bodies are rejected before full allocation.
+    const chunk = new Uint8Array(1024 * 1024);
+    let chunks = 0;
+    const oversizedClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(new ReadableStream({
+        pull(controller) {
+          if (chunks++ > 65) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(chunk);
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    }));
+    await assert.rejects(
+      sdk.getApiV1AdminInfo({ client: oversizedClient }),
+      { name: "RangeError", message: /Response body exceeds 67108864 bytes/ },
+    );
+  });
 }

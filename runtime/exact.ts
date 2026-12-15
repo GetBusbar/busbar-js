@@ -568,6 +568,7 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
     if (text === undefined) throw new TypeError("Expected a JSON value");
     return text;
   };
+  result.redirect = config.redirect ?? "error";
   result.fetch = config.fetch ?? globalThis.fetch;
   return result;
 }
@@ -588,7 +589,7 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
     if (!mediaType || !/^application\/(?:json|[^/\s]+\+json)$/.test(mediaType)) {
       if (typeof result.data === "string") return result;
       // client-fetch skips parsing when Content-Length is zero.
-      return { ...result, data: await result.response.text() };
+      return { ...result, data: await readBoundedBody(result.response, MAX_RESPONSE_BYTES, "Response body") };
     }
   }
   if (status === 204 || operation.bodylessStatuses?.includes(status)) return { ...result, data: undefined };
@@ -616,9 +617,11 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
   return { ...result, data };
 }
 
-const MAX_ERROR_RESPONSE_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
+const MAX_ERROR_RESPONSE_BYTES = MAX_RESPONSE_BYTES;
 
-async function readErrorBody(response: Response): Promise<string> {
+async function readBoundedBody(response: Response, maxBytes: number, label: string): Promise<string> {
   if (response.bodyUsed) throw new TypeError("Response body already consumed");
   const reader = response.body?.getReader();
   if (!reader) return "";
@@ -630,8 +633,8 @@ async function readErrorBody(response: Response): Promise<string> {
       const { done, value } = await reader.read();
       if (done) return text + decoder.decode();
       bytes += value.byteLength;
-      if (bytes > MAX_ERROR_RESPONSE_BYTES) {
-        const error = new RangeError(`Error body exceeds ${MAX_ERROR_RESPONSE_BYTES} bytes`);
+      if (bytes > maxBytes) {
+        const error = new RangeError(`${label} exceeds ${maxBytes} bytes`);
         void reader.cancel(error).catch(() => {});
         throw error;
       }
@@ -640,6 +643,10 @@ async function readErrorBody(response: Response): Promise<string> {
   } finally {
     reader.releaseLock();
   }
+}
+
+async function readErrorBody(response: Response): Promise<string> {
+  return readBoundedBody(response, MAX_ERROR_RESPONSE_BYTES, "Error body");
 }
 
 async function errorForClient(response: Response, operation: ExactOperation, viaText = true): Promise<unknown> {
@@ -722,8 +729,45 @@ function installErrorAdapter(response: Response, operation: ExactOperation, onRe
   return { response: proxy, restore };
 }
 
+function installBoundedTextAdapter(response: Response) {
+  const original = Object.getOwnPropertyDescriptor(response, "text");
+  let installed = true;
+  const restore = () => {
+    if (!installed) return;
+    installed = false;
+    if (Object.getOwnPropertyDescriptor(response, "text")?.value !== read) return;
+    if (original) Object.defineProperty(response, "text", original);
+    else Reflect.deleteProperty(response, "text");
+  };
+  const read = () => {
+    restore();
+    return readBoundedBody(response, MAX_RESPONSE_BYTES, "Response body");
+  };
+  if (Reflect.defineProperty(response, "text", { configurable: true, writable: true, value: read })) {
+    return { response, restore };
+  }
+
+  const methods = new WeakMap<Function, Function>();
+  const proxy = new Proxy(Object.create(response) as Response, {
+    get(_target, key) {
+      if (key === "text" && installed) return read;
+      const value = Reflect.get(response, key, response);
+      if (typeof value !== "function" || key === "constructor") return value;
+      const cached = methods.get(value);
+      if (cached) return cached;
+      const bound: Function = value.bind(response);
+      methods.set(value, bound);
+      return bound;
+    },
+    set(_target, key, value) {
+      return Reflect.set(response, key, value, response);
+    },
+  });
+  return { response: proxy, restore };
+}
+
 type Fetcher = (request: Request) => Promise<Response>;
-type TransportOptions = { fetch: Fetcher; throwOnError: false; parseAs: "stream" | "text" };
+type TransportOptions = { fetch: Fetcher; throwOnError: false; parseAs: "stream" | "text"; signal?: AbortSignal };
 type RequestHook = (request: Request, options: TransportOptions) => Request | Promise<Request>;
 type RequestInterceptors = {
   _fns?: RequestHook[];
@@ -1320,9 +1364,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
   const adapt = (response: Response) => {
-    if (response.ok) return response;
     const existing = installedAdapters.get(response);
     if (existing) return existing.response;
+    if (response.ok) {
+      if (operation.streamStatuses?.includes(response.status)) return response;
+      const adapter = installBoundedTextAdapter(response);
+      installedAdapters.set(response, adapter);
+      return adapter.response;
+    }
     const adapter = installErrorAdapter(response, operation, () => {
       decodedByAdapter.add(response);
       decodedByAdapter.add(adapter.response);
@@ -1460,9 +1509,20 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     });
   });
   const releaseRequestTransport = acquireRequestTransport(exactClient.interceptors?.request);
+  const applyDefaultTimeout = !operation.streamStatuses?.length && hooks.signal === undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const transport: TransportOptions = { fetch, throwOnError: false, parseAs: expectedParseAs };
+  if (applyDefaultTimeout) {
+    const timeoutController = new AbortController();
+    timeoutId = setTimeout(() => {
+      timeoutController.abort(new DOMException(`Request timed out after ${DEFAULT_REQUEST_TIMEOUT_MS}ms`, "TimeoutError"));
+    }, DEFAULT_REQUEST_TIMEOUT_MS);
+    (timeoutId as { unref?: () => void }).unref?.();
+    transport.signal = timeoutController.signal;
+  }
   return (async () => {
     try {
-      const result = await call(client, { fetch, throwOnError: false, parseAs: expectedParseAs });
+      const result = await call(client, transport);
       clientDone = true;
       selectedResponse = result.response;
       if (selectedResponse) observedResponses.add(selectedResponse);
@@ -1486,6 +1546,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       }
       throw error;
     } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
       invocationClosed = true;
       protectTransport.delete(fetch);
       releaseRequestTransport?.();
