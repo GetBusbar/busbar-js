@@ -78,8 +78,12 @@ For arbitrary configuration JSON, use `parseExactJson(text)` and
 `1.0` and `1e0`) for the server's `integer-token-v1` validation instead of
 normalizing invalid integer spellings into accepted integers. Opaque response
 JSON preserves lossless number objects; these helpers serialize them correctly.
-Generated operations call the supplied client's HTTP methods. The SDK reads the
-final error response after response interceptors, up to 64 MiB, and passes exact
+Generated operations call the supplied client's HTTP methods with
+`redirect: "error"` by default so bearer credentials are never forwarded across
+origins, and apply a 30-second default request timeout (`DEFAULT_REQUEST_TIMEOUT_MS`)
+on non-streaming calls when no caller `signal` is supplied. Both success and error
+non-streaming response bodies are bounded to 64 MiB (`MAX_RESPONSE_BYTES`). The SDK
+reads the final error response after response interceptors, up to 64 MiB, and passes exact
 values to the client's error interceptors and `throwOnError` handling. JSON
 decoding allows up to 1,024 nested objects or arrays. A success status that
 declares JSON must return a body, and HTTP 204 returns `data: undefined`.
