@@ -916,14 +916,14 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     try {
       await Promise.race([started.promise, pending]);
       const result = await sdk.getApiV1AdminInfo({ client: makeClient() });
-      assert.equal(result.response.status, 500);
+      assert.equal(result.response.status, 502);
       assert.deepEqual(result.error, expected);
     } finally {
       proceed.resolve();
       await pending;
     }
     const result = await pending;
-    assert.equal(result.response.status, 500);
+    assert.equal(result.response.status, 502);
     assert.deepEqual(result.error, expected);
   });
 
@@ -1619,7 +1619,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       });
       const result = await sdk.getApiV1AdminInfo({ client, fetch: async () => response });
       assert.equal(result.response, response);
-      assert.equal(result.response.status, 500);
+      assert.equal(result.response.status, 502);
       assert.deepEqual(result.error, sdk.parseExactJson(errorBody));
       assert.equal(hookCalls, 1);
     } finally {
@@ -2108,7 +2108,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
         return error;
       });
       const result = await sdk.getApiV1AdminInfo({ client });
-      assert.equal(result.response.status, 500);
+      assert.equal(result.response.status, 502);
       assert.deepEqual(result.error, expected);
     }
   });
@@ -2244,7 +2244,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
         return error;
       });
       const result = await sdk.getApiV1AdminInfo({ client });
-      assert.equal(result.response.status, 500);
+      assert.equal(result.response.status, 502);
       assert.equal(result.error, body);
     }
   });
@@ -2253,7 +2253,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     const body = "upstream unavailable " + "[".repeat(1025);
     const client = clientFor(async () => new Response(body, { status: 502 }));
     const result = await sdk.getApiV1AdminInfo({ client });
-    assert.equal(result.response.status, 500);
+    assert.equal(result.response.status, 502);
     assert.equal(result.error, body);
   });
 

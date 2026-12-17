@@ -372,33 +372,28 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     await sdk.getApiV1AdminAuditStream({ client: streamClient, throwOnError: true });
     assert.equal(scheduled.length, 2, "stream operations must not attach default timeout");
 
-    // A non-streaming response whose headers arrive but whose body stalls still times out.
-    // bodyRead resolves once the SDK starts reading the body (highWaterMark 0 defers pull).
-    let bodyRead;
-    const stalledStream = (request) => {
+    const startStalledRequest = async (status, options = {}) => {
+      // Create the signal before dispatch. With no prefetch, only a reader can trigger pull().
       let markRead;
-      bodyRead = new Promise(resolve => { markRead = resolve; });
-      return new ReadableStream({
-        start(controller) {
-          if (request.signal?.aborted) {
-            controller.error(request.signal.reason);
-            return;
-          }
-          request.signal?.addEventListener("abort", () => controller.error(request.signal.reason), { once: true });
-        },
-        pull() {
-          markRead();
-          return new Promise(() => {});
-        },
-      }, { highWaterMark: 0 });
+      const bodyRead = new Promise(resolve => { markRead = resolve; });
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async (request) => new Response(new ReadableStream({
+          start(controller) {
+            const abort = () => controller.error(request.signal.reason);
+            if (request.signal.aborted) abort();
+            else request.signal.addEventListener("abort", abort, { once: true });
+          },
+          pull() { markRead(); },
+        }, { highWaterMark: 0 }), { status, headers: { "content-type": "application/json" } }),
+      }));
+      const pending = sdk.getApiV1AdminInfo({ client, ...options });
+      await Promise.race([bodyRead, pending]);
+      return { pending };
     };
-    const stalledBodyClient = createClient(createConfig({
-      baseUrl: "https://admin.example",
-      fetch: async (request) => new Response(stalledStream(request),
-        { status: 200, headers: { "content-type": "application/json" } }),
-    }));
-    const stalledBody = sdk.getApiV1AdminInfo({ client: stalledBodyClient, throwOnError: true });
-    await bodyRead;
+
+    // A non-streaming response whose headers arrive but whose body stalls still times out.
+    const { pending: stalledBody } = await startStalledRequest(200, { throwOnError: true });
     assert.equal(scheduled.length, 3);
     assert.equal(scheduled[2].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
     assert.equal(scheduled[2].cleared, false, "timeout must stay armed while reading response body");
@@ -407,13 +402,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     assert.equal(scheduled[2].cleared, true);
 
     // Stalled non-2xx bodies also reject with the unwrapped TimeoutError or caller abort reason.
-    const stalledErrorClient = (status) => createClient(createConfig({
-      baseUrl: "https://admin.example",
-      fetch: async (request) => new Response(stalledStream(request),
-        { status, headers: { "content-type": "application/json" } }),
-    }));
-    const stalledErrorTimeout = sdk.getApiV1AdminInfo({ client: stalledErrorClient(503) });
-    await bodyRead;
+    const { pending: stalledErrorTimeout } = await startStalledRequest(503);
     assert.equal(scheduled.length, 4);
     assert.equal(scheduled[3].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
     assert.equal(scheduled[3].cleared, false, "timeout must stay armed while reading the error body");
@@ -421,11 +410,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     await assert.rejects(stalledErrorTimeout, err => err instanceof DOMException && err.name === "TimeoutError");
 
     const errorAbortController = new AbortController();
-    const stalledErrorAbort = sdk.getApiV1AdminInfo({
-      client: stalledErrorClient(503),
-      signal: errorAbortController.signal,
-    });
-    await bodyRead;
+    const { pending: stalledErrorAbort } = await startStalledRequest(503, { signal: errorAbortController.signal });
     assert.equal(scheduled.length, 4);
     errorAbortController.abort();
     await assert.rejects(stalledErrorAbort, err => err instanceof DOMException && err.name === "AbortError");
