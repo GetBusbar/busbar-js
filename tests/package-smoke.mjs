@@ -501,7 +501,7 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
       const useNode = /\.[cm]?js$/i.test(npmCli ?? "");
       const useCmd = !useNode && process.platform === "win32";
       const npm = useNode ? process.execPath : useCmd ? "npm.cmd" : "npm";
-      const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${work}"` : work];
+      const args = ["pack", "--dry-run=false", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${work}"` : work];
       if (useNode) args.unshift(npmCli);
       const [{ filename }] = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd }));
       archive = join(work, filename);

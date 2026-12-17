@@ -24,7 +24,7 @@ await withGenerationLock(staging => {
   const useNode = /\.[cm]?js$/i.test(npmCli ?? "");
   const useCmd = !useNode && process.platform === "win32";
   const npm = useNode ? process.execPath : useCmd ? "npm.cmd" : "npm";
-  const args = ["pack", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${staging}"` : staging];
+  const args = ["pack", "--dry-run=false", "--ignore-scripts", "--json", "--pack-destination", useCmd ? `"${staging}"` : staging];
   if (useNode) args.unshift(npmCli);
   const archives = JSON.parse(execFileSync(npm, args, { cwd, shell: useCmd, encoding: "utf8" }));
   assert.equal(archives.length, 1, "expected exactly one npm archive");

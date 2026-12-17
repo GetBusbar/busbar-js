@@ -138,7 +138,16 @@ async function acquireLock(staging, lookupStart) {
         removeEmptyLock();
       };
     } catch (error) {
-      if (!["ENOTEMPTY", "EEXIST"].includes(error.code) && !(error.code === "EPERM" && existsSync(lock))) throw error;
+      if (error.code === "EPERM" && process.platform === "win32") {
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) throw error;
+        if (!existsSync(lock)) {
+          await setTimeout(Math.min(25, remaining));
+          continue acquire;
+        }
+      } else if (!["ENOTEMPTY", "EEXIST"].includes(error.code) && !(error.code === "EPERM" && existsSync(lock))) {
+        throw error;
+      }
     }
     let owners;
     try {

@@ -79,13 +79,14 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       const document = { families: [], cursor: null };
       const exposition = "# HELP busbar_requests Total requests\n# TYPE busbar_requests counter\nbusbar_requests 1\n";
       const cases = [
-        [undefined, undefined, exposition, exposition],
-        [undefined, "text/plain; version=0.0.4", exposition, exposition],
-        ["application/openmetrics-text", "application/openmetrics-text; version=1.0.0", exposition + "# EOF\n", exposition + "# EOF\n"],
-        ["application/json", "application/json; charset=utf-8", JSON.stringify(document), document],
-        ["application/json", "Application/Vnd.Busbar+Json; charset=utf-8", JSON.stringify(document), document],
+        [undefined, undefined, exposition, exposition, undefined],
+        [undefined, "text/plain; version=0.0.4", exposition, exposition, undefined],
+        [undefined, "text/plain; version=0.0.4", "", "", "0"],
+        ["application/openmetrics-text", "application/openmetrics-text; version=1.0.0", exposition + "# EOF\n", exposition + "# EOF\n", undefined],
+        ["application/json", "application/json; charset=utf-8", JSON.stringify(document), document, undefined],
+        ["application/json", "Application/Vnd.Busbar+Json; charset=utf-8", JSON.stringify(document), document, undefined],
       ];
-      for (const [accept, contentType, body, expected] of cases) {
+      for (const [accept, contentType, body, expected, contentLength] of cases) {
         const client = createClient(createConfig({
           baseUrl: "https://admin.example",
           fetch: async request => {
@@ -93,11 +94,13 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
             const response = new Response(body);
             if (contentType) response.headers.set("content-type", contentType);
             else response.headers.delete("content-type");
+            if (contentLength !== undefined) response.headers.set("content-length", contentLength);
             return response;
           },
         }));
         const result = await sdk[operation]({ client, headers: accept ? { Accept: accept } : undefined });
-        assert.deepEqual(result.data, expected);
+        if (typeof expected === "string") assert.strictEqual(result.data, expected);
+        else assert.deepEqual(result.data, expected);
       }
     });
   }
@@ -196,7 +199,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     });
   }
 
-  test("a successful response replacement cancels the original and preserves the chosen stream", async () => {
+  test("a successful response replacement cancels the original when the chosen stream finishes and preserves the stream", async () => {
     let cancelled = false;
     const original = new Response(new ReadableStream({ cancel() { cancelled = true; } }));
     const replacement = new Response("data: replacement\n\n", { headers: { "content-type": "text/event-stream" } });
@@ -206,11 +209,12 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       return replacement;
     });
     const result = await sdk.getApiV1AdminAuditStream({ client });
-    assert.equal(cancelled, true);
+    assert.equal(cancelled, false);
     assert.equal(result.response, replacement);
     assert.equal(result.data, replacement.body);
     assert.equal(replacement.bodyUsed, false);
     assert.equal(await replacement.text(), "data: replacement\n\n");
+    assert.equal(cancelled, true);
   });
 
   test("a replacement cancels a partially read response after its reader releases the lock", async () => {
@@ -1134,7 +1138,150 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       await assert.rejects(requestWithPlan(throwingClient, operation), { retry: "18446744073709551615" });
       assert.equal(throwingResponse.bodyUsed, true);
     });
+
+    test(`bounded success adaptation preserves a caller Response with ${restriction} and enforces size cap`, async () => {
+      const makeRestricted = (body) => {
+        const res = new Response(body, { status: 200, headers: { "content-type": "application/json" } });
+        if (restriction === "nonextensible") Object.preventExtensions(res);
+        else Object.defineProperty(res, "text", { value: res.text, writable: false, configurable: false });
+        return res;
+      };
+      const okClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => makeRestricted('{"version":"1.6.0","node_id":"n1"}'),
+      }));
+      const ok = await sdk.getApiV1AdminInfo({ client: okClient });
+      assert.equal(ok.data.version, "1.6.0");
+
+      const bigBody = `{"pad":"${"a".repeat(64 * 1024 * 1024 + 16)}"}`;
+      const bigClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => makeRestricted(bigBody),
+      }));
+      await assert.rejects(sdk.getApiV1AdminInfo({ client: bigClient }), { name: "RangeError", message: /Response body exceeds/ });
+    });
   }
+
+  test("fast parser handles built-in Object.prototype keys with >2 MiB strings without bailing", async () => {
+    const big = "x".repeat(2_200_000);
+    const payload = JSON.stringify({ keys: [{ id: "k1", labels: { constructor: "v", toString: "s" }, note: big }] });
+    const parsed = sdk.parseExactJson(payload);
+    assert.equal(Object.hasOwn(parsed.keys[0].labels, "constructor"), true);
+    assert.equal(parsed.keys[0].labels.constructor, "v");
+    assert.equal(parsed.keys[0].labels.toString, "s");
+
+    const okClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(payload, { status: 200, headers: { "content-type": "application/json" } }),
+    }));
+    const okRes = await sdk.getApiV1AdminKeys({ client: okClient });
+    assert.equal(okRes.data.keys[0].labels.constructor, "v");
+    assert.equal(okRes.data.keys[0].labels.toString, "s");
+
+    const errPayload = JSON.stringify({ error: { code: "internal", message: big, details: { constructor: "v", toString: "s" } } });
+    const errClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(errPayload, { status: 500, headers: { "content-type": "application/json" } }),
+    }));
+    const errRes = await sdk.getApiV1AdminKeys({ client: errClient });
+    assert.equal(errRes.error.error.details.constructor, "v");
+  });
+
+  test("lazy response interceptor wrappers keep original body alive for JSON and streams", async () => {
+    async function* tap(stream) {
+      for await (const chunk of stream) yield chunk;
+    }
+    const jsonClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"version":"1.6.0","node_id":"n1"}', { status: 200, headers: { "content-type": "application/json" } }),
+    }));
+    jsonClient.interceptors.response.use(res => new Response(ReadableStream.from(tap(res.body)), res));
+    const info = await sdk.getApiV1AdminInfo({ client: jsonClient });
+    assert.equal(info.data.version, "1.6.0");
+
+    const streamClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response("data: hello\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }),
+    }));
+    streamClient.interceptors.response.use(res => new Response(ReadableStream.from(tap(res.body)), res));
+    const streamRes = await sdk.getApiV1AdminAuditStream({ client: streamClient });
+    const chunks = [];
+    for await (const chunk of streamRes.data) chunks.push(new TextDecoder().decode(chunk));
+    assert.equal(chunks.join(""), "data: hello\n\n");
+  });
+
+  test("responses with undefined body fall back to original text() with byte cap", async () => {
+    const makeStreamless = (textValue, status, contentType) => {
+      let used = false;
+      const headers = new Headers(contentType ? { "content-type": contentType } : {});
+      return {
+        ok: status >= 200 && status < 300,
+        status,
+        statusText: status === 200 ? "OK" : "Conflict",
+        headers,
+        body: undefined,
+        get bodyUsed() { return used; },
+        async text() {
+          if (used) throw new TypeError("body already used");
+          used = true;
+          return textValue;
+        },
+      };
+    };
+    const metricsClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless("m 1\n", 200, "text/plain"),
+    }));
+    const m = await sdk.getMetrics({ client: metricsClient });
+    assert.equal(m.data, "m 1\n");
+
+    const infoClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless('{"version":"1.6.0","node_id":"n1"}', 200, "application/json"),
+    }));
+    const info = await sdk.getApiV1AdminInfo({ client: infoClient });
+    assert.equal(info.data.version, "1.6.0");
+
+    const errClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless('{"error":{"code":"conflict","message":"exists"}}', 409, "application/json"),
+    }));
+    const conflict = await sdk.getApiV1AdminInfo({ client: errClient });
+    assert.equal(conflict.error.error.code, "conflict");
+  });
+
+  test("aborted custom client error-body read preserves original abort reason and attaches cause", async () => {
+    const controller = new AbortController();
+    const timeoutErr = new DOMException("aborted", "TimeoutError");
+    const customClient = {
+      getConfig: () => ({ baseUrl: "https://admin.example" }),
+      get: async (opts) => {
+        const res = await opts.fetch(new Request("https://admin.example/api/v1/admin/info", { signal: opts.signal }));
+        controller.abort(timeoutErr);
+        await res.arrayBuffer();
+        throw timeoutErr;
+      },
+    };
+    const fetch = async () => new Response('{"error":"bad"}', { status: 502, headers: { "content-type": "application/json" } });
+    await assert.rejects(
+      sdk.getApiV1AdminInfo({ client: customClient, fetch, signal: controller.signal }),
+      err => err === timeoutErr,
+    );
+
+    const netErr = new Error("socket reset");
+    const customNetClient = {
+      getConfig: () => ({ baseUrl: "https://admin.example" }),
+      get: async (opts) => {
+        const res = await opts.fetch(new Request("https://admin.example/api/v1/admin/info", { signal: opts.signal }));
+        await res.arrayBuffer();
+        throw netErr;
+      },
+    };
+    await assert.rejects(
+      sdk.getApiV1AdminInfo({ client: customNetClient, fetch }),
+      err => err instanceof TypeError && /consumed an error response/.test(err.message) && err.cause === netErr,
+    );
+  });
 
   test("exact-number empty successes and transport errors preserve HTTP behavior", async () => {
     const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => new Response(null, { status: 204, headers: { "x-context": "kept" } }) }));
