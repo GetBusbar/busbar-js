@@ -646,9 +646,25 @@ test("build enforces repo-root staging path containment", () => {
   const repoRoot = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
   const outside = mkdtempSync(join(tmpdir(), "busbar-js-outside-"));
   const validStaging = mkdtempSync(join(repoRoot, ".busbar-js-test-staging-"));
+  const nestedStaging = join(validStaging, "sub");
+  const nestedPrefixed = join(repoRoot, "runtime", `.busbar-js-test-nested-${process.pid}`);
   const symlinkEscape = join(repoRoot, `.busbar-js-test-escape-${process.pid}`);
   try {
-    for (const bad of ["", null, undefined, `${validStaging}\0`, repoRoot, outside, join(validStaging, ".."), join(validStaging, "..", "..")]) {
+    mkdirSync(nestedStaging);
+    mkdirSync(nestedPrefixed);
+    for (const bad of [
+      "",
+      null,
+      undefined,
+      `${validStaging}\0`,
+      repoRoot,
+      outside,
+      join(validStaging, ".."),
+      join(validStaging, "..", ".."),
+      join(repoRoot, "src"),
+      nestedStaging,
+      nestedPrefixed,
+    ]) {
       assert.throws(() => resolveStagingOutput(bad), RangeError);
       assert.throws(() => build(bad), RangeError);
     }
@@ -661,6 +677,7 @@ test("build enforces repo-root staging path containment", () => {
     assert.equal(resolved.pkgJson, join(validStaging, "dist", "package.json"));
   } finally {
     rmSync(symlinkEscape, { recursive: true, force: true });
+    rmSync(nestedPrefixed, { recursive: true, force: true });
     rmSync(validStaging, { recursive: true, force: true });
     rmSync(outside, { recursive: true, force: true });
   }
