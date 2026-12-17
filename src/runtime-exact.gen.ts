@@ -30,6 +30,7 @@ export interface ExactOperation {
   textErrorStatuses?: number[];
   textSuccess?: Record<number, string[] | null>;
   streamStatuses?: number[];
+  waitQuery?: boolean;
   jsonBody?: boolean;
   body?: ExactPlan;
   query?: ExactPlan;
@@ -121,6 +122,12 @@ class JsonNestingError extends SyntaxError {
   }
 }
 
+class FallbackParserLimitError extends RangeError {
+  constructor() {
+    super("JSON string length exceeds fallback parser limit");
+  }
+}
+
 function unboxString(value: unknown): unknown {
   if (typeof value === "object" && value !== null) {
     try { return String.prototype.valueOf.call(value); } catch { /* no String internal slot */ }
@@ -148,7 +155,7 @@ function parseBounded(value: unknown, lastDuplicateWins = false): unknown {
         stringChars++;
       }
       if (stringChars > MAX_FALLBACK_STRING_CHARS) {
-        throw new RangeError("JSON string length exceeds fallback parser limit");
+        throw new FallbackParserLimitError();
       }
     } else if (c === 0x22) {
       quoted = true;
@@ -532,7 +539,14 @@ function walk(value: unknown, plan: ExactPlan | undefined, mode: "response" | "b
 export function parseExactResponse(text: string, plan: ExactPlan): unknown {
   try { return fastParse(text, plan, false); } catch (cause) {
     if (cause instanceof JsonNestingError) throw cause;
-    return walk(parseBounded(text), plan, "response");
+    let parsed: unknown;
+    try {
+      parsed = parseBounded(text);
+    } catch (fallbackCause) {
+      if (fallbackCause instanceof FallbackParserLimitError && cause !== _BAIL) throw cause;
+      throw fallbackCause;
+    }
+    return walk(parsed, plan, "response");
   }
 }
 
@@ -665,6 +679,33 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 const MAX_ERROR_RESPONSE_BYTES = MAX_RESPONSE_BYTES;
+const MAX_TIMER_DELAY_MS = 0x7fff_ffff;
+
+function parseWaitSeconds(value: unknown): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) && value >= 0 ? value : undefined;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!/^\d+(?:\.\d+)?$/.test(trimmed)) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+  }
+  if (isLosslessNumber(value)) {
+    const parsed = Number(value.value);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function requestTimeoutMs(operation: ExactOperation, hooks: Record<string, any>): number {
+  if (!operation.waitQuery) return DEFAULT_REQUEST_TIMEOUT_MS;
+  const query = hooks.query;
+  if (!query || typeof query !== "object") return DEFAULT_REQUEST_TIMEOUT_MS;
+  const wait = parseWaitSeconds((query as Record<string, unknown>).wait);
+  if (wait === undefined) return DEFAULT_REQUEST_TIMEOUT_MS;
+  const extraMs = Math.round(wait * 1000);
+  if (!Number.isFinite(extraMs) || extraMs <= 0) return DEFAULT_REQUEST_TIMEOUT_MS;
+  return Math.min(DEFAULT_REQUEST_TIMEOUT_MS + extraMs, MAX_TIMER_DELAY_MS);
+}
 
 async function readBoundedBody(response: Response, maxBytes: number, label: string): Promise<string> {
   if (response.bodyUsed) throw new TypeError("Response body already consumed");
@@ -694,7 +735,7 @@ async function readErrorBody(response: Response): Promise<string> {
   return readBoundedBody(response, MAX_ERROR_RESPONSE_BYTES, "Error body");
 }
 
-async function errorForClient(response: Response, operation: ExactOperation, viaText = true): Promise<unknown> {
+async function errorForClient(response: Response, operation: ExactOperation, viaText = true, signal?: AbortSignal): Promise<unknown> {
   try {
     const text = await readErrorBody(response);
     // The pinned client parses text() again. Quote a nonempty fallback so
@@ -733,11 +774,12 @@ async function errorForClient(response: Response, operation: ExactOperation, via
     });
     return value;
   } catch (cause) {
+    if (signal?.aborted && cause === signal.reason) throw cause;
     throw new Error(`Could not decode error body (HTTP ${response.status}): ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
   }
 }
 
-function installErrorAdapter(response: Response, operation: ExactOperation, onRead: () => void) {
+function installErrorAdapter(response: Response, operation: ExactOperation, onRead: () => void, signal?: () => AbortSignal | undefined) {
   // Install the adapter only after caller response hooks have selected the final
   // response. Restore its original method as soon as the pinned client reads it.
   const original = Object.getOwnPropertyDescriptor(response, "text");
@@ -752,7 +794,7 @@ function installErrorAdapter(response: Response, operation: ExactOperation, onRe
   const read = () => {
     restore();
     onRead();
-    return errorForClient(response, operation);
+    return errorForClient(response, operation, true, signal?.());
   };
   if (Reflect.defineProperty(response, "text", { configurable: true, writable: true, value: read })) {
     return { response, restore };
@@ -1202,7 +1244,7 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
         if (owner!._fns === proxy) owner!._fns = rawHooks;
       },
     };
-  } else {
+  } else if (Object.hasOwn(rawHooks, Symbol.iterator)) {
     const descriptor = Object.getOwnPropertyDescriptor(rawHooks, Symbol.iterator);
     Object.defineProperty(rawHooks, Symbol.iterator, { configurable: true, writable: true, value: tracked });
     methods = {
@@ -1212,6 +1254,22 @@ function trackForwardedList(hooks: ResponseHook[], state: DispatcherState,
       restore() {
         if (descriptor) Object.defineProperty(rawHooks, Symbol.iterator, descriptor);
         else Reflect.deleteProperty(rawHooks, Symbol.iterator);
+      },
+    };
+  } else {
+    const originalProto = Object.getPrototypeOf(rawHooks);
+    const trackedProto = Object.create(originalProto, {
+      [Symbol.iterator]: { configurable: true, writable: true, value: tracked },
+    });
+    Object.setPrototypeOf(rawHooks, trackedProto);
+    methods = {
+      active: 0,
+      superseded: false,
+      canRestore() { return this.active === 0 && pendingLeads === 0; },
+      restore() {
+        if (Object.getPrototypeOf(rawHooks) === trackedProto) {
+          Object.setPrototypeOf(rawHooks, originalProto);
+        }
       },
     };
   }
@@ -1471,6 +1529,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let clientDone = false;
   let invocationClosed = false;
   let selectedResponse: Response | undefined;
+  let effectiveSignal: AbortSignal | undefined;
   const observedResponses = new Set<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -1486,7 +1545,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     const adapter = installErrorAdapter(response, operation, () => {
       decodedByAdapter.add(response);
       decodedByAdapter.add(adapter.response);
-    });
+    }, () => effectiveSignal);
     installedAdapters.set(response, adapter);
     return adapter.response;
   };
@@ -1504,6 +1563,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     }
   };
   const dispatchFetch = async (request: Request, delegate: Fetcher, fetch: Fetcher) => {
+    if (request.signal) effectiveSignal = request.signal;
     const response = await delegate(request);
     if (invocationClosed) {
       cancelDiscardedBody(response);
@@ -1623,13 +1683,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const transport: TransportOptions = { fetch, throwOnError: false, parseAs: expectedParseAs };
   if (applyDefaultTimeout) {
+    const timeoutMs = requestTimeoutMs(operation, hooks);
     const timeoutController = new AbortController();
     timeoutId = setTimeout(() => {
-      timeoutController.abort(new DOMException(`Request timed out after ${DEFAULT_REQUEST_TIMEOUT_MS}ms`, "TimeoutError"));
-    }, DEFAULT_REQUEST_TIMEOUT_MS);
+      timeoutController.abort(new DOMException(`Request timed out after ${timeoutMs}ms`, "TimeoutError"));
+    }, timeoutMs);
     (timeoutId as { unref?: () => void }).unref?.();
     transport.signal = timeoutController.signal;
   }
+  effectiveSignal = transport.signal ?? (hooks.signal ?? undefined);
   return (async () => {
     try {
       const result = await call(client, transport);
@@ -1643,7 +1705,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${result.response.status})`);
         }
         // Some clients return the final error response without reading its body.
-        const error = (await errorForClient(result.response, operation, false)) || {};
+        const error = (await errorForClient(result.response, operation, false, effectiveSignal)) || {};
         if (throwOnError) throw error;
         return { ...result, error };
       }

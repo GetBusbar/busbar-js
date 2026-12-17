@@ -391,18 +391,85 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     await assert.rejects(stalledBody, { name: "TimeoutError" });
     assert.equal(scheduled[2].cleared, true);
 
+    // Stalled non-2xx bodies also reject with the unwrapped TimeoutError or caller abort reason.
+    const stalledErrorClient = (status) => createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async (request) => new Response(new ReadableStream({
+        start(controller) {
+          if (request.signal?.aborted) {
+            controller.error(request.signal.reason);
+            return;
+          }
+          request.signal?.addEventListener("abort", () => controller.error(request.signal.reason), { once: true });
+        },
+      }), { status, headers: { "content-type": "application/json" } }),
+    }));
+    const stalledErrorTimeout = sdk.getApiV1AdminInfo({ client: stalledErrorClient(503) });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.equal(scheduled.length, 4);
+    assert.equal(scheduled[3].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+    scheduled[3].fn(...scheduled[3].args);
+    await assert.rejects(stalledErrorTimeout, err => err instanceof DOMException && err.name === "TimeoutError");
+
+    const errorAbortController = new AbortController();
+    const stalledErrorAbort = sdk.getApiV1AdminInfo({
+      client: stalledErrorClient(503),
+      signal: errorAbortController.signal,
+    });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.equal(scheduled.length, 4);
+    errorAbortController.abort();
+    await assert.rejects(stalledErrorAbort, err => err instanceof DOMException && err.name === "AbortError");
+
+    // Long-poll wait parameter extends the default request timeout by wait seconds.
+    const longPollRecords = sdk.getApiV1AdminRecords({
+      client: hangingClient,
+      query: { cursor: "0", wait: 30 },
+      throwOnError: true,
+    });
+    await Promise.resolve();
+    assert.equal(scheduled.length, 5);
+    assert.equal(scheduled[4].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS + 30_000);
+    scheduled[4].fn(...scheduled[4].args);
+    await assert.rejects(longPollRecords, { name: "TimeoutError", message: /60000ms/ });
+
+    const longPollAudit = sdk.getApiV1AdminAudit({
+      client: hangingClient,
+      query: { order: "asc", wait: "30" },
+      throwOnError: true,
+    });
+    await Promise.resolve();
+    assert.equal(scheduled.length, 6);
+    assert.equal(scheduled[5].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS + 30_000);
+    scheduled[5].fn(...scheduled[5].args);
+    await assert.rejects(longPollAudit, { name: "TimeoutError", message: /60000ms/ });
+
+    for (const invalidWait of ["abc", "-5", "", "NaN"]) {
+      const invalidWaitCall = sdk.getApiV1AdminAudit({
+        client: hangingClient,
+        query: { order: "asc", wait: invalidWait },
+        throwOnError: true,
+      });
+      await Promise.resolve();
+      const last = scheduled.at(-1);
+      assert.equal(last.delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+      last.fn(...last.args);
+      await assert.rejects(invalidWaitCall, { name: "TimeoutError" });
+    }
+
     // Oversized non-streaming success bodies are rejected before full allocation.
-    const chunk = new Uint8Array(1024 * 1024);
-    let chunks = 0;
+    const chunk = new Uint8Array(8 * 1024 * 1024);
+    let cancelled;
+    let pulled = 0;
     const oversizedClient = createClient(createConfig({
       baseUrl: "https://admin.example",
       fetch: async () => new Response(new ReadableStream({
         pull(controller) {
-          if (chunks++ > 65) {
-            controller.close();
-            return;
-          }
+          pulled++;
           controller.enqueue(chunk);
+        },
+        cancel(reason) {
+          cancelled = reason;
         },
       }), { status: 200, headers: { "content-type": "application/json" } }),
     }));
@@ -410,5 +477,8 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
       sdk.getApiV1AdminInfo({ client: oversizedClient }),
       { name: "RangeError", message: /Response body exceeds 67108864 bytes/ },
     );
+    assert(cancelled instanceof RangeError);
+    assert.match(cancelled.message, /Response body exceeds 67108864 bytes/);
+    assert(pulled <= 10, `expected early stream cancellation, pulled ${pulled} chunks`);
   });
 }

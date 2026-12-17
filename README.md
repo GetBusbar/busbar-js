@@ -22,7 +22,7 @@ The SDK is generated from the typed OpenAPI 3.1 schema in [`openapi.json`](./ope
 - **Exact numbers:** Count quantities and annotated u64/i64 integers are exposed as decimal strings, so the SDK never rounds them. See [Exact numeric values](#exact-numeric-values).
 - **Safe defaults:**
   - Generated operations use `redirect: "error"`, so bearer credentials are never forwarded across origins.
-  - **Non-streaming** calls get a 30-second timeout (`DEFAULT_REQUEST_TIMEOUT_MS`), but only when the caller doesn't pass a `signal`. If you pass your own `signal`, it controls cancellation instead.
+  - **Non-streaming** calls get a 30-second timeout (`DEFAULT_REQUEST_TIMEOUT_MS`), plus any valid numeric long-poll `wait` query parameter (in seconds, e.g. on `GET /records` or `GET /audit`), when the caller doesn't pass a `signal`. If you pass your own `signal`, it controls cancellation instead.
   - **Non-streaming** response bodies are capped at 64 MiB (`MAX_RESPONSE_BYTES`), for both success and error responses. Successful live streams have no such cap.
   - JSON decoding allows up to 1,024 nested objects or arrays.
 - **Exceptions to typed JSON:**

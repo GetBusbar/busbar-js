@@ -81,15 +81,21 @@ test("pack-verified stages smoke inputs and isolates archives from npm's pack de
   withPackageFixture(work => {
     const external = join(work, "npm-pack-destination");
     mkdirSync(external);
+    let output;
     try {
-      execFileSync(process.execPath, ["scripts/pack-verified.mjs"], {
+      output = execFileSync(process.execPath, ["scripts/pack-verified.mjs"], {
         cwd: work,
         env: { ...process.env, npm_config_pack_destination: external },
+        encoding: "utf8",
         stdio: "pipe",
       });
     } finally {
       assert.deepEqual(readdirSync(external), [], "npm's pack destination must stay empty");
     }
+    assert.match(output, /packed archive preserves the canonical schema and loads from CommonJS and ESM/);
+    const passMatch = output.match(/(?:ℹ|#) pass (\d+)/);
+    assert(passMatch && Number(passMatch[1]) > 100, `expected nested smoke tests to run, got:\n${output}`);
+    assert.match(output, /(?:ℹ|#) fail 0\b/);
     const archives = readdirSync(work).filter(name => name.endsWith(".tgz"));
     assert.equal(archives.length, 1, "pack-verified must publish one verified archive");
   });
