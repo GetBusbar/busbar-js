@@ -1,34 +1,53 @@
-# @busbar/busbar-admin (TypeScript SDK)
+# busbar-js
 
-A typed TypeScript client for the **Busbar Admin API** (`/api/v1/admin`).
+`@busbar/busbar-admin` is the typed TypeScript SDK for the Busbar 1.6.0 Admin API (`/api/v1/admin`). It is a standalone npm package, separate from the default Busbar 1.6.0 distribution and not a plugin.
 
-Generated from the typed OpenAPI 3.1 schema in [`openapi.json`](./openapi.json)
-with [`@hey-api/openapi-ts`](https://heyapi.dev) + `@hey-api/client-fetch`, so
-every response is a real interface (`InfoView`, `TopologyInfo`, ...) — not
-`unknown`/`any`.
+| | |
+|---|---|
+| **Kind** | SDK (TypeScript / JavaScript) |
+| **Package** | `@busbar/busbar-admin` |
+| **SDK version** | `0.5.0` |
+| **Busbar** | 1.6.0 (OpenAPI `info.version` `1.6.0`) |
+| **Runtime** | Node.js ≥ 18.13.0, or any `fetch`-capable runtime |
+| **License** | `Apache-2.0` |
+
+[Busbar](https://github.com/GetBusbar/busbar) · [Security policy](./SECURITY.md)
+
+## Overview
+
+The SDK is generated from the typed OpenAPI 3.1 schema in [`openapi.json`](./openapi.json). It uses [`@hey-api/openapi-ts`](https://heyapi.dev) and `@hey-api/client-fetch`. Every JSON response has a real interface (`InfoView`, `TopologyInfo`, ...) instead of `unknown` or `any`.
+
+- **Coverage:** 86 operations across 72 paths and 202 component schemas.
+- **Authentication:** `bearerAuth` (`Authorization: Bearer <admin token>`) is the only authentication scheme.
+- **Exact numbers:** Count quantities and annotated u64/i64 integers are exposed as decimal strings, so the SDK never rounds them. See [Exact numeric values](#exact-numeric-values).
+- **Safe defaults:**
+  - Generated operations use `redirect: "error"`, so bearer credentials are never forwarded across origins.
+  - **Non-streaming** calls get a 30-second timeout (`DEFAULT_REQUEST_TIMEOUT_MS`), but only when the caller doesn't pass a `signal`. If you pass your own `signal`, it controls cancellation instead.
+  - **Non-streaming** response bodies are capped at 64 MiB (`MAX_RESPONSE_BYTES`), for both success and error responses. Successful live streams have no such cap.
+  - JSON decoding allows up to 1,024 nested objects or arrays.
+- **Exceptions to typed JSON:**
+  - **Live streams:** `getApiV1AdminAuditStream` and `getApiV1AdminRecordsStream` return a `ReadableStream<Uint8Array>` on success. They have no default timeout and no 64 MiB body cap.
+  - **Plain-text success responses:** the health probes `/healthz`, `/livez` and `/readyz` return plain-text `ok` on success. `/metrics` and `/metrics/hooks` can also return text. Don't expect a JSON object from these endpoints.
+  - **HTTP 204:** returns `data: undefined`.
+  - **Errors:** a failed HTTP result can hold a structured API error, a plain-text string, or an empty object.
 
 ## Versioning
 
-The SDK carries its **own** semantic version, independent of the busbar server /
-OpenAPI `info.version` (currently `1.6.0`). The current SDK version is **`0.5.0`**. It
-targets the frozen, additive-only `/api/v1/admin` surface.
+The SDK has its **own** semantic version, separate from the Busbar server and OpenAPI `info.version` (currently `1.6.0`). The current SDK version is **`0.5.0`**. It targets the frozen, additive-only `/api/v1/admin` surface.
 
 ## Install
-
-The published SDK requires Node.js 18.13.0 or later when used in Node.js.
 
 ```bash
 npm install @busbar/busbar-admin
 ```
 
+In Node.js, the published SDK needs Node.js 18.13.0 or later.
+
 ## Usage
 
-Authenticate with `Authorization: Bearer <admin token>`. The canonical
-`openapi.json` snapshot pinned to engine revision `9e99db22c8c1e9d02b099f3660a2f9749e42fe30` and the generated
-SDK both declare `bearerAuth` as the sole authentication scheme.
+Authenticate with `Authorization: Bearer <admin token>`. The canonical `openapi.json` snapshot pinned to engine revision `9e99db22c8c1e9d02b099f3660a2f9749e42fe30` and the generated SDK both declare `bearerAuth` as the only authentication scheme.
 
-Create a client with your endpoint and token, then call `GET /info` (see
-[`examples/info.ts`](./examples/info.ts)):
+Create a client with your endpoint and token, then call `GET /info` (see [`examples/info.ts`](./examples/info.ts)). The example uses a local plaintext development endpoint. In production, use an `https://` endpoint with TLS.
 
 ```ts
 import { createClient, createConfig } from "@hey-api/client-fetch";
@@ -51,82 +70,68 @@ console.log("ready:", info.readiness.ready);
 console.log("config generation:", info.config_generation);
 ```
 
+For more typed request and response examples, see [`examples/request-types.ts`](./examples/request-types.ts) and [`examples/response-types.ts`](./examples/response-types.ts).
+
+### Response parsing
+
+- **Stream operations** (`getApiV1AdminAuditStream`, `getApiV1AdminRecordsStream`):
+  - They accept `parseAs: "auto"` (the default) or `"stream"`, and return a live `ReadableStream<Uint8Array>` on success.
+  - They throw a `TypeError` for `"json"` and `"text"`.
+- **All other operations:**
+  - They accept `"auto"`, `"json"` or `"text"`, and use the exact JSON decoder for JSON responses.
+  - They throw a `TypeError` for `parseAs: "stream"`.
+  - Endpoints that return plain text on success, such as `/healthz`, `/livez`, `/readyz`, `/metrics` and `/metrics/hooks`, give you a string rather than a parsed object.
+- **Body rules:**
+  - A success status that declares JSON must return a body.
+  - HTTP 204 returns `data: undefined`.
+- **Error handling:**
+  - The SDK reads the final error response after response interceptors run, up to 64 MiB.
+  - It passes exact values to the client's error interceptors and to `throwOnError` handling.
+  - A failed result can be a structured API error, a plain-text string, or an empty object. Check its shape before reading fields such as `error.code`.
+
 ## Exact numeric values
 
-The API sends Count quantities as JSON numbers with at most six decimal places.
-The SDK exposes these annotated fields as `Count` decimal **strings**, including
-whole counts: `"27.5"`, `"0.000001"`, or `"9007199254740993"`. This preserves the
-wire quantity beyond JavaScript's safe integer range. Generated methods decode
-Count-bearing responses from raw text before ordinary JSON number parsing, even
-when given a caller-created fetch client. Configured response validators and
-transformers receive the decoded exact values. The declared
-`lossless-number-token-v1` profile also exposes annotated u64/i64 integers as
-decimal strings, including counters, timestamps and integer money fields. Floating
-ratios keep their numeric types. `integerFromDecimal(text, format)` checks integer
-spelling and the declared u64/i64 bounds. Requests serialize these strings back
-to numeric JSON tokens; existing server wire representations are unchanged.
-Already-rounded JavaScript numbers are rejected.
+The API sends Count quantities as JSON numbers with at most six decimal places. The SDK exposes these fields as `Count` decimal **strings**, whole counts included: `"27.5"`, `"0.000001"`, or `"9007199254740993"`. This keeps the wire value intact beyond JavaScript's safe integer range.
 
-Do not convert a Count to `number` for billing. Use exact decimal or scaled integer
-arithmetic in the application. The exported `countFromDecimal(text)` validates
-scale 6 and the signed 128-bit mantissa range without rounding. Invalid quantities
-fail decoding rather than being rounded. Count values are strings **inside the
-SDK**, not a change to the server's JSON wire format.
+How decoding works:
+- Generated methods decode Count-bearing responses from raw text, before ordinary JSON number parsing. This also applies when you pass in your own fetch client.
+- Configured response validators and transformers receive the decoded exact values.
+- The declared `lossless-number-token-v1` profile also exposes annotated u64/i64 integers as decimal strings. This covers counters, timestamps and integer money fields.
+- Floating-point ratios keep their numeric types.
+- `integerFromDecimal(text, format)` checks the integer's spelling and the declared u64/i64 bounds.
+- Requests serialize these strings back to numeric JSON tokens, so the server's wire format doesn't change.
+- Already-rounded JavaScript numbers are rejected.
 
-For arbitrary configuration JSON, use `parseExactJson(text)` and
-`stringifyExactJson(value)`. These preserve original numeric tokens (including
-`1.0` and `1e0`) for the server's `integer-token-v1` validation instead of
-normalizing invalid integer spellings into accepted integers. Opaque response
-JSON preserves lossless number objects; these helpers serialize them correctly.
-Generated operations call the supplied client's HTTP methods with
-`redirect: "error"` by default so bearer credentials are never forwarded across
-origins, and apply a 30-second default request timeout (`DEFAULT_REQUEST_TIMEOUT_MS`)
-on non-streaming calls when no caller `signal` is supplied. Both success and error
-non-streaming response bodies are bounded to 64 MiB (`MAX_RESPONSE_BYTES`). The SDK
-reads the final error response after response interceptors, up to 64 MiB, and passes exact
-values to the client's error interceptors and `throwOnError` handling. JSON
-decoding allows up to 1,024 nested objects or arrays. A success status that
-declares JSON must return a body, and HTTP 204 returns `data: undefined`.
-Custom JSON body serializers must preserve numeric wire types for exact fields.
-`getApiV1AdminAuditStream` and `getApiV1AdminRecordsStream` accept
-`parseAs: "auto"` (the default) or `"stream"` and return a live
-`ReadableStream<Uint8Array>` on success. These operations reject `"json"`
-and `"text"` with a `TypeError`. All other operations accept `"auto"`,
-`"json"`, or `"text"` and use the exact JSON decoder for JSON responses.
-They reject `parseAs: "stream"` with a `TypeError`. A failed HTTP result can contain a
-structured API error, a plain-text string, or an empty object. Check the shape
-before reading fields such as `error.code`.
+Don't convert a Count to `number` for billing. Use exact decimal or scaled-integer arithmetic in your application.
+- The exported `countFromDecimal(text)` validates scale 6 and the signed 128-bit mantissa range without rounding.
+- An invalid quantity fails decoding instead of being rounded.
+- Count values are strings **inside the SDK** only. The server's JSON wire format stays the same.
 
-## Regenerating the client
+For arbitrary configuration JSON, use `parseExactJson(text)` and `stringifyExactJson(value)`.
+- They keep the original numeric tokens, including `1.0` and `1e0`, for the server's `integer-token-v1` validation. Invalid integer spellings are not normalized into accepted integers.
+- Opaque response JSON keeps its lossless number objects, and these helpers serialize them correctly.
+- If you use a custom JSON body serializer, it must keep numeric wire types for exact fields.
 
-The committed client under [`src/`](./src) is generated from `openapi.json`, the
-Busbar 1.6.0 native schema (SHA-256
-`1f0abe465e8866e15467731c88a86ab6fdd9476c7cd61cde5c59bae9570e2554`). It describes 86 operations across 72 paths and 202 component schemas. Operation names derive
-from HTTP methods and paths, preserving the SDK exports when schema operation IDs
-change. The generation adapter preserves per-request `Headers`, tuple-list, and
-object inputs when merging generated JSON content-type defaults. Its source lives
-in `scripts/generate.mjs` and `runtime/headers.ts`. The canonical schema's
-exact-number profile (`x-busbar-exact-numbers`, required) drives `scripts/exact.mjs`,
-`runtime/exact.ts` and the Count validator in `runtime/counts.ts`. Do not edit generated files.
-The pinned `@hey-api/openapi-ts` 0.64.15 bundler resolves local references inside
-extensions against the OpenAPI root. The `x-busbar-config-schemas` extension is
-instead a standalone JSON Schema with its own `$defs`. `scripts/schema-input.mjs`
-omits the extension from an isolated generator input after checking that no
-retained OpenAPI reference depends on it, and filters the retired admin-token
-scheme and its security requirements. The canonical `openapi.json` shipped in
-the package retains the complete extension byte-for-byte; all operations,
-schemas and exact-number metadata remain represented in the generator input;
-only declared exact quantities receive browser string types and extensible error
-enums remain open. Extract the
-extension's `schema` object before using its local references for configuration
-forms.
+## Building & Testing
 
-The pinned generator requires Node.js 18.18 or later in the 18.x line,
-20.9 or later in the 20.x line, or 22.10 or later. The package's `prepack`
-script runs the build and smoke tests on a Node.js version supported by the
-development dependencies.
+### Regenerating the client
 
-To re-derive it:
+The committed client under [`src/`](./src) is generated from `openapi.json`, the Busbar 1.6.0 native schema (SHA-256 `1f0abe465e8866e15467731c88a86ab6fdd9476c7cd61cde5c59bae9570e2554`). Don't edit generated files.
+
+- **Operation names** come from HTTP methods and paths, so SDK exports stay the same when schema operation IDs change.
+- **Header merging:** the generation adapter keeps per-request `Headers`, tuple-list and object inputs when it merges in the generated JSON content-type defaults. Its source is in `scripts/generate.mjs` and `runtime/headers.ts`.
+- **Exact numbers:** the schema's required exact-number profile (`x-busbar-exact-numbers`) drives `scripts/exact.mjs`, `runtime/exact.ts` and the Count validator in `runtime/counts.ts`.
+- **Config schemas:** the pinned `@hey-api/openapi-ts` 0.64.15 bundler resolves local references inside extensions against the OpenAPI root. The `x-busbar-config-schemas` extension, however, is a standalone JSON Schema with its own `$defs`. To handle this, `scripts/schema-input.mjs`:
+  - builds an isolated generator input without the extension, after checking that no retained OpenAPI reference depends on it;
+  - filters out the retired admin-token scheme and its security requirements.
+- **What the package keeps:**
+  - The `openapi.json` shipped in the package keeps the complete extension byte-for-byte.
+  - The generator input still contains every operation, schema and piece of exact-number metadata.
+  - Only declared exact quantities get string types in the SDK.
+  - Extensible error enums stay open.
+- To use the extension's local references for configuration forms, first extract its `schema` object.
+
+The pinned generator needs Node.js 18.18 or later in the 18.x line, 20.9 or later in the 20.x line, or 22.10 or later.
 
 ```bash
 npm ci
@@ -134,30 +139,29 @@ npm run generate     # runs the pinned generator and header compatibility adapte
 npm run typecheck    # checks response types and usage examples
 npm run build        # emits JavaScript + declarations under dist/
 npm run test:package # checks Node imports and a mocked HTTP request
+npm run bench        # builds, then runs the hot-path benchmarks
 ```
 
-The generator and TypeScript versions are pinned in `package.json`
-(`@hey-api/openapi-ts@0.64.15`, `@hey-api/client-fetch@0.8.4`, `typescript@5.7.3` — TS 7 previews crash the
-generator). Keep the generator and fetch runtime compatible: newer runtime response
-generics can silently change inferred response types. After regenerating, the committed
-client must not drift: `git diff --exit-code` must be clean.
+The generator and TypeScript versions are pinned in `package.json`: `@hey-api/openapi-ts@0.64.15`, `@hey-api/client-fetch@0.8.4` and `typescript@5.7.3` (TS 7 previews crash the generator).
+- Keep the generator and the fetch runtime compatible. Newer runtime response generics can silently change inferred response types.
+- After regenerating, the committed client must not drift: `git diff --exit-code` must be clean.
 
-The published package contains compiled JavaScript and TypeScript declarations.
-Direct `npm pack` and `npm publish` require exclusive access to the checkout.
-The `prepack` script builds and smoke-tests the package under the generation lock,
-then releases the lock before npm reads `dist/`.
+### Packaging
 
-To publish the exact archive that passed smoke testing, build and verify it in
-an isolated staging copy, then publish the resulting tarball.
+The published package contains compiled JavaScript, TypeScript declarations, `openapi.json`, `README.md` and `LICENSE`.
+- Direct `npm pack` and `npm publish` need exclusive access to the checkout.
+- The `prepack` script builds and smoke-tests the package while holding the generation lock. It releases the lock before npm reads `dist/`.
+- Run `prepack` on a Node.js version that the development dependencies support.
+
+To publish exactly the archive that passed smoke testing, build and verify it in an isolated staging copy, then publish the resulting tarball:
 
 ```bash
 npm run pack:verified
 npm publish ./busbar-busbar-admin-0.5.0.tgz
 ```
 
-The verified tarball is written to the package directory by default. Pass an
-existing destination directory with `npm run pack:verified -- <directory>`.
+By default, the verified tarball is written to the package directory. To write it somewhere else, pass an existing directory: `npm run pack:verified -- <directory>`.
 
 ## License
 
-Apache-2.0 © Busbar, Inc.
+Apache-2.0. See [LICENSE](LICENSE).

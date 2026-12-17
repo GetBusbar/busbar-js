@@ -130,6 +130,7 @@ async function bootOnPorts({ bin, plugins, pins, fixtures, pub, signing }) {
     plugins: { enabled: true, dir: plugins, fetch: pins },
     "identity-providers": { "admin-tokens": { module: "admin-tokens", settings: { sha256: createHash("sha256").update(host.token).digest("hex") } } },
     auth: { signing_key: { env: "BUSBAR_SIGNING_KEY" }, chain: ["keys"], admin_auth: ["admin-tokens"] },
+    secrets: { env: { module: "env" } },
     store: { module: "memory" },
   };
   const configPath = join(host.work, "config.yaml");
