@@ -194,6 +194,12 @@ function fastKeyword(c: number): boolean | null {
   throw _BAIL;
 }
 
+function isSafeInheritedObjectKey(key: string): boolean {
+  if (key === "__proto__") return true;
+  const desc = Object.getOwnPropertyDescriptor(Object.prototype, key);
+  return Boolean(desc && "value" in desc && desc.writable);
+}
+
 /** Exactly lossless-json's parse() of the value at the cursor (duplicate keys bail unless lastDuplicateWins). */
 function fastLossless(depth = 0, c = fastSkip(), lastDuplicateWins = false): unknown {
   checkDepth(depth, c);
@@ -209,12 +215,12 @@ function fastLossless(depth = 0, c = fastSkip(), lastDuplicateWins = false): unk
       if (fastSkip() !== 0x3a) throw _BAIL;
       _at++;
       const value = fastLossless(depth + 1, fastSkip(), lastDuplicateWins);
-      // A duplicate bails unless lastDuplicateWins is set, and so does an inherited key other
-      // than __proto__: lossless-json would assign it, which runs any setter added to
-      // Object.prototype. The fallback does that once; the fast path never runs user code.
+      // A duplicate bails unless lastDuplicateWins is set. An inherited key whose Object.prototype
+      // descriptor is a writable data property (such as constructor or toString) or __proto__ is
+      // safely defined as an own data property; inherited accessors or non-writable properties bail.
       if (key in object) {
         if (!_hasOwn.call(object, key)) {
-          if (key !== "__proto__") throw _BAIL;
+          if (!isSafeInheritedObjectKey(key)) throw _BAIL;
           Object.defineProperty(object, key, { value, writable: true, enumerable: true, configurable: true });
         } else if (lastDuplicateWins) {
           if (key === "__proto__") {
@@ -311,10 +317,11 @@ function fastValue(plan: ExactPlan | undefined, depth = 0): unknown {
       _at++;
       const value = fastValue(fields && _hasOwn.call(fields, key) ? fields[key] : values, depth + 1);
       // walk() defines each key; plain assignment is the same unless the key is already
-      // present (a duplicate) or inherited. lossless-json defines __proto__ but assigns any other
-      // inherited key, so those (only possible after Object.prototype was extended) bail.
+      // present (a duplicate) or inherited. Built-in writable Object.prototype data properties
+      // (constructor, toString, ...) and __proto__ are defined directly; inherited accessors or
+      // non-writable properties bail to the fallback.
       if (key in result) {
-        if (key !== "__proto__" || _hasOwn.call(result, key)) throw _BAIL;
+        if (_hasOwn.call(result, key) || !isSafeInheritedObjectKey(key)) throw _BAIL;
         Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true });
       } else result[key] = value;
       d = fastSkip();
@@ -708,8 +715,17 @@ function requestTimeoutMs(operation: ExactOperation, hooks: Record<string, any>)
 
 async function readBoundedBody(response: Response, maxBytes: number, label: string): Promise<string> {
   if (response.bodyUsed) throw new TypeError("Response body already consumed");
-  const reader = response.body?.getReader();
-  if (!reader) return "";
+  if (response.body === null) return "";
+  if (response.body === undefined) {
+    // Fetch implementations without ReadableStream bodies (e.g. whatwg-fetch, React Native)
+    // expose content only via text(). The adapter has already been restored before this runs.
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new RangeError(`${label} exceeds ${maxBytes} bytes`);
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let bytes = 0;
   let text = "";
@@ -1530,6 +1546,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let selectedResponse: Response | undefined;
   let effectiveSignal: AbortSignal | undefined;
   const observedResponses = new Set<Response>();
+  const fetchedResponses = new Set<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
   const adapt = (response: Response) => {
@@ -1555,11 +1572,121 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       void body.cancel().catch(() => {});
     }
   };
-  const cancelDiscardedResponses = (selected?: Response) => {
+  let deferredCancelAttached = false;
+  const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
+    let remaining = 1;
+    let done = false;
+    const finishOne = () => {
+      if (done) return;
+      if (--remaining > 0) return;
+      done = true;
+      for (const response of discarded) cancelDiscardedBody(response);
+    };
+    const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
+      if (!Object.isExtensible(target)) return;
+      const desc = Object.getOwnPropertyDescriptor(target, key);
+      if (desc && !desc.configurable) return;
+      Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
+    };
+    const hookBranch = (res: Response | undefined, target: ReadableStream<any> | null) => {
+      let branchDone = false;
+      const finish = () => {
+        if (branchDone) return;
+        branchDone = true;
+        finishOne();
+      };
+      if (res) {
+        const r = res as any;
+        for (const method of ["text", "json", "arrayBuffer", "bytes", "blob", "formData"] as const) {
+          if (typeof r[method] === "function") {
+            const orig = r[method].bind(res);
+            defineSafe(res, method, (...args: any[]) => Promise.resolve(orig(...args)).finally(finish));
+          }
+        }
+        if (typeof res.clone === "function") {
+          const origClone = res.clone.bind(res);
+          defineSafe(res, "clone", () => {
+            const cloned = origClone();
+            remaining++;
+            hookBranch(cloned, cloned.body);
+            return cloned;
+          });
+        }
+      }
+      const hookStream = (s: ReadableStream<any>) => {
+        const origCancel = s.cancel.bind(s);
+        const origGetReader = s.getReader.bind(s);
+        const origPipeTo = s.pipeTo.bind(s);
+        const origPipeThrough = s.pipeThrough.bind(s);
+        const origTee = s.tee.bind(s);
+        const t = s as any;
+        const origAsyncIter = typeof t[Symbol.asyncIterator] === "function" ? t[Symbol.asyncIterator].bind(s) : undefined;
+        const origValues = typeof t.values === "function" ? t.values.bind(s) : undefined;
+        const wrapIter = (iter: any) => {
+          const next = iter.next.bind(iter);
+          const ret = iter.return?.bind(iter);
+          const thr = iter.throw?.bind(iter);
+          iter.next = (...args: any[]) => next(...args).then(
+            (res: any) => { if (res?.done) finish(); return res; },
+            (err: any) => { finish(); throw err; },
+          );
+          if (ret) iter.return = (...args: any[]) => ret(...args).finally(finish);
+          if (thr) iter.throw = (...args: any[]) => thr(...args).finally(finish);
+          return iter;
+        };
+        defineSafe(s, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => origCancel(...args).finally(finish));
+        defineSafe(s, "getReader", (...args: any[]) => {
+          const reader: any = (origGetReader as any)(...args);
+          const origRead = reader.read.bind(reader);
+          const origReaderCancel = reader.cancel.bind(reader);
+          reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
+            (res: any) => { if (res?.done) finish(); return res; },
+            (err: any) => { finish(); throw err; },
+          );
+          reader.cancel = (...cArgs: any[]) => origReaderCancel(...cArgs).finally(finish);
+          return reader;
+        });
+        defineSafe(s, "pipeTo", (...args: Parameters<ReadableStream["pipeTo"]>) => origPipeTo(...args).finally(finish));
+        defineSafe(s, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
+          const next = origPipeThrough(...args);
+          hookStream(next);
+          return next;
+        });
+        defineSafe(s, "tee", () => {
+          const [a, b] = origTee();
+          remaining += 2;
+          hookBranch(undefined, a);
+          hookBranch(undefined, b);
+          finish();
+          return [a, b];
+        });
+        if (origValues) defineSafe(s, "values", (...args: any[]) => wrapIter(origValues(...args)));
+        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, (...args: any[]) => wrapIter(origAsyncIter(...args)));
+      };
+      if (target) hookStream(target);
+      else finish();
+    };
+    hookBranch(selected, stream);
+  };
+  const cancelDiscardedResponses = (selected?: Response, final = false) => {
     const selectedBody = selected?.body;
+    const discarded: Response[] = [];
     for (const response of observedResponses) {
-      if (response !== selected && response.body !== selectedBody) cancelDiscardedBody(response);
+      if (response !== selected && response.body !== selectedBody) discarded.push(response);
     }
+    if (!discarded.length) return;
+    // When a replacement Response was not produced by fetch and has a live unread body, an
+    // interceptor may have wrapped an observed response's body lazily (e.g.
+    // ReadableStream.from(tap(res.body))). Defer cancelling unlocked sources until the selected
+    // body finishes, cancels, or errors.
+    if (selected && !fetchedResponses.has(selected) && selectedBody != null && !selected.bodyUsed) {
+      if (final && !deferredCancelAttached) {
+        deferredCancelAttached = true;
+        attachDeferredCancel(selected, selectedBody, discarded);
+      }
+      return;
+    }
+    for (const response of discarded) cancelDiscardedBody(response);
   };
   const dispatchFetch = async (request: Request, delegate: Fetcher, fetch: Fetcher) => {
     if (request.signal) effectiveSignal = request.signal;
@@ -1570,6 +1697,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     }
     latestResponse = response;
     observedResponses.add(response);
+    fetchedResponses.add(response);
     if (!interceptors) return adapt(response);
 
     const state = acquireDispatcher(interceptors, getConfig);
@@ -1709,11 +1837,13 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         return { ...result, error };
       }
       if (!result.response.ok && throwOnError) throw result.error;
+      for (const adapter of installedAdapters.values()) adapter.restore();
       return await decodeExactResponse(result, operation, liveOptions, operationKey);
     } catch (error) {
       selectedResponse = undefined;
       if (!clientDone && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {
-        throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`);
+        if (effectiveSignal?.aborted && error === effectiveSignal.reason) throw error;
+        throw new TypeError(`${operationKey} consumed an error response before exact decoding (HTTP ${latestResponse.status})`, { cause: error });
       }
       throw error;
     } finally {
@@ -1722,7 +1852,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       protectTransport.delete(fetch);
       releaseRequestTransport?.();
       for (const adapter of installedAdapters.values()) adapter.restore();
-      cancelDiscardedResponses(selectedResponse);
+      cancelDiscardedResponses(selectedResponse, true);
       for (const release of releases) release();
     }
   })() as RequestResult<T, unknown, ThrowOnError>;
