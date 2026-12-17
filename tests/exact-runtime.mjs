@@ -687,12 +687,17 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     await records(wide, max);
     await stream(wide, max);
     await view(wide, max, 60);
+    const calls = [version, v => diff(v, max), v => diff(wide, v), v => range(v, max), v => range(wide, v),
+      v => records(v, max), v => records(wide, v), v => stream(v, max), v => stream(wide, v),
+      v => view(v, max, 60), v => view(wide, v, 60), v => view(wide, max, v)];
     for (const invalid of ["-1", "1.5", "18446744073709551616"]) {
-      const calls = [version, v => diff(v, max), v => diff(wide, v), v => range(v, max), v => range(wide, v),
-        v => records(v, max), v => records(wide, v), v => stream(v, max), v => stream(wide, v),
-        v => view(v, max, 60), v => view(wide, v, 60), v => view(wide, max, v)];
       for (const call of calls) {
         await assert.rejects(call(invalid), /unsigned|integer|range/i);
+      }
+    }
+    for (const rounded of [2 ** 53, 9007199254740993, 1e21]) {
+      for (const call of calls) {
+        await assert.rejects(call(rounded), /binary64/);
       }
     }
     assert.deepEqual(urls, [
@@ -1211,9 +1216,10 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   });
 
   test("responses with undefined body fall back to original text() with byte cap", async () => {
-    const makeStreamless = (textValue, status, contentType) => {
+    let textCalls = 0;
+    const makeStreamless = (textValue, status, contentType, extraHeaders = {}) => {
       let used = false;
-      const headers = new Headers(contentType ? { "content-type": contentType } : {});
+      const headers = new Headers({ ...(contentType ? { "content-type": contentType } : {}), ...extraHeaders });
       return {
         ok: status >= 200 && status < 300,
         status,
@@ -1224,6 +1230,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         async text() {
           if (used) throw new TypeError("body already used");
           used = true;
+          textCalls++;
           return textValue;
         },
       };
@@ -1248,6 +1255,44 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     }));
     const conflict = await sdk.getApiV1AdminInfo({ client: errClient });
     assert.equal(conflict.error.error.code, "conflict");
+
+    // A declared oversized Content-Length is rejected before text() buffers the body.
+    const cap = sdk.MAX_RESPONSE_BYTES;
+    const declaredOversize = { "content-length": String(cap + 1) };
+    const callsBefore = textCalls;
+    const declaredClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless("m 1\n", 200, "text/plain", declaredOversize),
+    }));
+    await assert.rejects(sdk.getMetrics({ client: declaredClient }), { name: "RangeError", message: /Response body exceeds/ });
+    const declaredErrClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless('{"error":{"code":"conflict"}}', 409, "application/json", declaredOversize),
+    }));
+    await assert.rejects(sdk.getApiV1AdminInfo({ client: declaredErrClient }), /Error body exceeds/);
+    assert.equal(textCalls, callsBefore, "text() must not run for a declared oversized body");
+
+    // An encoded body's Content-Length does not bound its decoded text, so it is not pre-checked.
+    const encodedClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless("m 1\n", 200, "text/plain", { ...declaredOversize, "content-encoding": "gzip" }),
+    }));
+    assert.equal((await sdk.getMetrics({ client: encodedClient })).data, "m 1\n");
+
+    // The UTF-8 size is counted exactly, including surrogate pairs, without encoding the text.
+    const atCap = "\u{1F600}".repeat(cap / 4);
+    const atCapClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => makeStreamless(atCap, 200, "text/plain"),
+    }));
+    assert.equal((await sdk.getMetrics({ client: atCapClient })).data.length, atCap.length);
+    for (const over of [`${atCap}a`, `${"\u00e9".repeat(cap / 2)}\ud800`]) {
+      const overClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => makeStreamless(over, 200, "text/plain"),
+      }));
+      await assert.rejects(sdk.getMetrics({ client: overClient }), { name: "RangeError", message: /Response body exceeds/ });
+    }
   });
 
   test("aborted custom client error-body read preserves original abort reason and attaches cause", async () => {
@@ -2268,13 +2313,15 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       () => sdk.parseExactJson(`{"a":"${payload}","x":1,"x":2}`),
       { name: "RangeError", message: /fallback parser limit/ },
     );
-    const client = clientFor(async () => new Response(`{"error":"${payload}",`, {
-      status: 500, headers: { "content-type": "application/json" },
-    }));
-    await assert.rejects(
-      sdk.getApiV1AdminInfo({ client }),
-      error => error instanceof Error && /HTTP 500/.test(error.message) && error.cause instanceof RangeError,
-    );
+    // Malformed JSON error bodies stay plain text past the fallback parser limit, as small ones do.
+    for (const body of [`{"error":"${payload}",`, `{"error":"${payload}`, `{"error":"short",`]) {
+      const client = clientFor(async () => new Response(body, {
+        status: 500, headers: { "content-type": "application/json" },
+      }));
+      const result = await sdk.getApiV1AdminInfo({ client });
+      assert.equal(result.response.status, 500);
+      assert.equal(result.error, body);
+    }
   });
 
   test("undeclared 2xx statuses decode single-plan JSON or fail cleanly without returning raw text", async () => {
