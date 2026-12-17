@@ -356,6 +356,9 @@ function jsonProperty(value: unknown, key: string): unknown {
 
 function unwrapBoxedScalar(value: unknown): { ok: true; value: number | string | boolean | bigint } | undefined {
   if (typeof value !== "object" || value === null) return undefined;
+  if (isLosslessNumber(value) || Array.isArray(value)) return undefined;
+  const proto = Object.getPrototypeOf(value);
+  if (proto === Object.prototype || proto === null) return undefined;
   // Probe the internal slots separately so errors from scalar coercion propagate.
   let numberBox = false;
   let stringBox = false;
@@ -541,7 +544,24 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   for (const field of _URL_FIELDS)
     if (config[field]) result[field] = walk(config[field], operation[field], "url", "");
   if (result.path) {
+    const isScalarPathValue = (candidate: unknown): boolean =>
+      isLosslessNumber(candidate)
+      || typeof candidate === "string"
+      || typeof candidate === "number"
+      || typeof candidate === "bigint"
+      || typeof candidate === "boolean";
     for (const value of Object.values(result.path)) {
+      if (!isScalarPathValue(value)) {
+        if (Array.isArray(value) && value.every(isScalarPathValue)) {
+          if (value.length === 0) throw new RangeError("Path parameter cannot be empty or a dot segment");
+          for (const item of value) {
+            const segment = String(item);
+            if (segment === "" || segment === "." || segment === "..") throw new RangeError("Path parameter cannot be empty or a dot segment");
+          }
+          continue;
+        }
+        throw new TypeError("Path parameter must be a scalar value");
+      }
       const segment = String(value);
       if (segment === "" || segment === "." || segment === "..") throw new RangeError("Path parameter cannot be empty or a dot segment");
     }
@@ -1509,7 +1529,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     });
   });
   const releaseRequestTransport = acquireRequestTransport(exactClient.interceptors?.request);
-  const applyDefaultTimeout = !operation.streamStatuses?.length && hooks.signal === undefined;
+  const applyDefaultTimeout = !operation.streamStatuses?.length && hooks.signal == null;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const transport: TransportOptions = { fetch, throwOnError: false, parseAs: expectedParseAs };
   if (applyDefaultTimeout) {

@@ -12,19 +12,32 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
         return new Response(null, { status: 204 });
       },
     }));
-    for (const id of ["", ".", "..", ["."]]) {
+    for (const id of ["", ".", "..", ["."], []]) {
       await assert.rejects(sdk.getApiV1AdminKeysById({ client, path: { id } }),
         { name: "RangeError", message: /empty or a dot segment/ });
+    }
+    for (const id of [{}, { "../hooks/victim#": "x" }, null, undefined, [{}]]) {
+      await assert.rejects(sdk.getApiV1AdminKeysById({ client, path: { id } }),
+        { name: "TypeError", message: /scalar value/ });
     }
     assert.deepEqual(paths, []);
     await sdk.getApiV1AdminKeysById({ client, path: { id: "%2e" }, throwOnError: true });
     assert.deepEqual(paths, ["/api/v1/admin/keys/%252e"]);
   });
 
-  test("header preparation failures reject the SDK promise", async () => {
-    const pending = sdk.getApiV1AdminInfo({ headers: { "X-Test": "first\nsecond" } });
-    const error = await pending.catch(error => error);
-    assert(error instanceof TypeError);
+  test("header preparation failures reject the SDK promise before fetch", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => assert.fail("invalid header reached fetch"),
+    }));
+    await assert.rejects(
+      sdk.getApiV1AdminInfo({ client, headers: { "X-Test": "first\nsecond" } }),
+      (error) => {
+        assert(error instanceof TypeError);
+        assert.doesNotMatch(error.message, /Invalid URL/i);
+        return true;
+      },
+    );
   });
 
   test("exact responses reject unsupported parseAs modes before fetch", async () => {
@@ -284,24 +297,77 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     assert.equal(calls, 1);
   });
 
-  test("requests default to redirect error, attach a default timeout signal, and bound success bodies", async () => {
+  test("requests default to redirect error, enforce default timeout behavior, and bound success bodies", async (t) => {
     const seen = [];
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
       headers: { Authorization: "Bearer test-token" },
       fetch: async (request) => {
-        seen.push({ redirect: request.redirect, hasSignal: request.signal instanceof AbortSignal });
+        seen.push({ redirect: request.redirect });
         return Response.json({ version: "1.6.0", config_generation: 1 });
       },
     }));
     await sdk.getApiV1AdminInfo({ client, throwOnError: true });
     await sdk.getApiV1AdminInfo({ client, redirect: "manual", throwOnError: true });
     assert.deepEqual(seen, [
-      { redirect: "error", hasSignal: true },
-      { redirect: "manual", hasSignal: true },
+      { redirect: "error" },
+      { redirect: "manual" },
     ]);
     assert.equal(sdk.DEFAULT_REQUEST_TIMEOUT_MS, 30_000);
     assert.equal(sdk.MAX_RESPONSE_BYTES, 64 * 1024 * 1024);
+
+    // Verify default timeout attaches and aborts with TimeoutError (for omitted and null signals),
+    // while caller signals and stream operations bypass the default timeout.
+    const scheduled = [];
+    t.mock.method(globalThis, "setTimeout", (fn, delay, ...args) => {
+      const handle = { fn, delay, args, cleared: false, unref() {} };
+      scheduled.push(handle);
+      return handle;
+    });
+    t.mock.method(globalThis, "clearTimeout", (handle) => {
+      if (handle && typeof handle === "object") handle.cleared = true;
+    });
+    const hangingClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async (request) => new Promise((_resolve, reject) => {
+        if (request.signal?.aborted) {
+          reject(request.signal.reason);
+          return;
+        }
+        request.signal?.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+      }),
+    }));
+
+    const omittedSignal = sdk.getApiV1AdminInfo({ client: hangingClient, throwOnError: true });
+    await Promise.resolve();
+    assert.equal(scheduled.length, 1);
+    assert.equal(scheduled[0].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+    scheduled[0].fn(...scheduled[0].args);
+    await assert.rejects(omittedSignal, { name: "TimeoutError" });
+
+    const nullSignal = sdk.getApiV1AdminInfo({ client: hangingClient, signal: null, throwOnError: true });
+    await Promise.resolve();
+    assert.equal(scheduled.length, 2);
+    assert.equal(scheduled[1].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+    scheduled[1].fn(...scheduled[1].args);
+    await assert.rejects(nullSignal, { name: "TimeoutError" });
+
+    const caller = new AbortController();
+    const callerSignal = sdk.getApiV1AdminInfo({ client: hangingClient, signal: caller.signal, throwOnError: true });
+    await Promise.resolve();
+    assert.equal(scheduled.length, 2, "caller-supplied signal must suppress default timeout");
+    caller.abort(new Error("caller cancelled"));
+    await assert.rejects(callerSignal, /caller cancelled/);
+
+    const streamClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(new ReadableStream({ start(controller) { controller.close(); } }), {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      }),
+    }));
+    await sdk.getApiV1AdminAuditStream({ client: streamClient, throwOnError: true });
+    assert.equal(scheduled.length, 2, "stream operations must not attach default timeout");
 
     // Oversized non-streaming success bodies are rejected before full allocation.
     const chunk = new Uint8Array(1024 * 1024);
