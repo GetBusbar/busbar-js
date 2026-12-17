@@ -65,7 +65,7 @@ async function generate(output) {
   // object literals rebuilt on each call. Equal subtrees (the error envelope plan, `{}`, ...)
   // become one constant.
   const planTypes = { operation: "ExactOperation", plan: "ExactPlan", map: "Record<string, ExactPlan>", list: "ExactPlan[]" };
-  const planChildren = { responses: "map", body: "plan", query: "plan", path: "plan", alternatives: "list", fields: "map", items: "plan", values: "plan", absent: "plan", present: "plan" };
+  const planChildren = { responses: "map", body: "plan", query: "plan", path: "plan", alternatives: "list", fields: "map", items: "plan", values: "plan" };
   const planNames = new Map();
   const planDeclarations = [];
   function planConstant(value, role) {

@@ -307,7 +307,6 @@ export function registerFastPathTests() {
     const rand = random(4);
     const fields = plan => plan?.fields ?? {};
     const sample = (plan, depth = 0) => {
-      if (plan?.selectHeader) plan = plan.absent;
       if (plan?.kind) return [NUMBERS[Math.floor(rand() * NUMBERS.length)], 7, 2 ** 53, -3, 1n << 70n, new LosslessNumber("12"), null][Math.floor(rand() * 7)];
       if (plan?.items || (depth < 2 && rand() < 0.1)) return Array.from({ length: Math.floor(rand() * 3) }, () => sample(plan?.items, depth + 1));
       if (Object.keys(fields(plan)).length || (depth < 2 && rand() < 0.2)) {
@@ -322,9 +321,8 @@ export function registerFastPathTests() {
     for (let round = 0; round < 20; round++) for (const plan of plans) {
       const value = sample(plan);
       const serializer = runtime.prepareExactRequest({}, { responses: {}, jsonBody: true, body: plan }).bodySerializer;
-      const selected = plan.selectHeader ? plan.absent : plan;
       sameOutcome(() => serializer(value), () => {
-        const text = stringify(oldWalk(value, selected, "body"));
+        const text = stringify(oldWalk(value, plan, "body"));
         if (typeof text !== "string") throw new TypeError("Expected a JSON value");
         return text;
       }, JSON.stringify(value, (_, v) => typeof v === "bigint" ? `${v}n` : v)?.slice(0, 100));
