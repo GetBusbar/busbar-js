@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -142,9 +142,35 @@ function withGenerationLockFixture(run) {
   }
 }
 
-test("real process start lookup tolerates unavailable identity", () => {
+test("real process start lookup is defined, stable across CPU work, and distinguishes a new child", async () => {
+  const supported = process.platform === "linux" || process.platform === "darwin";
   const start = processStart(process.pid);
-  if (start !== undefined) assert.match(start, /^(proc|ps|windows):.+/);
+  if (supported) assert.ok(start, `expected processStart on ${process.platform}`);
+  if (start === undefined) return;
+  assert.match(start, /^(proc|ps|windows):.+/);
+  if (process.platform === "linux") assert.match(start, /^proc:/);
+  // Burn CPU across ~25 ms so utime/stime advance and Linux clock ticks roll over.
+  const deadline = performance.now() + 25;
+  let sink = 0;
+  while (performance.now() < deadline) sink = (sink + 1) | 0;
+  assert.notEqual(sink, -1);
+  assert.equal(processStart(process.pid), start);
+  // ps lstart has 1-second resolution on non-Linux Unix; wait for the next wall-clock second.
+  if (process.platform !== "linux") {
+    const startSecond = Math.floor(Date.now() / 1000);
+    while (Math.floor(Date.now() / 1000) === startSecond) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+  }
+  const child = spawn(process.execPath, ["-e", "process.stdin.resume()"], { stdio: ["pipe", "ignore", "ignore"] });
+  try {
+    const childStart = processStart(child.pid);
+    assert.ok(childStart, "expected processStart for live child PID");
+    assert.notEqual(childStart, start);
+  } finally {
+    child.stdin.end();
+    await new Promise(resolve => child.once("exit", resolve));
+  }
 });
 
 test("generation lock reclaims a live PID with a different process start identity", () => {

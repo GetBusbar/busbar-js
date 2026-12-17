@@ -7,12 +7,6 @@ import { runInNewContext } from "node:vm";
 import { exactOperations, exactPlan } from "../scripts/exact.mjs";
 const require = createRequire(import.meta.url);
 const { parseExactResponse, prepareExactRequest, withExactResponse } = require("../dist/runtime-exact.gen.js");
-const headerSelectedOperation = {
-  responses: {}, jsonBody: true,
-  body: { selectHeader: "Idempotency-Key",
-    absent: { fields: { value: { kind: "integer", format: "int64" } } },
-    present: { fields: { value: {} } } },
-};
 
 function requestWithPlan(client, operation) {
   const config = client.getConfig();
@@ -773,14 +767,6 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         return Response.json({});
       } });
       await sdk.postApiV1AdminLedgerAmendRateHistory({ client, headers: new Headers({ "X-Call": "kept" }), body, throwOnError: true });
-    }
-  });
-
-  test("header-selected request plans preserve signed integers and decimal strings on the wire", () => {
-    for (const present of [false, true]) {
-      const { bodySerializer } = prepareExactRequest({ headers: present ? { "Idempotency-Key": "request" } : {} }, headerSelectedOperation);
-      const value = present ? "-0.000001" : "-9223372036854775808";
-      assert.equal(bodySerializer({ value }), present ? '{"value":"-0.000001"}' : '{"value":-9223372036854775808}');
     }
   });
 
@@ -1589,23 +1575,6 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(configuredCalls, 0);
   });
 
-  test("header-selected requests fail before fetch if an interceptor changes selector presence", async () => {
-    for (const present of [true, false]) {
-      const client = clientFor(() => assert.fail("mismatched request must never reach fetch"));
-      client.interceptors.request.use(request => {
-        if (present) request.headers.delete("Idempotency-Key");
-        else request.headers.set("Idempotency-Key", "added-by-interceptor");
-        return request;
-      });
-      const config = { ...client.getConfig(), headers: present ? { "Idempotency-Key": "original" } : {} };
-      const prepared = prepareExactRequest(config, headerSelectedOperation);
-      const body = { value: present ? "0.5" : "1" };
-      await assert.rejects(withExactResponse(client,
-        (custom, transport) => custom.post({ url: "/test", body, headers: config.headers, ...prepared, ...transport }),
-        headerSelectedOperation, config, prepared.fetch, "POST /test"), /changed Idempotency-Key presence/);
-    }
-  });
-
   test("required JSON success rejects empty, whitespace-only and zero-length bodies", async () => {
     for (const response of [
       new Response(null, { headers: { "Content-Length": "0" } }),
@@ -2078,5 +2047,116 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       assert.equal(error.cause, broken);
       return true;
     });
+  });
+
+  test("large JSON error bodies use the fast parser without triggering lossless-json cons-string blowup", async () => {
+    const payload = "x".repeat(4 * 1024 * 1024);
+    for (const wire of [
+      `{"error":{"code":"invalid_request","message":"${payload}"}}`,
+      `{"error":{"code":"first","message":"old"},"error":{"code":"invalid_request","message":"${payload}"},"seq":9007199254740993}`,
+    ]) {
+      const client = clientFor(async () => new Response(wire, {
+        status: 500, headers: { "content-type": "application/json" },
+      }));
+      const result = await sdk.getApiV1AdminInfo({ client });
+      assert.equal(result.response.status, 500);
+      assert.equal(result.error.error.code, "invalid_request");
+      assert.equal(result.error.error.message.length, payload.length);
+    }
+  });
+
+  test("fallback parser rejects oversized string tokens on malformed or duplicate-key inputs", async () => {
+    const payload = "x".repeat(3 * 1024 * 1024);
+    assert.throws(
+      () => parseExactResponse(`{"a":"${payload}","x":1,"x":1}`, {}),
+      { name: "RangeError", message: /fallback parser limit/ },
+    );
+    assert.throws(
+      () => sdk.parseExactJson(`{"a":"${payload}","x":1,"x":2}`),
+      { name: "RangeError", message: /fallback parser limit/ },
+    );
+    const client = clientFor(async () => new Response(`{"error":"${payload}",`, {
+      status: 500, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(
+      sdk.getApiV1AdminInfo({ client }),
+      error => error instanceof Error && /HTTP 500/.test(error.message) && error.cause instanceof RangeError,
+    );
+  });
+
+  test("undeclared 2xx statuses decode single-plan JSON or fail cleanly without returning raw text", async () => {
+    let validated;
+    const singlePlanClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"applied":true,"config_version":12,"configured":false,"modules":[]}', {
+        status: 202, headers: { "content-type": "application/json" },
+      }),
+      responseValidator: async data => { validated = data; },
+      responseTransformer: async data => ({ ...data, transformed: true }),
+    }));
+    const updated = await sdk.putApiV1AdminAdminAuth({
+      client: singlePlanClient,
+      body: { admin_auth: { mode: "disabled" } },
+      throwOnError: true,
+    });
+    assert.equal(validated.config_version, "12");
+    assert.equal(updated.data.config_version, "12");
+    assert.equal(updated.data.transformed, true);
+
+    const multi2xxClient = clientFor(async () => new Response('{"name":"g"}', {
+      status: 202, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(
+      sdk.postApiV1AdminGroups({ client: multi2xxClient, body: { name: "g" } }),
+      { name: "TypeError", message: /unexpected HTTP 202/ },
+    );
+
+    const bodylessClient = clientFor(async () => new Response("{}", {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(
+      sdk.deleteApiV1AdminKeysById({ client: bodylessClient, path: { id: "k" } }),
+      { name: "TypeError", message: /unexpected HTTP 200/ },
+    );
+
+    const textClient = clientFor(async () => new Response('{"ok":true}', {
+      status: 202, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(
+      sdk.getHealthz({ client: textClient }),
+      { name: "TypeError", message: /unexpected HTTP 202/ },
+    );
+
+    const emptyOpClient = clientFor(async () => new Response("{}", {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(
+      requestWithPlan(emptyOpClient, { responses: {} }),
+      { name: "TypeError", message: /unexpected HTTP 200/ },
+    );
+  });
+
+  test("direct client SDK calls never define own Symbol.iterator on the response hook array", async () => {
+    const client = clientFor(async () => Response.json({ version: "1.6.0" }));
+    const hooks = client.interceptors.response;
+    const rawBefore = hooks._fns;
+    let sawRawIteratorDuringHook = false;
+    const seen = [];
+    const observer = response => {
+      sawRawIteratorDuringHook = Object.hasOwn(rawWithObserver, Symbol.iterator);
+      seen.push(response.status);
+      return response;
+    };
+    hooks.use(observer);
+    const rawWithObserver = hooks._fns;
+    assert.equal(Object.hasOwn(rawWithObserver, Symbol.iterator), false);
+    const result = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    assert.equal(result.data.version, "1.6.0");
+    assert.deepEqual(seen, [200]);
+    assert.equal(sawRawIteratorDuringHook, false);
+    assert.equal(Object.hasOwn(rawBefore, Symbol.iterator), false);
+    assert.equal(Object.hasOwn(rawWithObserver, Symbol.iterator), false);
+    assert.equal(Object.hasOwn(hooks._fns, Symbol.iterator), false);
+    assert.deepEqual(hooks._fns, [observer]);
   });
 }

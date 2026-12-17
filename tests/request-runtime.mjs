@@ -369,6 +369,28 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     await sdk.getApiV1AdminAuditStream({ client: streamClient, throwOnError: true });
     assert.equal(scheduled.length, 2, "stream operations must not attach default timeout");
 
+    // A non-streaming response whose headers arrive but whose body stalls still times out.
+    const stalledBodyClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async (request) => new Response(new ReadableStream({
+        start(controller) {
+          if (request.signal?.aborted) {
+            controller.error(request.signal.reason);
+            return;
+          }
+          request.signal?.addEventListener("abort", () => controller.error(request.signal.reason), { once: true });
+        },
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    }));
+    const stalledBody = sdk.getApiV1AdminInfo({ client: stalledBodyClient, throwOnError: true });
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    assert.equal(scheduled.length, 3);
+    assert.equal(scheduled[2].delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+    assert.equal(scheduled[2].cleared, false, "timeout must stay armed while reading response body");
+    scheduled[2].fn(...scheduled[2].args);
+    await assert.rejects(stalledBody, { name: "TimeoutError" });
+    assert.equal(scheduled[2].cleared, true);
+
     // Oversized non-streaming success bodies are rejected before full allocation.
     const chunk = new Uint8Array(1024 * 1024);
     let chunks = 0;
