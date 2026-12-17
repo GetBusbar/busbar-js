@@ -31,9 +31,11 @@ await withGenerationLock(staging => {
   const [{ filename }] = archives;
   assert(filename?.endsWith(".tgz") && filename === basename(filename), "invalid npm archive filename");
   const archive = join(staging, filename);
+  const smokeEnv = { ...process.env, BUSBAR_JS_PACKED_TARBALL: archive };
+  delete smokeEnv.NODE_TEST_CONTEXT;
   execFileSync(process.execPath, ["--test", "tests/package-smoke.mjs"], {
     cwd,
-    env: { ...process.env, BUSBAR_JS_PACKED_TARBALL: archive },
+    env: smokeEnv,
     stdio: "inherit",
   });
 

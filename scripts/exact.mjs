@@ -90,6 +90,9 @@ export function exactPlan(schema, specification, active = new Set()) {
   const objectType = schema.type === "object" || (Array.isArray(schema.type) && schema.type.includes("object"));
   const freeObject = objectType && !schema.properties && !schema.allOf && !schema.anyOf && !schema.oneOf && (schema.additionalProperties === undefined || schema.additionalProperties === true || typeof schema.additionalProperties === "object" && Object.keys(schema.additionalProperties).length === 0);
   if (descriptive || freeObject) return { raw: true };
+  const arrayType = schema.type === "array" || (Array.isArray(schema.type) && schema.type.includes("array"));
+  const freeArray = arrayType && schema.items === undefined && !schema.prefixItems && !schema.allOf && !schema.anyOf && !schema.oneOf;
+  if (freeArray) return { items: { raw: true } };
   let plan = {};
   const properties = schema.properties && Object.entries(schema.properties);
   if (properties?.length) {
@@ -145,8 +148,10 @@ export function exactOperations(specification) {
     const request = operation.requestBody?.content?.["application/json"]?.schema;
     const body = exactPlan(request, specification);
     const parameters = {};
+    let waitQuery = false;
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
       if (!["path", "query"].includes(node.in)) continue;
+      if (node.in === "query" && node.name === "wait") waitQuery = true;
       const plan = exactPlan(exactUrlParameterSchema(method, path, node) ?? node.schema, specification);
       if (plan) (parameters[node.in] ??= { fields: {} }).fields[node.name] = plan;
     }
@@ -157,6 +162,7 @@ export function exactOperations(specification) {
       ...(textErrorStatuses.length ? { textErrorStatuses } : {}),
       ...(Object.keys(textSuccess).length ? { textSuccess } : {}),
       ...(streamStatuses.length ? { streamStatuses } : {}),
+      ...(waitQuery ? { waitQuery } : {}),
       ...(request ? { jsonBody: true } : {}),
       ...(body ? { body } : {}),
       ...parameters,

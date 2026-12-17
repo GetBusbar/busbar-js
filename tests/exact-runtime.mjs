@@ -45,6 +45,25 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(data.config_version, "9007199254740993");
   });
 
+  test("ViewPage rows preserve lossless numeric tokens above 2^53 and decimal spellings", async () => {
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"fields":[{}],"rows":[[9007199254740993,1.0]],"next_cursor":null,"as_of":1}', {
+        headers: { "Content-Type": "application/json" },
+      }),
+    }));
+    const { data } = await sdk.getApiV1AdminKindsByKindInstancesByIdViewsByView({
+      client,
+      path: { kind: "k", id: "i", view: "v" },
+      throwOnError: true,
+    });
+    assert.equal(data.rows[0][0].isLosslessNumber, true);
+    assert.equal(data.rows[0][0].value, "9007199254740993");
+    assert.equal(data.rows[0][1].isLosslessNumber, true);
+    assert.equal(data.rows[0][1].value, "1.0");
+    assert.equal(sdk.stringifyExactJson(data.rows), "[[9007199254740993,1.0]]");
+  });
+
   test("exact JSON rejects mutated lossless number tokens", () => {
     const parsed = sdk.parseExactJson('{"number":1}');
     for (const token of ["NaN", "Infinity", "01", "+1", "1.", "1e", " 1", "1\n"]) {
@@ -1469,6 +1488,29 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.deepEqual(result.error, sdk.parseExactJson(errorBody));
   });
 
+  test("client auth option sends Authorization Bearer on authenticated operations and omits it on public operations", async () => {
+    const seen = [];
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      auth: () => "test-token",
+      fetch: async request => {
+        seen.push({
+          path: new URL(request.url).pathname,
+          hasAuth: request.headers.has("Authorization"),
+          auth: request.headers.get("Authorization"),
+        });
+        if (request.url.endsWith("/healthz")) return new Response("ok", { headers: { "content-type": "text/plain" } });
+        return Response.json({ version: "1.6.0", config_generation: 1 });
+      },
+    }));
+    await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    await sdk.getHealthz({ client, throwOnError: true });
+    assert.deepEqual(seen, [
+      { path: "/api/v1/admin/info", hasAuth: true, auth: "Bearer test-token" },
+      { path: "/healthz", hasAuth: false, auth: null },
+    ]);
+  });
+
   test("exact decoding honors responseValidator and responseTransformer set by a request interceptor", async () => {
     const exactOkBody = '{"version":"1.6.0","api_revision":1,"config_generation":9007199254740993,"incarnation":null,"config_digest":null,"started_at_ms":null,"readiness":{"ready":true,"reasons":[]},"build":{"auth_modules":[]},"crypto":{"validated_mode":false,"validation":null},"warnings":[]}';
     const rejection = new Error("rejected by interceptor validator");
@@ -2072,6 +2114,10 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       { name: "RangeError", message: /fallback parser limit/ },
     );
     assert.throws(
+      () => parseExactResponse(`{"a":"${payload}","count":1.0000001}`, { fields: { count: { kind: "count" } } }),
+      { name: "RangeError", message: /more than six decimal places/ },
+    );
+    assert.throws(
       () => sdk.parseExactJson(`{"a":"${payload}","x":1,"x":2}`),
       { name: "RangeError", message: /fallback parser limit/ },
     );
@@ -2136,27 +2182,31 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     );
   });
 
-  test("direct client SDK calls never define own Symbol.iterator on the response hook array", async () => {
-    const client = clientFor(async () => Response.json({ version: "1.6.0" }));
-    const hooks = client.interceptors.response;
-    const rawBefore = hooks._fns;
-    let sawRawIteratorDuringHook = false;
-    const seen = [];
-    const observer = response => {
-      sawRawIteratorDuringHook = Object.hasOwn(rawWithObserver, Symbol.iterator);
-      seen.push(response.status);
-      return response;
-    };
-    hooks.use(observer);
-    const rawWithObserver = hooks._fns;
-    assert.equal(Object.hasOwn(rawWithObserver, Symbol.iterator), false);
-    const result = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
-    assert.equal(result.data.version, "1.6.0");
-    assert.deepEqual(seen, [200]);
-    assert.equal(sawRawIteratorDuringHook, false);
-    assert.equal(Object.hasOwn(rawBefore, Symbol.iterator), false);
-    assert.equal(Object.hasOwn(rawWithObserver, Symbol.iterator), false);
-    assert.equal(Object.hasOwn(hooks._fns, Symbol.iterator), false);
-    assert.deepEqual(hooks._fns, [observer]);
-  });
+  for (const kind of ["direct client", "forwarding facade"]) {
+    test(`${kind} SDK calls never define own Symbol.iterator on the response hook array`, async () => {
+      const base = clientFor(async () => Response.json({ version: "1.6.0" }));
+      const client = kind === "direct client" ? base : responseHookFacade(base);
+      const hooks = base.interceptors.response;
+      const rawBefore = hooks._fns;
+      let sawRawIteratorDuringHook = false;
+      const seen = [];
+      const observer = response => {
+        sawRawIteratorDuringHook = Object.hasOwn(rawWithObserver, Symbol.iterator);
+        seen.push(response.status);
+        return response;
+      };
+      client.interceptors.response.use(observer);
+      const rawWithObserver = hooks._fns;
+      assert.equal(Object.hasOwn(rawWithObserver, Symbol.iterator), false);
+      const result = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+      assert.equal(result.data.version, "1.6.0");
+      assert.deepEqual(seen, [200]);
+      assert.equal(sawRawIteratorDuringHook, false);
+      assert.equal(Object.hasOwn(rawBefore, Symbol.iterator), false);
+      assert.equal(Object.hasOwn(rawWithObserver, Symbol.iterator), false);
+      assert.equal(Object.hasOwn(hooks._fns, Symbol.iterator), false);
+      assert.equal(Object.getPrototypeOf(hooks._fns), Array.prototype);
+      assert.deepEqual(hooks._fns, [observer]);
+    });
+  }
 }
