@@ -714,16 +714,40 @@ function requestTimeoutMs(operation: ExactOperation, hooks: Record<string, any>)
   return Math.min(DEFAULT_REQUEST_TIMEOUT_MS + extraMs, MAX_TIMER_DELAY_MS);
 }
 
+/** Whether an unencoded body declares a Content-Length above maxBytes. */
+function declaredLengthExceeds(headers: Headers, maxBytes: number): boolean {
+  if (headers.get("content-encoding")) return false;
+  const declared = headers.get("content-length")?.trim();
+  return declared !== undefined && /^\d+$/.test(declared) && Number(declared) > maxBytes;
+}
+
+/** Whether the UTF-8 encoding of text exceeds maxBytes, counted without allocating it. */
+function utf8LengthExceeds(text: string, maxBytes: number): boolean {
+  if (text.length > maxBytes) return true;
+  if (text.length * 3 <= maxBytes) return false;
+  let bytes = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (c < 0x80) bytes += 1;
+    else if (c < 0x800) bytes += 2;
+    else if ((c & 0xfc00) === 0xd800 && (text.charCodeAt(i + 1) & 0xfc00) === 0xdc00) {
+      bytes += 4;
+      i++;
+    } else bytes += 3;
+    if (bytes > maxBytes) return true;
+  }
+  return false;
+}
+
 async function readBoundedBody(response: Response, maxBytes: number, label: string): Promise<string> {
   if (response.bodyUsed) throw new TypeError("Response body already consumed");
   if (response.body === null) return "";
   if (response.body === undefined) {
     // Fetch implementations without ReadableStream bodies (e.g. whatwg-fetch, React Native)
     // expose content only via text(). The adapter has already been restored before this runs.
+    if (declaredLengthExceeds(response.headers, maxBytes)) throw new RangeError(`${label} exceeds ${maxBytes} bytes`);
     const text = await response.text();
-    if (new TextEncoder().encode(text).byteLength > maxBytes) {
-      throw new RangeError(`${label} exceeds ${maxBytes} bytes`);
-    }
+    if (utf8LengthExceeds(text, maxBytes)) throw new RangeError(`${label} exceeds ${maxBytes} bytes`);
     return text;
   }
   const reader = response.body.getReader();
@@ -771,6 +795,9 @@ async function errorForClient(response: Response, operation: ExactOperation, via
       try {
         parsed = parseBounded(text, true);
       } catch (fallbackCause) {
+        // With lastDuplicateWins the fast parser fails only on malformed JSON, so a fallback
+        // string limit here still means the body is text, whatever its size.
+        if (fallbackCause instanceof FallbackParserLimitError) return fallback();
         if (fallbackCause instanceof SyntaxError && !(fallbackCause instanceof JsonNestingError)) return fallback();
         throw fallbackCause;
       }
