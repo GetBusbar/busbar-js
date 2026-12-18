@@ -1193,6 +1193,19 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
   });
 
   test("lazy response interceptor wrappers keep original body alive for JSON and streams", async () => {
+    const streamFromAsyncIterable = iterable => {
+      const iter = iterable[Symbol.asyncIterator]();
+      return new ReadableStream({
+        async pull(controller) {
+          const { done, value } = await iter.next();
+          if (done) controller.close();
+          else controller.enqueue(value);
+        },
+        async cancel(reason) {
+          await iter.return?.(reason);
+        },
+      });
+    };
     async function* tap(stream) {
       for await (const chunk of stream) yield chunk;
     }
@@ -1200,7 +1213,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       baseUrl: "https://admin.example",
       fetch: async () => new Response('{"version":"1.6.0","node_id":"n1"}', { status: 200, headers: { "content-type": "application/json" } }),
     }));
-    jsonClient.interceptors.response.use(res => new Response(ReadableStream.from(tap(res.body)), res));
+    jsonClient.interceptors.response.use(res => new Response(streamFromAsyncIterable(tap(res.body)), res));
     const info = await sdk.getApiV1AdminInfo({ client: jsonClient });
     assert.equal(info.data.version, "1.6.0");
 
@@ -1208,7 +1221,7 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       baseUrl: "https://admin.example",
       fetch: async () => new Response("data: hello\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }),
     }));
-    streamClient.interceptors.response.use(res => new Response(ReadableStream.from(tap(res.body)), res));
+    streamClient.interceptors.response.use(res => new Response(streamFromAsyncIterable(tap(res.body)), res));
     const streamRes = await sdk.getApiV1AdminAuditStream({ client: streamClient });
     const chunks = [];
     for await (const chunk of streamRes.data) chunks.push(new TextDecoder().decode(chunk));
@@ -2403,4 +2416,138 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       assert.deepEqual(hooks._fns, [observer]);
     });
   }
+
+  test("H1/M1/M2/M3/M4/M5/L2/L3 exact runtime safety and validation regressions", async () => {
+    // H1: returning response.clone() immediately cancels the unread original branch.
+    let originalCancelled = false;
+    let capturedOrig;
+    const origBody = new ReadableStream({
+      pull(controller) { controller.enqueue(new TextEncoder().encode("data: tick\n\n")); },
+      cancel() { originalCancelled = true; },
+    });
+    const cloneClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(origBody, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    }));
+    cloneClient.interceptors.response.use(res => {
+      capturedOrig = res;
+      return res.clone();
+    });
+    const clonedRes = await sdk.getApiV1AdminAuditStream({ client: cloneClient, throwOnError: true });
+    assert.deepEqual(await capturedOrig.body.getReader().read(), { value: undefined, done: true },
+      "unread original cloned branch must be cancelled immediately");
+    await clonedRes.data.cancel();
+    assert.equal(originalCancelled, true, "underlying source cancels once remaining selected branch cancels");
+
+    // M1: values({ preventCancel: true }) preserves lazy wrapped original stream on early break.
+    let lazyCancelled = false;
+    const lazySource = new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("first\n"));
+        controller.enqueue(new TextEncoder().encode("second\n"));
+      },
+      cancel() { lazyCancelled = true; },
+    });
+    const lazyClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response(lazySource, { status: 200, headers: { "content-type": "text/event-stream" } }),
+    }));
+    lazyClient.interceptors.response.use(res => {
+      const inner = res.body.getReader();
+      return new Response(new ReadableStream({
+        async pull(controller) {
+          const step = await inner.read();
+          if (step.done) controller.close();
+          else controller.enqueue(step.value);
+        },
+        cancel(reason) { return inner.cancel(reason); },
+      }), res);
+    });
+    const lazyRes = await sdk.getApiV1AdminAuditStream({ client: lazyClient, throwOnError: true });
+    for await (const _chunk of lazyRes.data.values({ preventCancel: true })) {
+      break;
+    }
+    assert.equal(lazyCancelled, false, "values({ preventCancel: true }) must not cancel original stream");
+    await lazyRes.data.cancel();
+    assert.equal(lazyCancelled, true);
+
+    // M2: stalled independent replacement body cancels and rejects when timeout/signal aborts.
+    let stalledCancelled = false;
+    const stalledClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }),
+    }));
+    stalledClient.interceptors.response.use(() => new Response(new ReadableStream({
+      cancel() { stalledCancelled = true; },
+    }), { status: 200, headers: { "content-type": "application/json" } }));
+    const stalledAbort = new AbortController();
+    const abortTimer = setTimeout(
+      () => stalledAbort.abort(new DOMException("Request timed out", "TimeoutError")),
+      15,
+    );
+    try {
+      await assert.rejects(
+        sdk.getApiV1AdminInfo({ client: stalledClient, signal: stalledAbort.signal, throwOnError: true }),
+        error => error instanceof DOMException && error.name === "TimeoutError",
+      );
+    } finally {
+      clearTimeout(abortTimer);
+    }
+    assert.equal(stalledCancelled, true, "stalled replacement body reader must be cancelled on abort");
+
+    // M3: undeclared 204 fails rather than returning undefined.
+    const unexpected204 = clientFor(async () => new Response(null, { status: 204 }));
+    await assert.rejects(sdk.getApiV1AdminInfo({ client: unexpected204, throwOnError: true }), TypeError);
+
+    // M4: object-typed response rejects null or scalar JSON literals.
+    for (const bad of ["null", "false", "123", '"hello"', "[]"]) {
+      const badClient = clientFor(async () => new Response(bad, { status: 200, headers: { "content-type": "application/json" } }));
+      await assert.rejects(sdk.getApiV1AdminInfo({ client: badClient, throwOnError: true }), TypeError);
+    }
+
+    // M5: invalid/out-of-bounds wait uses DEFAULT_REQUEST_TIMEOUT_MS instead of multi-hour delay.
+    const origSetTimeout = globalThis.setTimeout;
+    const scheduledDelays = [];
+    globalThis.setTimeout = ((fn, ms, ...args) => {
+      scheduledDelays.push(ms);
+      return origSetTimeout(fn, ms, ...args);
+    });
+    try {
+      const okRec = clientFor(async () => Response.json({ items: [], next_cursor: null }));
+      await sdk.getApiV1AdminRecords({ client: okRec, query: { wait: 3600 }, throwOnError: true });
+      await sdk.getApiV1AdminRecords({ client: okRec, query: { wait: 1.5 }, throwOnError: true });
+      await sdk.getApiV1AdminRecords({ client: okRec, query: { wait: 5 }, throwOnError: true });
+      assert.equal(scheduledDelays[0], sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+      assert.equal(scheduledDelays[1], sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+      assert.equal(scheduledDelays[2], sdk.DEFAULT_REQUEST_TIMEOUT_MS + 5000);
+    } finally {
+      globalThis.setTimeout = origSetTimeout;
+    }
+
+    // L2: instance_edit rejects missing If-Match / Idempotency-Key even at runtime, accepts merged client+request headers.
+    const editClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      headers: { "If-Match": '"7"' },
+      fetch: async () => Response.json({ applied: true, config_version: 8, settings: {}, reload_to_apply: [] }),
+    }));
+    await assert.rejects(
+      sdk.putApiV1AdminConfigSettings({
+        client: editClient,
+        body: { instance_edit: { kind: "hook", id: "h", target_revision: "1", edit: {} } },
+      }),
+      /If-Match and Idempotency-Key/,
+    );
+    const mergedOk = await sdk.putApiV1AdminConfigSettings({
+      client: editClient,
+      headers: { "Idempotency-Key": "k1" },
+      body: { instance_edit: { kind: "hook", id: "h", target_revision: "1", edit: {} } },
+      throwOnError: true,
+    });
+    assert.equal(mergedOk.data.applied, true);
+
+    // L3: throwing wait getter cleans up without leaking interceptor wrappers.
+    const throwQuery = {};
+    Object.defineProperty(throwQuery, "wait", { get() { throw new Error("boom"); } });
+    await assert.rejects(() => sdk.getApiV1AdminRecords({ client: cloneClient, query: throwQuery }), /boom/);
+  });
 }

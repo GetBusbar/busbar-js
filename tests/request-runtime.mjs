@@ -9,7 +9,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
       baseUrl: "https://admin.example",
       fetch: async request => {
         paths.push(new URL(request.url).pathname);
-        return new Response(null, { status: 204 });
+        return Response.json({ id: "key-1" });
       },
     }));
     for (const id of ["", ".", "..", ["."], []]) {

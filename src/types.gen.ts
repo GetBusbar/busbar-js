@@ -10012,6 +10012,7 @@ export type GetApiV1AdminRecordsData = {
     body?: never;
     path?: never;
     query?: {
+        [key: `attr.${string}`]: string | undefined;
         /**
          * Opaque `next_cursor` of an earlier page of this node. A cursor of another node is 400 `cursor_mismatch` with `details.cursor_node_id`.
          */
@@ -10124,6 +10125,7 @@ export type GetApiV1AdminRecordsStreamData = {
     };
     path?: never;
     query?: {
+        [key: `attr.${string}`]: string | undefined;
         /**
          * Where to start when no `Last-Event-ID` is sent: a `GET /records` `next_cursor` or an event `id` of this node.
          */
