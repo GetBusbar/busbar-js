@@ -58,6 +58,7 @@ const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 export function merge(left, right) {
   if (!left) return right;
   if (!right) return left;
+  if (typeof left !== "object" || typeof right !== "object") return left === right ? left : undefined;
   if (Object.keys(left).length === 0) return right;
   if (Object.keys(right).length === 0) return left;
   if (JSON.stringify(left) === JSON.stringify(right)) return left;
@@ -69,7 +70,11 @@ export function merge(left, right) {
     if (key === "fields") {
       result.fields = { ...left.fields };
       for (const [name, child] of Object.entries(value)) if (!UNSAFE_KEYS.has(name)) result.fields[name] = merge(result.fields[name], child);
-    } else result[key] = merge(result[key], value);
+    } else {
+      const merged = merge(result[key], value);
+      if (merged !== undefined) result[key] = merged;
+      else delete result[key];
+    }
   }
   return result;
 }
@@ -112,6 +117,42 @@ export function exactPlan(schema, specification, active = new Set()) {
   return plan;
 }
 
+function exactRootType(schema, specification, active = new Set()) {
+  if (!schema || typeof schema !== "object") return undefined;
+  if (schema.$ref) {
+    if (!schema.$ref.startsWith("#/") || active.has(schema.$ref)) return undefined;
+    const target = decodeURIComponent(schema.$ref.slice(2)).split("/").reduce((value, key) => value?.[key.replace(/~1/g, "/").replace(/~0/g, "~")], specification);
+    return target ? exactRootType(target, specification, new Set(active).add(schema.$ref)) : undefined;
+  }
+  let nullable = schema.nullable === true || (Array.isArray(schema.type) && schema.type.includes("null"));
+  const declaredTypes = new Set();
+  const rawTypes = Array.isArray(schema.type) ? schema.type : schema.type ? [schema.type] : [];
+  for (const t of rawTypes) if (t !== "null") declaredTypes.add(t);
+  if (schema.properties || schema.additionalProperties !== undefined) declaredTypes.add("object");
+  if (schema.items !== undefined || schema.prefixItems !== undefined) declaredTypes.add("array");
+  for (const keyword of ["allOf", "anyOf", "oneOf"]) {
+    const variants = schema[keyword];
+    if (!Array.isArray(variants)) continue;
+    for (const variant of variants) {
+      if (variant?.type === "null") {
+        nullable = true;
+        continue;
+      }
+      const child = exactRootType(variant, specification, active);
+      if (!child) {
+        if (keyword !== "allOf") return undefined;
+        continue;
+      }
+      declaredTypes.add(child.type);
+      if (child.nullable) nullable = true;
+    }
+  }
+  if (declaredTypes.size !== 1) return undefined;
+  const [only] = declaredTypes;
+  if (only !== "object" && only !== "array") return undefined;
+  return nullable ? { type: only, nullable: true } : { type: only };
+}
+
 export function exactOperations(specification) {
   assert.equal(specification["x-busbar-exact-numbers"]?.profile, "lossless-number-token-v1", "unsupported exact-number profile");
   specification = withExactConfigCounters(specification);
@@ -120,6 +161,7 @@ export function exactOperations(specification) {
     const operation = item[method];
     if (!operation) continue;
     const responses = {};
+    const rootTypes = {};
     const bodylessStatuses = [];
     const jsonOrTextStatuses = [];
     const textErrorStatuses = [];
@@ -128,7 +170,13 @@ export function exactOperations(specification) {
     for (const [status, response] of Object.entries(operation.responses ?? {})) {
       const content = response.content ?? {};
       const json = content["application/json"];
-      if (json) responses[status] = exactPlan(json.schema, specification) ?? (/^2/.test(status) ? {} : { raw: true });
+      if (json) {
+        responses[status] = exactPlan(json.schema, specification) ?? (/^2/.test(status) ? {} : { raw: true });
+        if (/^2/.test(status) || status === "default") {
+          const root = exactRootType(json.schema, specification);
+          if (root) rootTypes[status] = root;
+        }
+      }
       const mediaTypes = Object.keys(content);
       if (!/^2\d\d$/.test(status)) {
         if (/^[45]\d\d$/.test(status) && mediaTypes.length === 1 && content["text/plain"]?.schema?.type === "string") {
@@ -147,22 +195,33 @@ export function exactOperations(specification) {
     }
     const request = operation.requestBody?.content?.["application/json"]?.schema;
     const body = exactPlan(request, specification);
+    const instanceEdit = Boolean(request?.oneOf?.some(branch => branch?.properties?.instance_edit));
     const parameters = {};
     let waitQuery = false;
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
       if (!["path", "query"].includes(node.in)) continue;
-      if (node.in === "query" && node.name === "wait") waitQuery = true;
+      if (node.in === "query" && node.name === "wait") {
+        waitQuery = node.schema?.type === "integer"
+          ? {
+              integer: true,
+              ...(node.schema.minimum !== undefined ? { min: node.schema.minimum } : {}),
+              ...(node.schema.maximum !== undefined ? { max: node.schema.maximum } : {}),
+            }
+          : true;
+      }
       const plan = exactPlan(exactUrlParameterSchema(method, path, node) ?? node.schema, specification);
       if (plan) (parameters[node.in] ??= { fields: {} }).fields[node.name] = plan;
     }
     result.set(`${method.toUpperCase()} ${path}`, {
       responses,
+      ...(Object.keys(rootTypes).length ? { rootTypes } : {}),
       ...(bodylessStatuses.length ? { bodylessStatuses } : {}),
       ...(jsonOrTextStatuses.length ? { jsonOrTextStatuses } : {}),
       ...(textErrorStatuses.length ? { textErrorStatuses } : {}),
       ...(Object.keys(textSuccess).length ? { textSuccess } : {}),
       ...(streamStatuses.length ? { streamStatuses } : {}),
       ...(waitQuery ? { waitQuery } : {}),
+      ...(instanceEdit ? { instanceEdit } : {}),
       ...(request ? { jsonBody: true } : {}),
       ...(body ? { body } : {}),
       ...parameters,

@@ -83,7 +83,12 @@ async function generate(output) {
         const textSuccess = role === "operation" && key === "textSuccess" &&
           Object.entries(child).every(([status, values]) => /^2\d\d$/.test(status) &&
             (values === null || (Array.isArray(values) && values.every(value => typeof value === "string"))));
-        assert(textSuccess || (statusList && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
+        const waitQuerySpec = role === "operation" && key === "waitQuery" && child && typeof child === "object" && !Array.isArray(child);
+        const rootTypesSpec = role === "operation" && key === "rootTypes" && child && typeof child === "object" &&
+          Object.entries(child).every(([status, spec]) => (/^2\d\d$/.test(status) || status === "default") &&
+            spec && typeof spec === "object" && (spec.type === "object" || spec.type === "array") &&
+            (spec.nullable === undefined || typeof spec.nullable === "boolean"));
+        assert(textSuccess || waitQuerySpec || rootTypesSpec || (statusList && Array.isArray(child) && child.every(Number.isInteger)) || child === null || typeof child !== "object", `unexpected exact plan member ${key}`);
         return `${JSON.stringify(key)}: ${JSON.stringify(child)}`;
       }).join(", ")}}`;
     }
@@ -164,7 +169,13 @@ async function generate(output) {
   assert.equal(operations, exact.size, "SDK generator must emit every OpenAPI operation");
   const lastImport = source.statements.filter(ts.isImportDeclaration).at(-1);
   assert(lastImport, "SDK output must import its client");
-  const typeImports = lastImport.importClause?.namedBindings;
+  const typeImportDecl = source.statements.find(
+    statement => ts.isImportDeclaration(statement)
+      && ts.isStringLiteral(statement.moduleSpecifier)
+      && statement.moduleSpecifier.text === "./types.gen",
+  );
+  assert(typeImportDecl, "SDK output must import from ./types.gen");
+  const typeImports = typeImportDecl.importClause?.namedBindings;
   assert(typeImports && ts.isNamedImports(typeImports), "SDK output must import operation types");
   edits.push({
     start: typeImports.getStart(source), end: typeImports.end,
@@ -201,7 +212,17 @@ async function generate(output) {
   for (const [name, schema] of requestUnions) {
     const type = aliases.get(name);
     assert(type && ts.isTypeLiteralNode(type), `missing request type ${name}`);
-    addExclusiveProperties(type.members.find(member => member.name?.getText(typesSource) === "body")?.type, schema, name);
+    const bodyMember = type.members.find(member => member.name?.getText(typesSource) === "body");
+    addExclusiveProperties(bodyMember?.type, schema, name);
+  }
+  for (const recordsType of ["GetApiV1AdminRecordsData", "GetApiV1AdminRecordsStreamData"]) {
+    const type = aliases.get(recordsType);
+    if (!type || !ts.isTypeLiteralNode(type)) continue;
+    const queryMember = type.members.find(m => m.name?.getText(typesSource) === "query");
+    if (queryMember?.type && ts.isTypeLiteralNode(queryMember.type)) {
+      const start = queryMember.type.getStart(typesSource) + 1;
+      typeEdits.push({ start, end: start, text: "\n        [key: `attr.${string}`]: string | undefined;" });
+    }
   }
   if (usesExclusiveObjectUnion) {
     const start = typesText.indexOf("\n") + 1;
@@ -289,7 +310,28 @@ type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
     // TypeScript can express the prefix; the server validates the loaded plane name.
     typeEdits.push({ start, end: start, text: "\n    [key: `allowed_${string}`]: Array<string> | null | undefined;" });
   }
-  writeFileSync(typesPath, applyEdits(typesText, typeEdits));
+  let finalTypesText = applyEdits(typesText, typeEdits);
+  const tsAfter = ts.createSourceFile("types.gen.ts", finalTypesText, ts.ScriptTarget.Latest, true);
+  const editAlias = tsAfter.statements.find(s => ts.isTypeAliasDeclaration(s) && s.name.text === "PutApiV1AdminConfigSettingsData");
+  if (editAlias && ts.isTypeLiteralNode(editAlias.type)) {
+    const bodyMember = editAlias.type.members.find(m => m.name?.getText(tsAfter) === "body");
+    const headersMember = editAlias.type.members.find(m => m.name?.getText(tsAfter) === "headers");
+    if (bodyMember?.type && ts.isUnionTypeNode(bodyMember.type) && headersMember) {
+      const editIdx = bodyMember.type.types.findIndex(arm => arm.getText(tsAfter).includes("instance_edit"));
+      if (editIdx !== -1) {
+        const otherArms = bodyMember.type.types.filter((_, i) => i !== editIdx).map(a => a.getText(tsAfter)).join(" | ");
+        const editArm = bodyMember.type.types[editIdx].getText(tsAfter);
+        const otherFields = editAlias.type.members.filter(m => m !== bodyMember).map(m => m.getText(tsAfter)).join("\n    ");
+        const editOtherFields = editAlias.type.members.filter(m => m !== bodyMember && m !== headersMember).map(m => m.getText(tsAfter)).join("\n    ");
+        finalTypesText = applyEdits(finalTypesText, [{
+          start: editAlias.type.getStart(tsAfter),
+          end: editAlias.type.end,
+          text: `{\n    body: ${otherArms};\n    ${otherFields}\n} | {\n    body: ${editArm};\n    headers: {\n        'If-Match': string;\n        'Idempotency-Key': string;\n    };\n    ${editOtherFields}\n}`,
+        }]);
+      }
+    }
+  }
+  writeFileSync(typesPath, finalTypesText);
   for (const name of ["headers", "counts", "exact"]) {
     const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url), "utf8");
     writeFileSync(join(output, `runtime-${name}.gen.ts`),
