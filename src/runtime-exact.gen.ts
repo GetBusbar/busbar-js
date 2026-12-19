@@ -1673,6 +1673,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
+  const initialBodies = new WeakMap<Response, ReadableStream<Uint8Array> | null>();
+  const unhookableResponses = new WeakSet<Response>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -1802,8 +1804,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     for (const response of observedResponses) {
       const body = response.body;
       if (response === selected || body === selectedBody) continue;
-      // A tee's cancellation waits for its sibling, even across Response wrappers.
-      if (cloneSource && body && cloneSources.get(body) === cloneSource) cancelDiscardedBody(response);
+      // A tee's cancellation waits for its sibling, even across Response wrappers or unhookable clones.
+      const clonedWithoutHook = unhookableResponses.has(response) && initialBodies.has(response) && body !== initialBodies.get(response);
+      if ((cloneSource && body && cloneSources.get(body) === cloneSource) || clonedWithoutHook) cancelDiscardedBody(response);
       else discarded.push(response);
     }
     if (!discarded.length) return;
@@ -1820,61 +1823,21 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     }
     for (const response of discarded) cancelDiscardedBody(response);
   };
-  const ensureExtensibleResponse = (res: Response): Response => {
-    const desc = Object.getOwnPropertyDescriptor(res, "clone");
-    if (Object.isExtensible(res) && (!desc || desc.configurable)) return res;
-    if (res.bodyUsed || res.body?.locked) return res;
-    const wrapped = new Response(res.body, {
-      status: res.status,
-      statusText: res.statusText,
-      headers: new Headers(res.headers),
-    });
-    for (const prop of ["url", "redirected", "type"] as const) {
-      if (prop in res) {
-        Reflect.defineProperty(wrapped, prop, { configurable: true, enumerable: true, get: () => (res as any)[prop] });
-      }
-    }
-    return wrapped;
-  };
   const hookClone = (res: Response) => {
+    if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
     const desc = Object.getOwnPropertyDescriptor(res, "clone");
-    if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) return;
+    if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) {
+      unhookableResponses.add(res);
+      return;
+    }
     hookedResponses.add(res);
     const origClone = res.clone.bind(res);
     Reflect.defineProperty(res, "clone", {
       configurable: true,
       writable: true,
       value: () => {
-        if (res.bodyUsed || res.body?.locked) return origClone();
         const source = (res.body && cloneSources.get(res.body)) ?? res;
-        // Require extensibility at clone time so Reflect.defineProperty cannot silently fail
-        // after an interceptor freezes the response, and preserve installed exact-read adapters.
-        if (res.body && Object.isExtensible(res)) {
-          // Tee once in JS to avoid Node 18 undici's double-tee hidden sibling deadlock.
-          const [branchA, branchB] = res.body.tee();
-          const init: ResponseInit = { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) };
-          const selfResp = new Response(branchA, init);
-          const cloned = new Response(branchB, init);
-          for (const prop of ["url", "redirected", "type"] as const) {
-            if (prop in res) {
-              Reflect.defineProperty(cloned, prop, { configurable: true, enumerable: true, get: () => (res as any)[prop] });
-            }
-          }
-          Reflect.defineProperty(res, "body", { configurable: true, get: () => selfResp.body });
-          Reflect.defineProperty(res, "bodyUsed", { configurable: true, get: () => selfResp.bodyUsed });
-          if (!installedAdapters.has(res)) {
-            for (const method of ["arrayBuffer", "blob", "bytes", "formData", "json", "text"] as const) {
-              if (typeof (selfResp as any)[method] === "function") {
-                Reflect.defineProperty(res, method, { configurable: true, writable: true, value: () => (selfResp as any)[method]() });
-              }
-            }
-          }
-          cloneSources.set(branchA, source);
-          cloneSources.set(branchB, source);
-          hookClone(cloned);
-          return cloned;
-        }
         const cloned = origClone();
         // clone() replaces the original body with the other branch of the tee.
         if (res.body) cloneSources.set(res.body, source);
@@ -1902,18 +1865,20 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     }
     return controller.signal;
   };
-  const dispatchFetch = async (request: Request, delegate: Fetcher, fetch: Fetcher) => {
+  const dispatchFetch = async (request: Request, init: RequestInit | undefined, delegate: Fetcher, fetch: Fetcher) => {
     // Always combine the invocation signal whenever request.signal does not already carry it,
-    // including custom clients whose initial Request is constructed independently.
-    const signal = dispatchSignal(request.signal);
-    const rawResponse = await delegate(signal === request.signal
-      ? request
-      : new Request(request, {
-        signal,
+    // including custom clients whose initial Request is constructed independently, and honor RequestInit.
+    const baseSignal = init?.signal ?? request.signal;
+    const signal = dispatchSignal(baseSignal);
+    const rebuilt = init !== undefined || signal !== request.signal;
+    const response = await delegate(rebuilt
+      ? new Request(request, {
         ...(request.referrer !== undefined && request.referrer !== "about:client" ? { referrer: request.referrer } : {}),
         ...(request.referrerPolicy ? { referrerPolicy: request.referrerPolicy } : {}),
-      }));
-    const response = ensureExtensibleResponse(rawResponse);
+        ...init,
+        signal,
+      })
+      : request);
     if (invocationClosed) {
       cancelDiscardedBody(response);
       return response;
@@ -1998,7 +1963,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // Interceptors can wrap a fetch value they read before replacing it. Only
     // the current value owns dispatch, so calling a saved value cannot recurse.
     const wrapped: Fetcher = (request, init) => wrapped === selectedFetch
-      ? dispatchFetch(request, delegate, wrapped)
+      ? dispatchFetch(request, init, delegate, wrapped)
       : delegate(request, init);
     return wrapped;
   };
