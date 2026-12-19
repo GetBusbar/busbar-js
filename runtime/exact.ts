@@ -1009,10 +1009,10 @@ type RequestInterceptors = {
 };
 type RequestTransportState = { pending: number; restore?: () => void };
 
-const protectTransport = new WeakMap<Fetcher, (options: TransportOptions) => void>();
+const protectTransport = new WeakMap<Fetcher, (options: TransportOptions, request: Request) => void>();
 const pendingRequests = new WeakMap<RequestInterceptors, RequestTransportState>();
 const protectRequestTransport: RequestHook = (request, options) => {
-  protectTransport.get(options.fetch)?.(options);
+  protectTransport.get(options.fetch)?.(options, request);
   return request;
 };
 
@@ -1671,7 +1671,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let selectedResponse: Response | undefined;
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
-  const clonedBodies = new WeakSet<ReadableStream<Uint8Array>>();
+  const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
+  const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
   const adapt = (response: Response) => {
@@ -1795,18 +1796,21 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const cancelDiscardedResponses = (selected?: Response, final = false) => {
     const selectedBody = selected?.body;
+    const cloneSource = selectedBody && cloneSources.get(selectedBody);
     const discarded: Response[] = [];
     for (const response of observedResponses) {
-      if (response !== selected && response.body !== selectedBody) discarded.push(response);
+      const body = response.body;
+      if (response === selected || body === selectedBody) continue;
+      // A tee's cancellation waits for its sibling, even across Response wrappers.
+      if (cloneSource && body && cloneSources.get(body) === cloneSource) cancelDiscardedBody(response);
+      else discarded.push(response);
     }
     if (!discarded.length) return;
     // When a replacement Response was not produced by fetch and has a live unread body, an
     // interceptor may have wrapped an observed response's body lazily (e.g.
     // ReadableStream.from(tap(res.body))). Defer cancelling unlocked sources until the selected
     // body finishes, cancels, or errors.
-    // A rewrapped clone still needs its sibling cancelled before its own cancel can settle.
-    if (selected && !fetchedResponses.has(selected) && selectedBody != null &&
-        !clonedBodies.has(selectedBody) && !selected.bodyUsed) {
+    if (selected && !fetchedResponses.has(cloneSource ?? selected) && selectedBody != null && !selected.bodyUsed) {
       if (final && !deferredCancelAttached) {
         deferredCancelAttached = true;
         attachDeferredCancel(selected, selectedBody, discarded);
@@ -1816,17 +1820,20 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     for (const response of discarded) cancelDiscardedBody(response);
   };
   const hookClone = (res: Response) => {
-    if (typeof res.clone !== "function" || !Object.isExtensible(res)) return;
+    if (hookedResponses.has(res) || typeof res.clone !== "function" || !Object.isExtensible(res)) return;
     const desc = Object.getOwnPropertyDescriptor(res, "clone");
     if (desc && !desc.configurable) return;
+    hookedResponses.add(res);
     const origClone = res.clone.bind(res);
     Reflect.defineProperty(res, "clone", {
       configurable: true,
       writable: true,
       value: () => {
+        const source = (res.body && cloneSources.get(res.body)) ?? res;
         const cloned = origClone();
-        fetchedResponses.add(cloned);
-        if (cloned.body) clonedBodies.add(cloned.body);
+        // clone() replaces the original body with the other branch of the tee.
+        if (res.body) cloneSources.set(res.body, source);
+        if (cloned.body) cloneSources.set(cloned.body, source);
         hookClone(cloned);
         return cloned;
       },
@@ -1851,12 +1858,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     return controller.signal;
   };
   const dispatchFetch = async (request: Request, delegate: Fetcher, fetch: Fetcher) => {
+    // client-fetch's initial Request already follows the invocation signal. A replacement
+    // must carry the combined signal itself because fetch callbacks may take only one argument.
     const signal = dispatchSignal(request.signal);
-    // Custom clients can use a one-argument fetch. Keep client-fetch's intercepted
-    // Request identity intact by passing the signal through RequestInit there.
-    const response = await (signal === request.signal ? delegate(request)
-      : liveOptions === hooks ? delegate(new Request(request, { signal }))
-      : delegate(request, { signal }));
+    const response = await delegate(request === initialRequest || signal === request.signal
+      ? request : new Request(request, { signal }));
     if (invocationClosed) {
       cancelDiscardedBody(response);
       return response;
@@ -1920,6 +1926,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       track(response) {
         latestResponse = response;
         observedResponses.add(response);
+        hookClone(response);
         if (!released) {
           trackedResponses.add(response);
           responseDispatches.set(response, this);
@@ -1946,9 +1953,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const fetch = wrapFetch(fetcher);
   let selectedFetch = fetch;
+  let initialRequest: Request | undefined;
   let liveOptions: Record<string, any> = hooks;
   const expectedParseAs = operation.streamStatuses?.length ? "stream" : "text";
-  protectTransport.set(fetch, options => {
+  protectTransport.set(fetch, (options, request) => {
+    initialRequest = request;
     liveOptions = options;
     Object.defineProperties(options, {
       fetch: {

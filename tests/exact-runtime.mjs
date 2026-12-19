@@ -217,26 +217,49 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(cancelled, true);
   });
 
-  for (const target of ["stream", "reader"]) {
-    test(`cancelling a wrapped live response clone via its ${target} cancels the source before EOF`, async () => {
-      let controller;
-      let cancelled = false;
-      const original = new Response(new ReadableStream({
-        start(stream) { controller = stream; },
-        cancel() { cancelled = true; },
-      }));
-      const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => original }));
-      client.interceptors.response.use(res => new Response(res.clone().body, res));
-      const { data } = await sdk.getApiV1AdminAuditStream({ client });
-      const deadline = setTimeout(() => controller.close(), 2000);
-      try {
-        await (target === "reader" ? data.getReader() : data).cancel();
-        assert.equal(cancelled, true, "cancellation waited for EOF");
-      } finally {
-        clearTimeout(deadline);
-      }
-    });
+  for (const source of ["fetched", "replacement"]) {
+    for (const target of ["stream", "reader"]) {
+      test(`cancelling a wrapped live ${source} response clone via its ${target} cancels the source before EOF`, async () => {
+        let controller;
+        let cancelled = false;
+        const live = new Response(new ReadableStream({
+          start(stream) { controller = stream; },
+          cancel() { cancelled = true; },
+        }));
+        const original = source === "fetched" ? live : new Response("discarded");
+        const client = createClient(createConfig({ baseUrl: "https://admin.example", fetch: async () => original }));
+        if (source === "replacement") client.interceptors.response.use(() => live);
+        client.interceptors.response.use(res => new Response(res.clone().body, res));
+        const { data } = await sdk.getApiV1AdminAuditStream({ client });
+        const deadline = setTimeout(() => controller.close(), 2000);
+        try {
+          await (target === "reader" ? data.getReader() : data).cancel();
+          assert.equal(cancelled, true, "cancellation waited for EOF");
+        } finally {
+          clearTimeout(deadline);
+        }
+      });
+    }
   }
+
+  test("a wrapped replacement clone keeps its lazy source readable after selection", async () => {
+    const start = deferred();
+    const client = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response("data: hello\n\n"),
+    }));
+    client.interceptors.response.use(res => new Response(new ReadableStream({
+      async start(controller) {
+        await start.promise;
+        controller.enqueue(new Uint8Array(await res.arrayBuffer()));
+        controller.close();
+      },
+    })));
+    client.interceptors.response.use(res => new Response(res.clone().body, res));
+    const { response } = await sdk.getApiV1AdminAuditStream({ client });
+    start.resolve();
+    assert.equal(await response.text(), "data: hello\n\n");
+  });
 
   test("a replacement cancels a partially read response after its reader releases the lock", async () => {
     let cancellations = 0;
@@ -377,12 +400,13 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       }));
       const entered = responses.map(() => deferred());
       const release = responses.map(() => deferred());
-      let fetches = 0;
+      const signals = [];
       const client = createClient(createConfig({
         baseUrl: "https://admin.example",
         fetch: async seen => {
-          assert.equal(seen, request);
-          return responses[fetches++];
+          assert.equal(seen.url, request.url);
+          signals.push(seen.signal);
+          return responses[signals.length - 1];
         },
       }));
       client.interceptors.request.use(() => request);
@@ -406,13 +430,16 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
         const second = call();
         pending.push(second);
         await Promise.race([entered[1].promise, second]);
+        assert.notEqual(signals[0], signals[1], "each fetch must follow its own timeout");
         release[0].resolve();
         const firstResult = await first;
+        assert.equal(firstResult.request, request);
         assert.equal(firstResult.response, responses[0]);
         assert.deepEqual(firstResult.error, sdk.parseExactJson(bodies[0]));
         assert.equal(responses[1].bodyUsed, false);
         release[1].resolve();
         const secondResult = await second;
+        assert.equal(secondResult.request, request);
         assert.equal(secondResult.response, responses[1]);
         assert.deepEqual(secondResult.error, sdk.parseExactJson(bodies[1]));
       } finally {
@@ -1363,18 +1390,46 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     }
   });
 
+  function mockDefaultTimeout(t) {
+    let fire;
+    t.mock.method(globalThis, "setTimeout", (fn, delay) => {
+      assert.equal(delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
+      fire = fn;
+      return { unref() {} };
+    });
+    return () => fire();
+  }
+
   for (const source of ["timeout", "caller", "replacement"]) {
+    test(`one-argument fetch sees ${source} cancellation after a request interceptor replaces the Request`, async t => {
+      const caller = new AbortController();
+      const replacement = new AbortController();
+      const started = deferred();
+      const fireTimeout = source === "timeout" && mockDefaultTimeout(t);
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: request => new Promise((_, reject) => {
+          request.signal.addEventListener("abort", () => reject(request.signal.reason), { once: true });
+          started.resolve(request.signal);
+          setImmediate(() => reject(new Error("fetch did not receive cancellation")));
+        }),
+      }));
+      client.interceptors.request.use(request => new Request(request.url, { signal: replacement.signal }));
+      const pending = sdk.getApiV1AdminInfo({ client, signal: source === "timeout" ? undefined : caller.signal });
+      const transportSignal = await Promise.race([started.promise, pending]);
+      const reason = new Error(source);
+      if (fireTimeout) fireTimeout();
+      else (source === "caller" ? caller : replacement).abort(reason);
+      await assert.rejects(pending, error => error === transportSignal.reason);
+      if (fireTimeout) assert.equal(transportSignal.reason.name, "TimeoutError");
+      else assert.equal(transportSignal.reason, reason);
+    });
+
     test(`a fresh Request preserves ${source} cancellation for fetch and stalled body reads`, async t => {
       const controller = new AbortController();
       const reading = deferred();
-      let fireTimeout, transportSignal, cancelled;
-      if (source === "timeout") {
-        t.mock.method(globalThis, "setTimeout", (fn, delay) => {
-          assert.equal(delay, sdk.DEFAULT_REQUEST_TIMEOUT_MS);
-          fireTimeout = fn;
-          return { unref() {} };
-        });
-      }
+      const fireTimeout = source === "timeout" && mockDefaultTimeout(t);
+      let transportSignal, cancelled;
       const client = {
         getConfig: () => ({}),
         async get(options) {
