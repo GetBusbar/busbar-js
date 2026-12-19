@@ -1673,6 +1673,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
   const initialBodies = new WeakMap<Response, ReadableStream<Uint8Array> | null>();
+  const unhookableResponses = new WeakSet<Response>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -1803,7 +1804,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       const body = response.body;
       if (response === selected || body === selectedBody) continue;
       // A tee's cancellation waits for its sibling, even across Response wrappers or non-extensible clones.
-      const clonedWithoutHook = initialBodies.has(response) && body !== initialBodies.get(response);
+      const clonedWithoutHook = unhookableResponses.has(response) && initialBodies.has(response) && body !== initialBodies.get(response);
       if ((cloneSource && body && cloneSources.get(body) === cloneSource) || clonedWithoutHook) cancelDiscardedBody(response);
       else discarded.push(response);
     }
@@ -1823,9 +1824,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const hookClone = (res: Response) => {
     if (!initialBodies.has(res)) initialBodies.set(res, res.body);
-    if (hookedResponses.has(res) || typeof res.clone !== "function" || !Object.isExtensible(res)) return;
+    if (hookedResponses.has(res)) return;
     const desc = Object.getOwnPropertyDescriptor(res, "clone");
-    if (desc && !desc.configurable) return;
+    if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) {
+      unhookableResponses.add(res);
+      return;
+    }
     hookedResponses.add(res);
     const origClone = res.clone.bind(res);
     Reflect.defineProperty(res, "clone", {
@@ -1833,6 +1837,29 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       writable: true,
       value: () => {
         const source = (res.body && cloneSources.get(res.body)) ?? res;
+        if (res.body && !res.body.locked) {
+          // Tee once in JS to avoid Node 18 undici's double-tee hidden sibling deadlock.
+          const [branchA, branchB] = res.body.tee();
+          const init: ResponseInit = { status: res.status, statusText: res.statusText, headers: new Headers(res.headers) };
+          const selfResp = new Response(branchA, init);
+          const cloned = new Response(branchB, init);
+          for (const prop of ["url", "redirected", "type"] as const) {
+            if (prop in res) {
+              Reflect.defineProperty(cloned, prop, { configurable: true, enumerable: true, get: () => (res as any)[prop] });
+            }
+          }
+          Reflect.defineProperty(res, "body", { configurable: true, get: () => selfResp.body });
+          Reflect.defineProperty(res, "bodyUsed", { configurable: true, get: () => selfResp.bodyUsed });
+          for (const method of ["arrayBuffer", "blob", "bytes", "formData", "json", "text"] as const) {
+            if (typeof (selfResp as any)[method] === "function") {
+              Reflect.defineProperty(res, method, { configurable: true, writable: true, value: () => (selfResp as any)[method]() });
+            }
+          }
+          cloneSources.set(branchA, source);
+          cloneSources.set(branchB, source);
+          hookClone(cloned);
+          return cloned;
+        }
         const cloned = origClone();
         // clone() replaces the original body with the other branch of the tee.
         if (res.body) cloneSources.set(res.body, source);
@@ -1865,7 +1892,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // including custom clients whose initial Request is constructed independently.
     const signal = dispatchSignal(request.signal);
     const response = await delegate(signal === request.signal
-      ? request : new Request(request, { signal }));
+      ? request
+      : new Request(request, {
+        signal,
+        ...(request.referrer ? { referrer: request.referrer } : {}),
+        ...(request.referrerPolicy ? { referrerPolicy: request.referrerPolicy } : {}),
+      }));
     if (invocationClosed) {
       cancelDiscardedBody(response);
       return response;
