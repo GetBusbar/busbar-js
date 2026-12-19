@@ -438,7 +438,7 @@ export function registerRequestTests(sdk, { createClient, createConfig }) {
     scheduled[5].fn(...scheduled[5].args);
     await assert.rejects(longPollAudit, { name: "TimeoutError", message: /60000ms/ });
 
-    for (const invalidWait of ["abc", "-5", "", "NaN"]) {
+    for (const invalidWait of ["abc", "-5", "", "NaN", "3600"]) {
       const invalidWaitCall = sdk.getApiV1AdminAudit({
         client: hangingClient,
         query: { order: "asc", wait: invalidWait },

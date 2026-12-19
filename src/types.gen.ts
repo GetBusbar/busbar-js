@@ -4,6 +4,11 @@ type UnionKeys<T> = T extends unknown ? keyof T : never;
 type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
     T extends unknown ? T & { [Key in Exclude<Keys, keyof T>]?: never } : never;
 
+type WithInstanceEditHeaders<T extends { body: unknown }, Body = T["body"]> =
+    Body extends { instance_edit: unknown }
+        ? T & { body: Body; headers: { 'If-Match': string; 'Idempotency-Key': string } }
+        : T & { body: Body };
+
 /**
  * `PUT /admin-auth`: the resource post-state (`{configured, modules}`, the same shape
  * `GET /admin-auth` returns) plus apply metadata, so a client uses the PUT response as post-state.
@@ -6555,7 +6560,7 @@ export type GetApiV1AdminConfigSettingsResponses = {
 
 export type GetApiV1AdminConfigSettingsResponse = GetApiV1AdminConfigSettingsResponses[keyof GetApiV1AdminConfigSettingsResponses];
 
-export type PutApiV1AdminConfigSettingsData = {
+export type PutApiV1AdminConfigSettingsData = WithInstanceEditHeaders<{
     body: ExclusiveObjectUnion<{
         admin_listen?: string | null;
         admin_require_mtls?: boolean | null;
@@ -6661,7 +6666,7 @@ export type PutApiV1AdminConfigSettingsData = {
     path?: never;
     query?: never;
     url: '/api/v1/admin/config/settings';
-};
+}>;
 
 export type PutApiV1AdminConfigSettingsErrors = {
     /**

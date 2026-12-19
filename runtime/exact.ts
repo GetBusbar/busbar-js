@@ -1,7 +1,8 @@
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
 import { jsonBodySerializer } from "@hey-api/client-fetch";
-import type { RequestResult } from "@hey-api/client-fetch";
+import type { Config, RequestResult } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
+import { normalizeHeaders } from "./runtime-headers.gen";
 
 const _U64_MAX = "18446744073709551615";
 const _I64_MIN = "-9223372036854775808";
@@ -582,26 +583,8 @@ function planHasAlternatives(plan: ExactPlan | undefined): boolean {
   return found;
 }
 
-function collectHeaderKeys(source: unknown, into: Map<string, string>) {
-  if (!source || typeof source !== "object") return;
-  if (source instanceof Headers) {
-    source.forEach((v, k) => {
-      if (v.trim() !== "") into.set(k.toLowerCase(), v);
-      else into.delete(k.toLowerCase());
-    });
-    return;
-  }
-  if (Array.isArray(source)) {
-    for (const entry of source) {
-      if (Array.isArray(entry) && typeof entry[0] === "string") {
-        const key = entry[0].toLowerCase();
-        if (entry[1] != null && String(entry[1]).trim() !== "") into.set(key, String(entry[1]));
-        else into.delete(key);
-      }
-    }
-    return;
-  }
-  for (const [k, v] of Object.entries(source)) {
+function collectHeaderKeys(source: Config["headers"], into: Map<string, string>) {
+  for (const [k, v] of Object.entries(normalizeHeaders(source))) {
     const key = k.toLowerCase();
     if (v != null && String(v).trim() !== "") into.set(key, String(v));
     else into.delete(key);
@@ -649,32 +632,34 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
     }
   }
   const body = operation.body;
-  if (operation.instanceEdit) {
-    const payload = config.body;
-    if (payload && typeof payload === "object" && Object.hasOwn(payload, "instance_edit") && (payload as Record<string, unknown>).instance_edit !== undefined) {
-      const mergedHeaders = config._exactMergedHeaders as Map<string, string> | undefined;
-      const hasHeader = (name: string) => Boolean(mergedHeaders?.get(name));
-      if (!hasHeader("if-match") || !hasHeader("idempotency-key")) {
-        throw new TypeError("instance_edit requires non-empty If-Match and Idempotency-Key headers");
-      }
-    }
-  }
   if (operation.jsonBody) result.bodySerializer = (value: unknown) => {
     const serializer = config.bodySerializer;
     // CJS and ESM copies of the pinned client have distinct function identities.
     const standard = serializer === jsonBodySerializer.bodySerializer || typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardBodySerializerSource;
+    let text: string | undefined;
+    let parsed: unknown;
     if (serializer && !standard && serializer !== stringifyExactJson) {
       walk(value, body, "body");
-      const text = serializer(value);
+      text = serializer(value);
       if (typeof text !== "string") throw new TypeError("Exact JSON requires a text body serializer");
-      walk(parseExactJson(text), body, "wire");
-      return text;
+      parsed = parseExactJson(text);
+      walk(parsed, body, "wire");
+    } else {
+      const encoded = planHasAlternatives(body)
+        ? walk(walk(value, undefined, "json", ""), body, "body")
+        : walk(value, body, "body_json", "");
+      text = stringifyLossless(encoded);
+      if (text === undefined) throw new TypeError("Expected a JSON value");
     }
-    const encoded = planHasAlternatives(body)
-      ? walk(walk(value, undefined, "json", ""), body, "body")
-      : walk(value, body, "body_json", "");
-    const text = stringifyLossless(encoded);
-    if (text === undefined) throw new TypeError("Expected a JSON value");
+    if (operation.instanceEdit) {
+      const headers = config._exactMergedHeaders as Map<string, string> | undefined;
+      if (!headers?.get("if-match") || !headers?.get("idempotency-key")) {
+        const payload = parsed === undefined ? JSON.parse(text) : parsed;
+        if (payload && typeof payload === "object" && Object.hasOwn(payload, "instance_edit")) {
+          throw new TypeError("instance_edit requires non-empty If-Match and Idempotency-Key headers");
+        }
+      }
+    }
     return text;
   };
   result.redirect = config.redirect ?? "error";
@@ -693,6 +678,10 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
     if (bodyUsed || body.locked) throw new TypeError(`${operationKey} returned a consumed or locked stream body (HTTP ${status})`);
     return { ...result, data: body };
   }
+  if (operation.bodylessStatuses?.includes(status)) return { ...result, data: undefined };
+  if (typeof result.data === "string" && utf8LengthExceeds(result.data, MAX_RESPONSE_BYTES)) {
+    throw new RangeError(`Response body exceeds ${MAX_RESPONSE_BYTES} bytes`);
+  }
   if (operation.jsonOrTextStatuses?.includes(status)) {
     const mediaType = result.response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
     if (!mediaType || !/^application\/(?:json|[^/\s]+\+json)$/.test(mediaType)) {
@@ -701,7 +690,6 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
       return { ...result, data: await readBoundedBody(result.response, MAX_RESPONSE_BYTES, "Response body", signal) };
     }
   }
-  if (operation.bodylessStatuses?.includes(status)) return { ...result, data: undefined };
   const textValues = operation.textSuccess?.[status];
   if (textValues !== undefined) {
     const data = result.data;
@@ -751,7 +739,7 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
     if (data === null) {
       if (!rootSpec.nullable) throw new TypeError(`${operationKey} expected a JSON ${rootSpec.type} (HTTP ${status})`);
     } else if (rootSpec.type === "object") {
-      if (typeof data !== "object" || Array.isArray(data)) {
+      if (typeof data !== "object" || Array.isArray(data) || data instanceof LosslessNumber) {
         throw new TypeError(`${operationKey} expected a JSON object (HTTP ${status})`);
       }
     } else if (rootSpec.type === "array") {
@@ -857,20 +845,13 @@ async function readBoundedBody(response: Response, maxBytes: number, label: stri
   const decoder = new TextDecoder();
   let bytes = 0;
   let text = "";
-  let onAbort: (() => void) | undefined;
-  const aborted = signal
-    ? new Promise<never>((_, reject) => {
-        onAbort = () => {
-          reject(signal.reason);
-          void reader.cancel(signal.reason).catch(() => {});
-        };
-        signal.addEventListener("abort", onAbort, { once: true });
-      })
-    : undefined;
+  const onAbort = () => {
+    void reader.cancel(signal?.reason).catch(() => {});
+  };
+  signal?.addEventListener("abort", onAbort, { once: true });
   try {
     for (;;) {
-      const step = reader.read();
-      const { done, value } = aborted ? await Promise.race([aborted, step]) : await step;
+      const { done, value } = await reader.read();
       if (signal?.aborted) throw signal.reason;
       if (done) return text + decoder.decode();
       bytes += value.byteLength;
@@ -882,7 +863,7 @@ async function readBoundedBody(response: Response, maxBytes: number, label: stri
       text += decoder.decode(value, { stream: true });
     }
   } finally {
-    if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+    signal?.removeEventListener("abort", onAbort);
     reader.releaseLock();
   }
 }
@@ -1017,7 +998,7 @@ function installBoundedTextAdapter(response: Response, signal?: () => AbortSigna
   return { response: proxy, restore };
 }
 
-type Fetcher = (request: Request) => Promise<Response>;
+type Fetcher = (request: Request, init?: RequestInit) => Promise<Response>;
 type TransportOptions = { fetch: Fetcher; throwOnError: false; parseAs: "stream" | "text"; signal?: AbortSignal };
 type RequestHook = (request: Request, options: TransportOptions) => Request | Promise<Request>;
 type RequestInterceptors = {
@@ -1688,9 +1669,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let clientDone = false;
   let invocationClosed = false;
   let selectedResponse: Response | undefined;
-  let effectiveSignal: AbortSignal | undefined;
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
+  const clonedBodies = new WeakSet<ReadableStream<Uint8Array>>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
   const adapt = (response: Response) => {
@@ -1823,7 +1804,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // interceptor may have wrapped an observed response's body lazily (e.g.
     // ReadableStream.from(tap(res.body))). Defer cancelling unlocked sources until the selected
     // body finishes, cancels, or errors.
-    if (selected && !fetchedResponses.has(selected) && selectedBody != null && !selected.bodyUsed) {
+    // A rewrapped clone still needs its sibling cancelled before its own cancel can settle.
+    if (selected && !fetchedResponses.has(selected) && selectedBody != null &&
+        !clonedBodies.has(selectedBody) && !selected.bodyUsed) {
       if (final && !deferredCancelAttached) {
         deferredCancelAttached = true;
         attachDeferredCancel(selected, selectedBody, discarded);
@@ -1843,18 +1826,42 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       value: () => {
         const cloned = origClone();
         fetchedResponses.add(cloned);
+        if (cloned.body) clonedBodies.add(cloned.body);
         hookClone(cloned);
         return cloned;
       },
     });
   };
+  const dispatchSignal = (signal: AbortSignal): AbortSignal => {
+    if (!invocationSignal || signal === invocationSignal) return signal;
+    if (!signal || invocationSignal.aborted) return invocationSignal;
+    if (signal.aborted) return signal;
+    if (typeof AbortSignal.any === "function") return AbortSignal.any([invocationSignal, signal]);
+
+    // Node 18 before 18.17 lacks AbortSignal.any.
+    const controller = new AbortController();
+    const abort = (event: Event) => controller.abort((event.target as AbortSignal).reason);
+    for (const source of [invocationSignal, signal]) {
+      source.addEventListener("abort", abort, { once: true, signal: controller.signal });
+      releases.push(() => {
+        if (selectedResponse?.ok && operation.streamStatuses?.includes(selectedResponse.status)) return;
+        source.removeEventListener("abort", abort);
+      });
+    }
+    return controller.signal;
+  };
   const dispatchFetch = async (request: Request, delegate: Fetcher, fetch: Fetcher) => {
-    if (request.signal) effectiveSignal = request.signal;
-    const response = await delegate(request);
+    const signal = dispatchSignal(request.signal);
+    // Custom clients can use a one-argument fetch. Keep client-fetch's intercepted
+    // Request identity intact by passing the signal through RequestInit there.
+    const response = await (signal === request.signal ? delegate(request)
+      : liveOptions === hooks ? delegate(new Request(request, { signal }))
+      : delegate(request, { signal }));
     if (invocationClosed) {
       cancelDiscardedBody(response);
       return response;
     }
+    effectiveSignal = signal;
     latestResponse = response;
     observedResponses.add(response);
     fetchedResponses.add(response);
@@ -1932,9 +1939,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const wrapFetch = (delegate: Fetcher): Fetcher => {
     // Interceptors can wrap a fetch value they read before replacing it. Only
     // the current value owns dispatch, so calling a saved value cannot recurse.
-    const wrapped: Fetcher = request => wrapped === selectedFetch
+    const wrapped: Fetcher = (request, init) => wrapped === selectedFetch
       ? dispatchFetch(request, delegate, wrapped)
-      : delegate(request);
+      : delegate(request, init);
     return wrapped;
   };
   const fetch = wrapFetch(fetcher);
@@ -1979,7 +1986,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     (timeoutId as { unref?: () => void }).unref?.();
     transport.signal = timeoutController.signal;
   }
-  effectiveSignal = transport.signal ?? (hooks.signal ?? undefined);
+  const invocationSignal: AbortSignal | undefined = transport.signal ?? hooks.signal ?? undefined;
+  let effectiveSignal = invocationSignal;
   return (async () => {
     try {
       const result = await call(client, transport);

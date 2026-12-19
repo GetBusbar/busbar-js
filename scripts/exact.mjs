@@ -201,13 +201,16 @@ export function exactOperations(specification) {
     for (const node of [...(item.parameters ?? []), ...(operation.parameters ?? [])]) {
       if (!["path", "query"].includes(node.in)) continue;
       if (node.in === "query" && node.name === "wait") {
+        // Audit documents its bounds in the description of the string parameter.
         waitQuery = node.schema?.type === "integer"
           ? {
               integer: true,
               ...(node.schema.minimum !== undefined ? { min: node.schema.minimum } : {}),
               ...(node.schema.maximum !== undefined ? { max: node.schema.maximum } : {}),
             }
-          : true;
+          : method === "get" && path === "/api/v1/admin/audit" && node.schema?.type === "string"
+            ? { min: 0, max: 30 }
+            : true;
       }
       const plan = exactPlan(exactUrlParameterSchema(method, path, node) ?? node.schema, specification);
       if (plan) (parameters[node.in] ??= { fields: {} }).fields[node.name] = plan;

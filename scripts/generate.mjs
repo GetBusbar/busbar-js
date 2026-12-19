@@ -51,6 +51,7 @@ async function generate(output) {
   const edits = [];
   const streamResponses = new Map();
   const requestUnions = new Map();
+  const instanceEditRequests = new Set();
   const errorImports = new Set();
   const sdkOptions = source.statements.find(statement => ts.isTypeAliasDeclaration(statement) && statement.name.text === "Options");
   assert(sdkOptions && ts.isIntersectionTypeNode(sdkOptions.type), "SDK options type shape changed");
@@ -135,7 +136,12 @@ async function generate(output) {
         assert(responseType?.endsWith("Response"), "SDK stream call must declare a response type");
         streamResponses.set(`${responseType}s`, exactOperation.streamStatuses);
       }
-      const acceptedOptions = streaming ? `Omit<${optionsType}, "parseAs"> & { parseAs?: "auto" | "stream" }` : optionsType;
+      let acceptedOptions = streaming ? `Omit<${optionsType}, "parseAs"> & { parseAs?: "auto" | "stream" }` : optionsType;
+      if (exactOperation.instanceEdit) {
+        const dataType = parameter.type.typeArguments[0].getText(source);
+        instanceEditRequests.add(dataType);
+        acceptedOptions += ` & InstanceEditOptions<${dataType}>`;
+      }
       const requiredFlag = '{ throwOnError: ThrowOnError }';
       edits.push({
         start: parameter.getStart(source), end: parameter.end,
@@ -197,6 +203,12 @@ async function generate(output) {
     chunks.push(text.slice(0, cursor));
     return chunks.reverse().join("");
   }
+  if (instanceEditRequests.size) {
+    edits.push({ start: sdkOptions.end, end: sdkOptions.end, text: `
+
+// Distribute over request modes since Options uses Omit. An explicit client can supply either header.
+type InstanceEditOptions<T> = { client: Client } | (T extends unknown ? Omit<T, "url"> : never);` });
+  }
   writeFileSync(sdkPath, applyEdits(text, edits));
 
   const typesPath = join(output, "types.gen.ts");
@@ -209,11 +221,24 @@ async function generate(output) {
   for (const [name, schema] of Object.entries(schemas)) {
     addExclusiveProperties(aliases.get(name), schema, name);
   }
+  if (instanceEditRequests.size) {
+    const start = typesText.indexOf("\n") + 1;
+    typeEdits.push({ start, end: start, text: `
+type WithInstanceEditHeaders<T extends { body: unknown }, Body = T["body"]> =
+    Body extends { instance_edit: unknown }
+        ? T & { body: Body; headers: { 'If-Match': string; 'Idempotency-Key': string } }
+        : T & { body: Body };
+` });
+  }
   for (const [name, schema] of requestUnions) {
     const type = aliases.get(name);
     assert(type && ts.isTypeLiteralNode(type), `missing request type ${name}`);
     const bodyMember = type.members.find(member => member.name?.getText(typesSource) === "body");
     addExclusiveProperties(bodyMember?.type, schema, name);
+    if (instanceEditRequests.has(name)) {
+      typeEdits.push({ start: type.getStart(typesSource), end: type.getStart(typesSource), text: "WithInstanceEditHeaders<" });
+      typeEdits.push({ start: type.end, end: type.end, text: ">" });
+    }
   }
   for (const recordsType of ["GetApiV1AdminRecordsData", "GetApiV1AdminRecordsStreamData"]) {
     const type = aliases.get(recordsType);
@@ -310,28 +335,7 @@ type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
     // TypeScript can express the prefix; the server validates the loaded plane name.
     typeEdits.push({ start, end: start, text: "\n    [key: `allowed_${string}`]: Array<string> | null | undefined;" });
   }
-  let finalTypesText = applyEdits(typesText, typeEdits);
-  const tsAfter = ts.createSourceFile("types.gen.ts", finalTypesText, ts.ScriptTarget.Latest, true);
-  const editAlias = tsAfter.statements.find(s => ts.isTypeAliasDeclaration(s) && s.name.text === "PutApiV1AdminConfigSettingsData");
-  if (editAlias && ts.isTypeLiteralNode(editAlias.type)) {
-    const bodyMember = editAlias.type.members.find(m => m.name?.getText(tsAfter) === "body");
-    const headersMember = editAlias.type.members.find(m => m.name?.getText(tsAfter) === "headers");
-    if (bodyMember?.type && ts.isUnionTypeNode(bodyMember.type) && headersMember) {
-      const editIdx = bodyMember.type.types.findIndex(arm => arm.getText(tsAfter).includes("instance_edit"));
-      if (editIdx !== -1) {
-        const otherArms = bodyMember.type.types.filter((_, i) => i !== editIdx).map(a => a.getText(tsAfter)).join(" | ");
-        const editArm = bodyMember.type.types[editIdx].getText(tsAfter);
-        const otherFields = editAlias.type.members.filter(m => m !== bodyMember).map(m => m.getText(tsAfter)).join("\n    ");
-        const editOtherFields = editAlias.type.members.filter(m => m !== bodyMember && m !== headersMember).map(m => m.getText(tsAfter)).join("\n    ");
-        finalTypesText = applyEdits(finalTypesText, [{
-          start: editAlias.type.getStart(tsAfter),
-          end: editAlias.type.end,
-          text: `{\n    body: ${otherArms};\n    ${otherFields}\n} | {\n    body: ${editArm};\n    headers: {\n        'If-Match': string;\n        'Idempotency-Key': string;\n    };\n    ${editOtherFields}\n}`,
-        }]);
-      }
-    }
-  }
-  writeFileSync(typesPath, finalTypesText);
+  writeFileSync(typesPath, applyEdits(typesText, typeEdits));
   for (const name of ["headers", "counts", "exact"]) {
     const template = readFileSync(new URL(`../runtime/${name}.ts`, import.meta.url), "utf8");
     writeFileSync(join(output, `runtime-${name}.gen.ts`),
