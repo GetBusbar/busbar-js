@@ -2493,6 +2493,25 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const hookClone = (res: Response) => {
     if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
+    const ownClone = Reflect.getOwnPropertyDescriptor(res, "clone");
+    if (ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone) {
+      // Only the native receiver can expose this exact, immutable function and
+      // still pass the Response brand check. Let the body change detect clones.
+      if (operation.streamStatuses?.length && res.body) {
+        watchBodyUnlock(res.body);
+        // A clone swaps in a fresh tee branch. Watch it before an interceptor
+        // can lock it, without replacing a custom body accessor.
+        const getBody = Object.getOwnPropertyDescriptor(Response.prototype, "body")?.get;
+        if (getBody && Object.isExtensible(res) && !Object.hasOwn(res, "body") && Object.getPrototypeOf(res) === Response.prototype) {
+          Object.defineProperty(res, "body", { configurable: true, get() {
+            const branch = getBody.call(this);
+            if (branch) watchBodyUnlock(branch);
+            return branch;
+          } });
+        }
+      }
+      return;
+    }
     const protectedClone = !canHook(res, "clone");
     let target = res;
     // Interceptors can lock a body before selection and release it well
