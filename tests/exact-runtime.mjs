@@ -2941,6 +2941,27 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("returning a fixed native clone cancels the unread original during live SSE", async () => {
+    let cancelled = false;
+    const fetched = new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(42)); },
+      cancel() { cancelled = true; },
+    }), { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => res.clone());
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const reader = data.getReader();
+    try {
+      assert.deepEqual(await reader.read(), { value: Uint8Array.of(42), done: false });
+      assert.equal(fetched.bodyUsed, true);
+      assert.equal(cancelled, false);
+    } finally {
+      await reader.cancel();
+    }
+    assert.equal(cancelled, true);
+  });
+
   for (const restriction of ["non-extensible", "fixed native clone"]) {
     test(`a lazy wrapper can read the original branch after cloning (${restriction})`, async () => {
       const event = "data: still here\n\n";
