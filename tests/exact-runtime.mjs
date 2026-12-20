@@ -2936,6 +2936,31 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     await pending;
   });
 
+  for (const source of ["fetched", "intermediate"]) {
+    test(`a non-extensible ${source} body is cancelled when the interceptor releases its reader`, async () => {
+      let reader;
+      let cancelled = 0;
+      const body = Object.preventExtensions(new ReadableStream({
+        cancel() { cancelled++; },
+      }));
+      const client = clientFor(async () => new Response(source === "fetched" ? body : "original"));
+      if (source === "intermediate") client.interceptors.response.use(() => new Response(body));
+      client.interceptors.response.use(res => {
+        reader = res.body.getReader();
+        return new Response("replacement");
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(body.locked, true);
+      assert.equal(cancelled, 0);
+      reader.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(body.locked, false);
+      assert.equal(cancelled, 1);
+    });
+  }
+
   test("an eager values iterator releases its source after wrapper cancellation settles", async () => {
     let iterator;
     let cancelled = false;
@@ -3356,6 +3381,67 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(data.locked, false);
     assert.equal(dest.locked, false);
   });
+
+  test("pipeTo drains a synchronous sink refill before the next pull errors the source", async () => {
+    const failure = new Error("pull after write failed");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        source = controller;
+        controller.enqueue(Uint8Array.of(1));
+        controller.enqueue(Uint8Array.of(2));
+      },
+      pull(controller) { controller.error(failure); },
+    }, { highWaterMark: 2 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) {
+        events.push(...chunk);
+        if (chunk[0] === 1) source.enqueue(Uint8Array.of(3));
+      },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 3 });
+    await Promise.resolve(); // Start the sink before the first write.
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, 3, failure]);
+  });
+
+  for (const callback of ["size", "write"]) {
+    test(`pipeTo exposes dequeued capacity to a live sink ${callback}() callback`, async () => {
+      const bytes = [];
+      let source, capacity;
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) {
+          source = controller;
+          controller.enqueue(Uint8Array.of(1));
+        },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const refill = () => {
+        capacity = source.desiredSize;
+        if (capacity > 0) source.enqueue(Uint8Array.of(2));
+        source.close();
+      };
+      const dest = new WritableStream({
+        write(chunk) {
+          bytes.push(...chunk);
+          if (callback === "write" && chunk[0] === 1) refill();
+        },
+      }, {
+        size(chunk) {
+          if (callback === "size" && chunk[0] === 1) refill();
+          return 1;
+        },
+      });
+      await Promise.resolve();
+      await data.pipeTo(dest);
+      assert.equal(capacity, 1);
+      assert.deepEqual(bytes, [1, 2]);
+    });
+  }
 
   test("pipeTo drains a refilled queue before the next pull errors the source", async () => {
     const failure = new Error("second pull failed");
@@ -3794,6 +3880,39 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     await pending;
     assert.equal(response.bodyUsed, true);
   });
+
+  for (const method of ["clone", "cancel", "tee"]) {
+    test(`an extensible replacement with non-configurable ${method} tracks cancellation`, async () => {
+      let cancelled;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel(reasons) { cancelled = reasons; },
+      })));
+      client.interceptors.response.use(res => {
+        const upstream = res.clone();
+        const body = new ReadableStream({
+          cancel(reason) { return upstream.body.cancel(reason); },
+        }, { highWaterMark: 0 });
+        const replacement = new Response(body, res);
+        const owner = method === "clone" ? replacement : body;
+        Object.defineProperty(owner, method, { value: owner[method] });
+        assert.equal(Object.isExtensible(owner), true);
+        return replacement;
+      });
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(data, response.body);
+      const clone = method === "clone" ? response.clone() : undefined;
+      const [left, right] = method === "tee" ? data.tee() : [response.body, clone?.body];
+      const first = left.cancel("first");
+      if (right) {
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(cancelled, undefined);
+      }
+      const second = right?.cancel("second");
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(cancelled, [undefined, right ? ["first", "second"] : "first"]);
+      await Promise.all([first, second]);
+    });
+  }
 
   test("a non-extensible replacement Response tracks cancellation of both cloned branches", async () => {
     let cancelled;
