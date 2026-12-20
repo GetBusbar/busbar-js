@@ -2944,6 +2944,46 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("a frozen byte clone stops buffering the original after an interceptor samples it", async () => {
+    let value = 0;
+    let cancelled = false;
+    const fetched = new Response(new ReadableStream({
+      type: "bytes",
+      pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+      cancel() { cancelled = true; },
+    }), { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(async res => {
+      const selected = res.clone();
+      const sample = res.body.getReader();
+      try {
+        assert.deepEqual(await sample.read(), { value: Uint8Array.of(1), done: false });
+      } finally {
+        sample.releaseLock();
+      }
+      return selected;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const selected = data.getReader();
+    try {
+      for (const n of [1, 2, 3]) {
+        assert.deepEqual(await selected.read(), { value: Uint8Array.of(n), done: false });
+      }
+      assert.equal(cancelled, false);
+      const discarded = fetched.body.getReader();
+      try {
+        assert.equal((await discarded.read()).done, true);
+      } finally {
+        discarded.releaseLock();
+      }
+    } finally {
+      await Promise.all([selected.cancel(), fetched.body.cancel()]);
+    }
+    assert.equal(cancelled, true);
+  });
+
   test("a frozen byte clone discards the original when its reader releases after the first pull", async () => {
     let original;
     let cancelled = false;
