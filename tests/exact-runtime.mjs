@@ -2839,6 +2839,53 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       assert.equal(parsed.searchParams.get("attr.p%20q"), "v%204");
       assert.equal(parsed.searchParams.get("attr.plain"), "ok");
 
+      // Object-form querySerializer options (client-level and per-call) still percent-encode keys once.
+      for (const [optLabel, makeCall] of [
+        [
+          "client-level options",
+          () => {
+            const optClient = createClient(createConfig({
+              baseUrl: "https://admin.example",
+              querySerializer: { allowReserved: false },
+              fetch: async (request) => {
+                seenUrls.push(request.url);
+                return makeResponse();
+              },
+            }));
+            return call(optClient);
+          },
+        ],
+        [
+          "per-call options",
+          () => call(defaultClient, { querySerializer: { allowReserved: false } }),
+        ],
+      ]) {
+        const before = seenUrls.length;
+        const optRes = await makeCall();
+        if (label === "getApiV1AdminRecordsStream") await optRes.data.cancel();
+        assert.equal(seenUrls.length, before + 1);
+        const optParsed = new URL(seenUrls[before]);
+        assert.equal(
+          optParsed.search,
+          "?from_ms=9007199254740993&attr.a%2Bb=v%2B1&attr.x%26y%3Dz=v%262%3D3&attr.p%2520q=v%25204&attr.plain=ok",
+          `${label} (${optLabel}) must encode dynamic query names once`,
+        );
+        assert.equal(optParsed.searchParams.get("attr.a+b"), "v+1");
+        assert.equal(optParsed.searchParams.get("attr.x&y=z"), "v&2=3");
+        assert.equal(optParsed.searchParams.get("attr.p%20q"), "v%204");
+      }
+
+      // Object-form querySerializer honors options such as allowReserved: true on values while still encoding names.
+      const reservedBefore = seenUrls.length;
+      const reservedRes = await call(defaultClient, { querySerializer: { allowReserved: true } });
+      if (label === "getApiV1AdminRecordsStream") await reservedRes.data.cancel();
+      assert.equal(seenUrls.length, reservedBefore + 1);
+      const reservedUrl = new URL(seenUrls[reservedBefore]);
+      assert.ok(
+        reservedUrl.search.includes("attr.a%2Bb=v+1") && reservedUrl.search.includes("attr.x%26y%3Dz=v&2=3"),
+        `${label} with allowReserved:true must still encode parameter names while honoring allowReserved on values: ${reservedUrl.search}`,
+      );
+
       // Custom client-level querySerializer receives raw unencoded keys.
       let clientCustomKeys;
       const customClient = createClient(createConfig({
@@ -3007,6 +3054,248 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       assert.equal(decoder.decode(first.value), "first\n");
       await reader2.cancel();
       assert.equal(isOrigCancelled(), true);
+    }
+
+    // 8. Cancelling a lazy wrapper that forwards cancel() to a cloned response does not deadlock.
+    for (const mode of ["stream.cancel", "reader.cancel", "for-await-break", "pipeThrough.cancel", "pipeTo-dest-error", "pipeTo-signal-abort", "tee-branches-cancel"]) {
+      let origController;
+      let origCancelled = false;
+      const origSource = new ReadableStream({
+        start(controller) {
+          origController = controller;
+          controller.enqueue(new TextEncoder().encode("event-1\n"));
+        },
+        cancel() { origCancelled = true; },
+      });
+      const cloneWrapClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(origSource, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      }));
+      cloneWrapClient.interceptors.response.use(res => {
+        const cloned = res.clone();
+        let inner;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            inner ??= cloned.body.getReader();
+            const step = await inner.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) {
+            return inner ? inner.cancel(reason) : cloned.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 }), cloned);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client: cloneWrapClient, throwOnError: true });
+      const deadline = setTimeout(() => {
+        try { origController.close(); } catch {}
+      }, 1500);
+      let raceTimer;
+      try {
+        const raced = Promise.race([
+          (async () => {
+            if (mode === "stream.cancel") {
+              await data.cancel();
+            } else if (mode === "reader.cancel") {
+              const reader = data.getReader();
+              await reader.cancel();
+            } else if (mode === "for-await-break") {
+              for await (const _chunk of data) break;
+            } else if (mode === "pipeThrough.cancel") {
+              const piped = data.pipeThrough(new TransformStream());
+              await piped.cancel();
+              await new Promise(resolve => setTimeout(resolve, 0));
+            } else if (mode === "pipeTo-dest-error") {
+              const failing = new WritableStream({ write() { throw new Error("dest boom"); } });
+              await assert.rejects(data.pipeTo(failing), /dest boom/);
+            } else if (mode === "pipeTo-signal-abort") {
+              const ac = new AbortController();
+              ac.abort(new Error("aborted pipe"));
+              const okDest = new WritableStream({ write() {} });
+              await assert.rejects(data.pipeTo(okDest, { signal: ac.signal }), /aborted pipe/);
+            } else if (mode === "tee-branches-cancel") {
+              const [a, b] = data.tee();
+              const cancelA = a.cancel();
+              await Promise.resolve();
+              assert.equal(origCancelled, false, "cancelling one tee branch must not cancel original before sibling finishes");
+              await Promise.all([cancelA, b.cancel()]);
+            }
+            return "completed";
+          })(),
+          new Promise((_, reject) => {
+            raceTimer = setTimeout(() => reject(new Error(`deadlocked on ${mode}`)), 1000);
+          }),
+        ]);
+        assert.equal(await raced, "completed");
+        assert.equal(origCancelled, true, `${mode} must cancel original stream without deadlocking`);
+      } finally {
+        clearTimeout(deadline);
+        clearTimeout(raceTimer);
+      }
+    }
+
+    // 9. Releasing a reader immediately after a completed read (or on an already-closed/errored replacement stream)
+    // still cancels the discarded live original response, while releasing on a live readable stream keeps it open.
+    {
+      const makeClosedReplacementCall = async (makeReplacementBody) => {
+        let origCancelled = false;
+        const origSource = new ReadableStream({
+          cancel() { origCancelled = true; },
+        });
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(origSource, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+        }));
+        client.interceptors.response.use(() => new Response(makeReplacementBody(), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }));
+        const result = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        return { stream: result.data, isOrigCancelled: () => origCancelled };
+      };
+
+      // 9a. Immediate releaseLock() right after starting read() on already-closed stream.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({ start(c) { c.close(); } }),
+        );
+        const reader = stream.getReader();
+        const readPromise = reader.read();
+        reader.releaseLock();
+        const step = await readPromise;
+        assert.equal(step.done, true);
+        assert.equal(isOrigCancelled(), true, "immediate releaseLock after closed read must cancel original");
+      }
+
+      // 9b. releaseLock() without read() on already-closed stream.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({ start(c) { c.close(); } }),
+        );
+        const reader = stream.getReader();
+        reader.releaseLock();
+        assert.equal(isOrigCancelled(), true, "releaseLock on already-closed stream must cancel original");
+      }
+
+      // 9c. releaseLock() immediately after draining the final queued chunk of a closed stream.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({
+            start(c) {
+              c.enqueue(new TextEncoder().encode("only\n"));
+              c.close();
+            },
+          }),
+        );
+        const reader = stream.getReader();
+        const step = await reader.read();
+        assert.equal(step.done, false);
+        assert.equal(decoder.decode(step.value), "only\n");
+        reader.releaseLock();
+        assert.equal(isOrigCancelled(), true, "releaseLock after final chunk of closed stream must cancel original");
+      }
+
+      // 9d. releaseLock() on already-errored stream cancels original.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({ start(c) { c.error(new Error("already failed")); } }),
+        );
+        const reader = stream.getReader();
+        reader.closed.catch(() => {});
+        reader.releaseLock();
+        assert.equal(isOrigCancelled(), true, "releaseLock on already-errored stream must cancel original");
+      }
+
+      // 9e. Synchronous releaseLock() -> getReader() on a live readable stream neither locks nor cancels original.
+      {
+        const { stream, isOrigCancelled } = await makeLazyStreamCall();
+        const r1 = stream.getReader();
+        r1.releaseLock();
+        const r2 = stream.getReader();
+        assert.equal(isOrigCancelled(), false, "releasing reader on live stream must not cancel original");
+        const first = await r2.read();
+        assert.equal(first.done, false);
+        assert.equal(decoder.decode(first.value), "first\n");
+        await r2.cancel();
+        assert.equal(isOrigCancelled(), true);
+      }
+    }
+
+    // 10. pipeThrough(ts, { preventCancel: true }) cancels discarded original once the internal pipe settles on drain,
+    // preserves original on early cancel of output, and cancels original if source errors.
+    {
+      // 10a. Drain via getReader() and via Response.text().
+      for (const drainMode of ["getReader", "responseText"]) {
+        let origCancelled = false;
+        const origSource = new ReadableStream({
+          cancel() { origCancelled = true; },
+        });
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(origSource, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+        }));
+        client.interceptors.response.use(() => new Response("data: ok\n\n", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }));
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        const piped = data.pipeThrough(new TransformStream(), { preventCancel: true });
+        if (drainMode === "getReader") {
+          const reader = piped.getReader();
+          const chunks = [];
+          for (;;) {
+            const step = await reader.read();
+            if (step.done) break;
+            chunks.push(decoder.decode(step.value));
+          }
+          assert.equal(chunks.join(""), "data: ok\n\n");
+        } else {
+          assert.equal(await new Response(piped).text(), "data: ok\n\n");
+        }
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(origCancelled, true, `draining pipeThrough({ preventCancel: true }) via ${drainMode} must cancel original`);
+      }
+
+      // 10b. Early cancel of pipeThrough({ preventCancel: true }) preserves unread source and original.
+      {
+        const { stream, isOrigCancelled } = await makeLazyStreamCall();
+        const piped = stream.pipeThrough(
+          new TransformStream(undefined, { highWaterMark: 1 }, { highWaterMark: 0 }),
+          { preventCancel: true },
+        );
+        const pipedReader = piped.getReader();
+        const first = await pipedReader.read();
+        assert.equal(first.done, false);
+        assert.equal(decoder.decode(first.value), "first\n");
+        await pipedReader.cancel();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(isOrigCancelled(), false, "cancelling pipeThrough({ preventCancel: true }) output must preserve original");
+        assert.equal(stream.locked, false);
+        const reader = stream.getReader();
+        const step = await reader.read();
+        assert.equal(step.done, false);
+        assert.equal(decoder.decode(step.value), "second\n");
+        await reader.cancel();
+        assert.equal(isOrigCancelled(), true);
+      }
+
+      // 10c. Source error during pipeThrough({ preventCancel: true }) cancels discarded original.
+      {
+        const { stream, isOrigCancelled } = await makeLazyStreamCall({ failSource: true });
+        const piped = stream.pipeThrough(new TransformStream(), { preventCancel: true });
+        await assert.rejects(piped.getReader().read(), /source boom/);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        assert.equal(isOrigCancelled(), true, "errored source in pipeThrough({ preventCancel: true }) must cancel original");
+      }
     }
   });
 }

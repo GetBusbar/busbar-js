@@ -1,5 +1,5 @@
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
-import { createConfig, jsonBodySerializer } from "@hey-api/client-fetch";
+import { createClient, createConfig, jsonBodySerializer } from "@hey-api/client-fetch";
 import type { Config, RequestResult } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 import { normalizeHeaders } from "./runtime-headers.gen";
@@ -12,6 +12,7 @@ const _URL_FIELDS = ["path", "query"] as const;
 const _standardBodySerializerSource = Function.prototype.toString.call(jsonBodySerializer.bodySerializer);
 const _defaultQuerySerializer = createConfig().querySerializer as (query: Record<string, unknown>) => string;
 const _standardQuerySerializerSource = Function.prototype.toString.call(_defaultQuerySerializer);
+const _buildUrl = createClient().buildUrl;
 
 export type ExactInteger = string;
 export interface ExactPlan {
@@ -613,11 +614,17 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   if (result.query && typeof result.query === "object") {
     const serializer = config.querySerializer;
     // CJS and ESM copies of the pinned client have distinct function identities.
-    const standard = serializer === undefined
+    const isStandardFn = serializer === undefined
       || serializer === _defaultQuerySerializer
       || (typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardQuerySerializerSource);
-    if (standard) {
-      const baseSerializer = typeof serializer === "function" ? serializer : _defaultQuerySerializer;
+    const isOptionsObject = typeof serializer === "object" && serializer !== null;
+    if (isStandardFn || isOptionsObject) {
+      const baseSerializer: (query: Record<string, unknown>) => string = isOptionsObject
+        ? (query) => {
+          const built = _buildUrl({ url: "/", query, querySerializer: serializer });
+          return built.startsWith("/?") ? built.slice(2) : "";
+        }
+        : (typeof serializer === "function" ? serializer : _defaultQuerySerializer);
       result.querySerializer = (query: Record<string, unknown>) => {
         if (!query || typeof query !== "object") return baseSerializer(query);
         const encoded: Record<string, unknown> = Object.create(null);
@@ -1722,24 +1729,70 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       void body.cancel().catch(() => {});
     }
   };
+  const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
+    if (!Object.isExtensible(target)) return;
+    const desc = Object.getOwnPropertyDescriptor(target, key);
+    if (desc && !desc.configurable) return;
+    Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
+  };
+  const hookedCloneStreams = new WeakSet<ReadableStream<Uint8Array>>();
+  let onCloneBranchCancel: ((branch: ReadableStream<Uint8Array>) => void) | undefined;
+  const hookCloneStream = (branch: ReadableStream<Uint8Array>) => {
+    if (hookedCloneStreams.has(branch)) return;
+    hookedCloneStreams.add(branch);
+    const origCancel = branch.cancel.bind(branch);
+    const origGetReader = branch.getReader.bind(branch);
+    defineSafe(branch, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => {
+      const wasLocked = branch.locked;
+      const promise = origCancel(...args);
+      if (!wasLocked) onCloneBranchCancel?.(branch);
+      return promise;
+    });
+    defineSafe(branch, "getReader", (...args: any[]) => {
+      const reader: any = (origGetReader as any)(...args);
+      const origReaderCancel = reader.cancel.bind(reader);
+      const origReleaseLock = typeof reader.releaseLock === "function" ? reader.releaseLock.bind(reader) : undefined;
+      let released = false;
+      if (origReleaseLock) {
+        reader.releaseLock = () => {
+          released = true;
+          return origReleaseLock();
+        };
+      }
+      reader.cancel = (...cArgs: any[]) => {
+        const wasReleased = released;
+        const promise = origReaderCancel(...cArgs);
+        if (!wasReleased) onCloneBranchCancel?.(branch);
+        return promise;
+      };
+      return reader;
+    });
+  };
   let deferredCancelAttached = false;
   const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
     let remaining = 1;
     let done = false;
+    let activeCancellingPipes = 0;
     const origGetReaders = new WeakMap<ReadableStream<any>, () => ReadableStreamDefaultReader<any>>();
     const finishOne = () => {
       if (done) return;
       if (--remaining > 0) return;
       done = true;
+      onCloneBranchCancel = undefined;
       for (const response of discarded) cancelDiscardedBody(response);
     };
-    const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
-      if (!Object.isExtensible(target)) return;
-      const desc = Object.getOwnPropertyDescriptor(target, key);
-      if (desc && !desc.configurable) return;
-      Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
+    onCloneBranchCancel = (branch: ReadableStream<Uint8Array>) => {
+      if (done || activeCancellingPipes <= 0) return;
+      const source = cloneSources.get(branch);
+      if (!source) return;
+      for (const response of discarded) {
+        const body = response.body;
+        if (body && body !== branch && cloneSources.get(body) === source) {
+          cancelDiscardedBody(response);
+        }
+      }
     };
-    const isStreamTerminated = async (s: ReadableStream<any>): Promise<boolean> => {
+    const isStreamTerminated = (s: ReadableStream<any>): boolean => {
       if (s.locked) return false;
       const getReader = origGetReaders.get(s) ?? s.getReader.bind(s);
       let reader: ReadableStreamDefaultReader<any>;
@@ -1748,17 +1801,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       } catch {
         return false;
       }
-      let terminated = false;
-      let released = false;
-      reader.closed.then(
-        () => { if (!released) terminated = true; },
-        () => { if (!released) terminated = true; },
-      );
-      await Promise.resolve();
-      released = true;
+      // Per WHATWG Streams ReadableStreamReaderGenericRelease, releaseLock() rejects the
+      // existing closed promise in place when the stream is still "readable", and replaces it
+      // with a new promise when the stream is already "closed" or "errored".
+      const prevClosed = reader.closed;
+      prevClosed?.catch?.(() => {});
       try { reader.releaseLock(); } catch {}
-      reader.closed.catch(() => {});
-      return terminated;
+      const nextClosed = reader.closed;
+      nextClosed?.catch?.(() => {});
+      return Boolean(prevClosed && nextClosed !== prevClosed);
     };
     const hookBranch = (res: Response | undefined, target: ReadableStream<any> | null) => {
       let branchDone = false;
@@ -1787,34 +1838,56 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             if (iterDone) return next(...args);
             return next(...args).then(
               (res: any) => { if (res?.done) { iterDone = true; onFinish(); } return res; },
-              async (err: any) => {
+              (err: any) => {
                 iterDone = true;
-                if (await isStreamTerminated(s)) onFinish();
+                if (isStreamTerminated(s)) onFinish();
                 throw err;
               },
             );
           };
           if (ret) iter.return = (...args: any[]) => {
-            if (iterDone || preventCancel) { iterDone = true; return ret(...args); }
+            if (iterDone || preventCancel) {
+              iterDone = true;
+              const promise = ret(...args);
+              if (preventCancel) {
+                void Promise.resolve(promise).then(
+                  () => { if (isStreamTerminated(s)) onFinish(); },
+                  () => { if (isStreamTerminated(s)) onFinish(); },
+                );
+              }
+              return promise;
+            }
             iterDone = true;
-            return ret(...args).finally(onFinish);
+            const promise = ret(...args);
+            onFinish();
+            return promise;
           };
           if (thr) iter.throw = (...args: any[]) => {
-            if (iterDone || preventCancel) { iterDone = true; return thr(...args); }
+            if (iterDone || preventCancel) {
+              iterDone = true;
+              const promise = thr(...args);
+              if (preventCancel) {
+                void Promise.resolve(promise).then(
+                  () => { if (isStreamTerminated(s)) onFinish(); },
+                  () => { if (isStreamTerminated(s)) onFinish(); },
+                );
+              }
+              return promise;
+            }
             iterDone = true;
-            return thr(...args).finally(onFinish);
+            const promise = thr(...args);
+            onFinish();
+            return promise;
           };
           return iter;
         };
         defineSafe(s, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => {
           const wasLocked = s.locked;
-          return origCancel(...args).then(
-            (value) => { onFinish(); return value; },
-            async (err) => {
-              if (!wasLocked && await isStreamTerminated(s)) onFinish();
-              throw err;
-            },
-          );
+          const promise = origCancel(...args);
+          // Cancel synchronously closes an unlocked stream; trigger deferred cleanup immediately
+          // so wrappers forwarding cancel() to a cloned sibling do not deadlock waiting on it.
+          if (!wasLocked) onFinish();
+          return promise;
         });
         defineSafe(s, "getReader", (...args: any[]) => {
           const reader: any = (origGetReader as any)(...args);
@@ -1824,8 +1897,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           let released = false;
           if (origReleaseLock) {
             reader.releaseLock = () => {
+              const prevClosed = reader.closed;
               released = true;
-              return origReleaseLock();
+              const ret = origReleaseLock();
+              if (prevClosed && reader.closed !== prevClosed) onFinish();
+              return ret;
             };
           }
           if (reader.closed && typeof reader.closed.then === "function") {
@@ -1835,34 +1911,141 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             );
           }
           reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
-            (res: any) => { if (!released && res?.done) onFinish(); return res; },
+            (res: any) => { if (res?.done) onFinish(); return res; },
             (err: any) => { if (!released && !reader.closed) onFinish(); throw err; },
           );
           reader.cancel = (...cArgs: any[]) => {
             const wasReleased = released;
-            return origReaderCancel(...cArgs).then(
-              (value: any) => { if (!wasReleased) onFinish(); return value; },
-              (err: any) => { if (!wasReleased) onFinish(); throw err; },
-            );
+            const promise = origReaderCancel(...cArgs);
+            if (!wasReleased) onFinish();
+            return promise;
           };
           return reader;
         });
         defineSafe(s, "pipeTo", (...args: Parameters<ReadableStream["pipeTo"]>) => {
           const wasLocked = s.locked;
-          return origPipeTo(...args).then(
-            (value) => { onFinish(); return value; },
-            async (err) => {
-              if (!wasLocked && await isStreamTerminated(s)) onFinish();
+          const dest = args[0];
+          const opts = args[1];
+          const hasOpts = opts !== null && typeof opts === "object";
+          const preventCancel = Boolean(hasOpts && opts.preventCancel);
+          const signal = hasOpts ? opts.signal : undefined;
+          const validPipe = !wasLocked
+            && dest instanceof WritableStream
+            && !dest.locked
+            && (signal === undefined || signal instanceof AbortSignal);
+          const trackCancel = validPipe && !preventCancel;
+          if (trackCancel) activeCancellingPipes++;
+          const onAbort = trackCancel && signal instanceof AbortSignal ? () => { onFinish(); } : undefined;
+          if (onAbort && signal && !signal.aborted) {
+            signal.addEventListener("abort", onAbort, { once: true });
+          }
+          let settled = false;
+          const cleanup = () => {
+            if (settled) return;
+            settled = true;
+            if (trackCancel) activeCancellingPipes--;
+            if (onAbort && signal) signal.removeEventListener("abort", onAbort);
+          };
+          let promise: Promise<void>;
+          try {
+            promise = origPipeTo(...args);
+          } catch (err) {
+            cleanup();
+            throw err;
+          }
+          if (onAbort && signal?.aborted) onFinish();
+          return promise.then(
+            (value) => { cleanup(); onFinish(); return value; },
+            (err) => {
+              cleanup();
+              if (!wasLocked && isStreamTerminated(s)) onFinish();
               throw err;
             },
           );
         });
         defineSafe(s, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
-          const next = origPipeThrough(...args);
-          const preventCancel = Boolean(args[1]?.preventCancel);
-          hookStream(next, preventCancel ? () => {
-            void isStreamTerminated(s).then(terminated => { if (terminated) onFinish(); });
-          } : onFinish, !preventCancel && ownsBranch);
+          const transform = args[0];
+          const opts = args[1];
+          const hasTransformObj = transform !== null && typeof transform === "object";
+          const writable = hasTransformObj ? (transform as any).writable : undefined;
+          const readable = hasTransformObj ? (transform as any).readable : undefined;
+          const preventCancel = Boolean(opts !== null && typeof opts === "object" && opts.preventCancel);
+          let pipeOpts: StreamPipeOptions | undefined;
+          let canUsePipeTo = !s.locked
+            && writable instanceof WritableStream
+            && !writable.locked
+            && readable instanceof ReadableStream;
+          if (canUsePipeTo && opts !== undefined) {
+            if (opts === null || typeof opts !== "object") {
+              canUsePipeTo = false;
+            } else {
+              const signal = opts.signal;
+              if (signal !== undefined && !(signal instanceof AbortSignal)) {
+                canUsePipeTo = false;
+              } else {
+                pipeOpts = {
+                  preventClose: Boolean(opts.preventClose),
+                  preventAbort: Boolean(opts.preventAbort),
+                  preventCancel,
+                  ...(signal !== undefined ? { signal } : {}),
+                };
+              }
+            }
+          }
+          if (canUsePipeTo) {
+            const trackCancel = !preventCancel;
+            if (trackCancel) activeCancellingPipes++;
+            const signal = pipeOpts?.signal;
+            const onAbort = trackCancel && signal ? () => { onFinish(); } : undefined;
+            if (onAbort && signal && !signal.aborted) {
+              signal.addEventListener("abort", onAbort, { once: true });
+            }
+            let settled = false;
+            const cleanup = () => {
+              if (settled) return;
+              settled = true;
+              if (trackCancel) activeCancellingPipes--;
+              if (onAbort && signal) signal.removeEventListener("abort", onAbort);
+            };
+            let pipePromise: Promise<void>;
+            try {
+              pipePromise = origPipeTo(writable, pipeOpts);
+            } catch (err) {
+              cleanup();
+              throw err;
+            }
+            if (onAbort && signal?.aborted) onFinish();
+            pipePromise.then(
+              () => { cleanup(); onFinish(); },
+              () => {
+                cleanup();
+                if (isStreamTerminated(s)) onFinish();
+              },
+            );
+            if (!preventCancel) {
+              hookStream(readable, onFinish, ownsBranch);
+            }
+            return readable;
+          }
+          const next = hasTransformObj
+            ? origPipeThrough({ writable, readable } as any, ...args.slice(1) as [StreamPipeOptions?])
+            : origPipeThrough(...args);
+          if (preventCancel) {
+            const checkAfterUnlock = (attempts = 0) => {
+              if (!s.locked) {
+                if (isStreamTerminated(s)) onFinish();
+                return;
+              }
+              if (attempts < 16) queueMicrotask(() => checkAfterUnlock(attempts + 1));
+              else {
+                const timer = setTimeout(() => { if (!s.locked && isStreamTerminated(s)) onFinish(); }, 0);
+                (timer as { unref?: () => void }).unref?.();
+              }
+            };
+            hookStream(next, () => checkAfterUnlock(), false);
+          } else {
+            hookStream(next, onFinish, ownsBranch);
+          }
           return next;
         });
         defineSafe(s, "tee", () => {
@@ -1888,8 +2071,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             const orig = r[method].bind(res);
             defineSafe(res, method, (...args: any[]) => Promise.resolve(orig(...args)).then(
               (value) => { finish(); return value; },
-              async (err) => {
-                if (!currentStream || await isStreamTerminated(currentStream)) finish();
+              (err) => {
+                if (!currentStream || isStreamTerminated(currentStream)) finish();
                 throw err;
               },
             ));
@@ -1957,8 +2140,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         const source = (res.body && cloneSources.get(res.body)) ?? res;
         const cloned = origClone();
         // clone() replaces the original body with the other branch of the tee.
-        if (res.body) cloneSources.set(res.body, source);
-        if (cloned.body) cloneSources.set(cloned.body, source);
+        if (res.body) {
+          cloneSources.set(res.body, source);
+          hookCloneStream(res.body);
+        }
+        if (cloned.body) {
+          cloneSources.set(cloned.body, source);
+          hookCloneStream(cloned.body);
+        }
         hookClone(cloned);
         return cloned;
       },
