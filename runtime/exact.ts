@@ -1700,13 +1700,21 @@ function destinationClosing(stream: WritableStream<any>) {
     native?.inFlightCloseRequest?.promise !== undefined;
 }
 
+function readableNodeState(stream: ReadableStream<any>) {
+  const node = nodeStreamState(stream);
+  if (!node) return;
+  const bytes = typeof ReadableByteStreamController !== "undefined" &&
+    node.state.controller instanceof ReadableByteStreamController;
+  if (bytes || (typeof ReadableStreamDefaultController !== "undefined" &&
+      node.state.controller instanceof ReadableStreamDefaultController)) return { ...node, bytes };
+}
+
 // Register the read reaction before invoking a synchronous Node pull.
 // Otherwise a microtask scheduled by pull() can erase the rest of its
 // batch before the first fulfilled read reaches the pump.
 function readWithPendingPull(stream: ReadableStream<any>, reader: ReadableStreamDefaultReader<any>) {
-  const node = nodeStreamState(stream);
-  if (!node || typeof ReadableStreamDefaultController === "undefined" ||
-      !(node.state.controller instanceof ReadableStreamDefaultController)) return reader.read();
+  const node = readableNodeState(stream);
+  if (!node) return reader.read();
   const { controller, state } = node;
   const pull = controller.pullAlgorithm;
   if (controller.pulling || typeof pull !== "function") return reader.read();
@@ -1730,14 +1738,19 @@ function createBufferedDrain(
   stream: ReadableStream<any>, reader: ReadableStreamDefaultReader<any>,
   sourceFailed: (reason: unknown) => void,
 ) {
-  if (typeof ReadableStreamDefaultController === "undefined") return;
-  const node = nodeStreamState(stream);
-  if (!node || !(node.state.controller instanceof ReadableStreamDefaultController)) return;
-  const { state, controller } = node;
+  const node = readableNodeState(stream);
+  if (!node) return;
+  const { state, controller, bytes } = node;
   return (write: (chunk: any, moreBuffered: boolean) => boolean) => {
     const queue = controller.queue;
     if (state.state !== "readable" || !queue?.length) return;
-    const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
+    // Byte controllers store buffer slices, not default-controller pairs.
+    const peekBytes = () => {
+      const entry = Array.isArray(queue) ? queue[0] : queue.peek();
+      return new Uint8Array(entry.buffer, entry.byteOffset, entry.byteLength);
+    };
+    const peek = bytes ? (Array.isArray(queue) || typeof queue.peek === "function" ? peekBytes : undefined)
+      : Array.isArray(queue) && Object.hasOwn(queue[0], "value")
       ? () => queue[0].value
       : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
     if (!peek) return;
@@ -1986,15 +1999,21 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const interceptorResponse = (response: Response) => interceptorViews.get(response) ?? response;
   // Private hooks go directly on the view. Interceptor writes must also
   // reach the original, which is returned when a hook passes its input on.
+  const mirrorLockedResponse = (target: Response, response: Response) => {
+    for (const key of Reflect.ownKeys(response)) {
+      if (!Reflect.defineProperty(target, key, Reflect.getOwnPropertyDescriptor(response, key)!)) return false;
+    }
+    return Reflect.preventExtensions(target);
+  };
   const forwardMutations = (view: Response, response: Response) => new Proxy(Object.create(view) as Response, {
     // Keep the private body and clone hooks inherited. A locked target must
     // have exactly the own keys reported by ownKeys, including symbols.
     preventExtensions(target) {
-      if (!Reflect.preventExtensions(response)) return false;
-      for (const key of Reflect.ownKeys(response)) {
-        if (!Reflect.defineProperty(target, key, Reflect.getOwnPropertyDescriptor(response, key)!)) return false;
-      }
-      return Reflect.preventExtensions(target);
+      return Reflect.preventExtensions(response) && mirrorLockedResponse(target, response);
+    },
+    isExtensible(target) {
+      if (!Reflect.isExtensible(response) && Reflect.isExtensible(target)) mirrorLockedResponse(target, response);
+      return Reflect.isExtensible(target);
     },
     get(target, key) {
       // Read mirrored sealed fields on their original receiver. A writable
@@ -2287,11 +2306,17 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               // but only a task boundary can renew the allowance.
               const refillLimit = 64;
               let budget = refillLimit;
+              const controller = readableNodeState(body)?.controller;
+              let previousDepth = controller?.queue?.length ?? 0;
               const write = (chunk: any, moreBuffered = false) => {
+                // A shrinking queue is already buffered work. Only charge
+                // replenished demand, including refills across writer.ready.
+                const depth = controller?.queue?.length ?? 0;
+                if (depth >= previousDepth && !controller?.closeRequested) budget--;
+                previousDepth = depth;
                 lastWrite = writer.write(chunk);
                 void lastWrite.catch(destinationFailed);
                 const remaining = writer.desiredSize;
-                budget--;
                 return (moreBuffered || budget > 0) && !stopped && (remaining ?? 0) > 0;
               };
               while (!stopped) {
@@ -2322,7 +2347,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                   reading = false;
                 }
                 if (step.done) return;
-                write(step.value);
+                // A pending read owns the first chunk of this pull. Submit
+                // the rest before a task yield can let a source error erase it.
+                const buffered = (controller?.queue?.length ?? 0) > 0;
+                if (write(step.value, buffered) && buffered) drainBuffered?.(write);
               }
             };
             const pumping = pump().catch(destinationFailed);
