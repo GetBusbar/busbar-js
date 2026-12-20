@@ -2979,6 +2979,48 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("overlapping frozen SSE interceptors preserve unrelated transforms and restore pipeThrough", async () => {
+    const before = Object.getOwnPropertyDescriptor(ReadableStream.prototype, "pipeThrough");
+    const started = deferred();
+    const resume = deferred();
+    const fetched = new Response(new ReadableStream({
+      type: "bytes",
+      start(controller) { controller.enqueue(Uint8Array.of(42)); },
+    }));
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(async res => {
+      const copy = res.clone();
+      started.resolve();
+      await resume.promise;
+      return new Response(copy.body.pipeThrough(new TransformStream()).pipeThrough(new TransformStream()), res);
+    });
+    const pending = sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await started.promise;
+    try {
+      const other = new Response("independent");
+      Object.defineProperty(other, "clone", { value: Response.prototype.clone });
+      Object.freeze(other);
+      const second = clientFor(async () => other);
+      const failure = new Error("interceptor failed");
+      second.interceptors.response.use(async () => { throw failure; });
+      await assert.rejects(sdk.getApiV1AdminAuditStream({ client: second, throwOnError: true }), failure);
+      const unrelated = new Response("unrelated").body.pipeThrough(new TransformStream());
+      assert.equal(await new Response(unrelated).text(), "unrelated");
+      assert.equal(fetched.bodyUsed, false);
+    } finally {
+      resume.resolve();
+    }
+    const { data } = await pending;
+    try {
+      assert.deepEqual(Object.getOwnPropertyDescriptor(ReadableStream.prototype, "pipeThrough"), before);
+      assert.equal(fetched.bodyUsed, true);
+    } finally {
+      await data.cancel();
+    }
+  });
+
   test("a clone piped to an independent writable preserves a lazy original readable", async () => {
     const event = "data: original\n\n";
     const fetched = Object.preventExtensions(new Response(event, { headers: { "content-type": "text/event-stream" } }));

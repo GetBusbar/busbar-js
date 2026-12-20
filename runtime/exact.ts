@@ -1158,6 +1158,7 @@ interface Dispatch {
   defer(hooks: ResponseHook[]): void;
   owns(response: Response): boolean;
   track(response: Response): Response;
+  observePipes(response: Response): (() => void) | undefined;
   select(response: Response): void;
   fail(): void;
   release(): void;
@@ -1245,23 +1246,25 @@ function trackingHook(hook: ResponseHook): ResponseHook {
     const dispatch = dispatchFor(response, request, options);
     if (!dispatch) return hook.call(this, response, request, options);
     const input = dispatch.track(response);
+    const stop = dispatch.observePipes(response);
     const track = (replacement: Response) => {
+      stop?.();
       // A pass-through hook should preserve the original response identity.
       if (replacement === input) replacement = response;
       if (replacement) dispatch.track(replacement);
       return replacement;
     };
     const onError = (error: unknown) => {
+      stop?.();
       dispatch.fail();
       throw error;
     };
-    let result: Response | Promise<Response>;
     try {
-      result = hook.call(this, input, request, options);
+      const result = hook.call(this, input, request, options);
+      return result && "then" in result ? result.then(track, onError) : track(result);
     } catch (error) {
       return onError(error);
     }
-    return result && "then" in result ? result.then(track, onError) : track(result);
   };
 }
 
@@ -1709,6 +1712,55 @@ function readableNodeState(stream: ReadableStream<any>) {
       node.state.controller instanceof ReadableStreamDefaultController)) return { ...node, bytes };
 }
 
+// Node can create both tee branches without calling any method on the
+// original stream. Observe the native pipe only while such an interceptor
+// runs. Keep one wrapper across overlapping calls and leave native validation,
+// option getters, locking and backpressure to the original method.
+type NativePipeObserver = (input: ReadableStream) => ((output: ReadableStream) => void) | undefined;
+const nativePipeObservers = new Set<NativePipeObserver>();
+let restoreNativePipe: (() => void) | undefined;
+function observeNativePipes(observer: NativePipeObserver) {
+  if (!nativePipeObservers.size) {
+    const prototype = ReadableStream.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, "pipeThrough");
+    if (!descriptor?.writable || typeof descriptor.value !== "function") return;
+    const wrapped = new Proxy(descriptor.value, {
+      apply(method, input, args) {
+        const pair = args[0];
+        let readable: ReadableStream, writable: WritableStream;
+        try {
+          readable = Reflect.get(TransformStream.prototype, "readable", pair);
+          writable = Reflect.get(TransformStream.prototype, "writable", pair);
+        } catch { return Reflect.apply(method, input, args); }
+        if (Reflect.get(WritableStream.prototype, "locked", writable)) return Reflect.apply(method, input, args);
+        // A byte pipe may pull synchronously, before pipeThrough returns.
+        const links = Array.from(nativePipeObservers, observe => {
+          // A foreign receiver must still get the native pipeThrough error.
+          try { return observe(input); } catch { return undefined; }
+        });
+        const output = Reflect.apply(method, input, args) as ReadableStream;
+        if (output === readable && Reflect.get(WritableStream.prototype, "locked", writable)) {
+          for (const link of links) link?.(output);
+        }
+        return output;
+      },
+    });
+    if (!Reflect.defineProperty(prototype, "pipeThrough", { ...descriptor, value: wrapped })) return;
+    restoreNativePipe = () => {
+      if (Object.getOwnPropertyDescriptor(prototype, "pipeThrough")?.value === wrapped) {
+        Reflect.defineProperty(prototype, "pipeThrough", descriptor);
+      }
+    };
+  }
+  nativePipeObservers.add(observer);
+  return () => {
+    if (nativePipeObservers.delete(observer) && !nativePipeObservers.size) {
+      restoreNativePipe?.();
+      restoreNativePipe = undefined;
+    }
+  };
+}
+
 // Register the read reaction before invoking a synchronous Node pull.
 // Otherwise a microtask scheduled by pull() can erase the rest of its
 // batch before the first fulfilled read reaches the pump.
@@ -1800,6 +1852,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<unknown>, Response>();
+  const nativeTransforms = new WeakMap<ReadableStream, { body: ReadableStream; confirmed: boolean; selected: boolean }>();
   const nativeCloneBodies = new WeakMap<Response, ReadableStream<Uint8Array>>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
@@ -2487,7 +2540,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   // pulls, so wait for the selected branch to read the locked source itself.
   // A body swap alone is insufficient: a lazy wrapper can still need it.
   const nativeSibling = (response: Response, body: ReadableStream<Uint8Array>,
-    selected: ReadableStream<Uint8Array>, final: boolean) => {
+    selected: ReadableStream, onRead?: () => void) => {
     const original = nativeCloneBodies.get(response);
     if (!original || original === body || !original.locked) return false;
     const left = readableNodeState(body);
@@ -2497,7 +2550,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (typeof pull !== "function") return false;
     if (!left.bytes) return left.controller.pullAlgorithm === pull;
     const source = readableNodeState(original);
-    if (final && source && !right.state.disturbed) {
+    if (onRead && source && !right.state.disturbed) {
       right.controller.pullAlgorithm = (...args: unknown[]) => {
         right.controller.pullAlgorithm = pull;
         // An interceptor may have sampled the original, leaving the clone
@@ -2511,17 +2564,40 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           (!pulling && source.controller.pulling) || (!pullAgain && source.controller.pullAgain);
         // A lazy wrapper can pull through the original branch instead.
         // Only discard a sibling that did not itself request the bytes.
-        if (readSource && !left.controller.pulling && response.body === body) {
-          cancelDiscardedBody(response);
-        }
+        if (readSource && !left.controller.pulling && response.body === body) onRead();
         return result;
       };
     }
     return false;
   };
+  const observePipes = (response: Response) => {
+    const original = nativeCloneBodies.get(response);
+    if (!original || !readableNodeState(original)) return;
+    const getBody = Object.getOwnPropertyDescriptor(Response.prototype, "body")?.get;
+    if (!getBody) return;
+    return observeNativePipes(input => {
+      const previous = nativeTransforms.get(input);
+      if (previous) return output => nativeTransforms.set(output, previous);
+      const body = getBody.call(response);
+      if (!body || body === original || body === input) return;
+      // Only probe Node's second byte tee branch. Its cancel algorithm
+      // stays intact even when another interceptor is watching the pull.
+      // A matching source read confirms the sibling.
+      const node = readableNodeState(input);
+      if (!node || (node.bytes && node.controller.cancelAlgorithm?.name !== "cancel2Algorithm")) return;
+      const link = { body, confirmed: false, selected: false };
+      link.confirmed = nativeSibling(response, body, input, () => {
+        link.confirmed = true;
+        if (link.selected) cancelDiscardedBody(response);
+      });
+      if (link.confirmed || node.bytes) return output => nativeTransforms.set(output, link);
+    });
+  };
   const cancelDiscardedResponses = (selected?: Response, final = false) => {
     const selectedBody = selected?.body;
     const cloneSource = selectedBody && cloneSources.get(selectedBody);
+    const transform = selectedBody && nativeTransforms.get(selectedBody);
+    if (final && transform) transform.selected = true;
     const discarded: Response[] = [];
     for (const response of observedResponses) {
       const body = response.body;
@@ -2529,7 +2605,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       // Only a known sibling can be cancelled immediately. An unhookable
       // clone changes the source body even when a lazy wrapper still needs it.
       if (body && selectedBody && ((cloneSource && cloneSources.get(body) === cloneSource) ||
-          nativeSibling(response, body, selectedBody, final))) {
+          (transform?.body === body && transform.confirmed) ||
+          nativeSibling(response, body, selectedBody, final ? () => cancelDiscardedBody(response) : undefined))) {
         cancelDiscardedBody(response);
       } else discarded.push(response);
     }
@@ -2713,6 +2790,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         }
         return interceptorResponse(response);
       },
+      observePipes,
       select: cancelDiscardedResponses,
       fail() { hookFailed = true; },
       release,
