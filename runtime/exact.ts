@@ -1682,7 +1682,7 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
   return state;
 }
 
-// Node exposes neither a pending close through writer.closed nor the initial
+// Node exposes neither a pending close through writer.closed nor the buffered
 // backlog through a reader. Only recognize state owned by this stream.
 function nodeStreamState(stream: ReadableStream<any> | WritableStream<any>) {
   const key = Object.getOwnPropertySymbols(stream).find(symbol => symbol.description === "kState");
@@ -1703,43 +1703,46 @@ function destinationClosing(stream: WritableStream<any>) {
 // can discard the rest of the queue in between. On Node, recognize its array
 // and ring-buffer queues so we can submit each already-buffered value to the
 // writer in the same turn. Only reader.read() ever advances the queue.
-function createBufferedWrite(
+function createBufferedDrain(
   stream: ReadableStream<any>, reader: ReadableStreamDefaultReader<any>,
-  writer: WritableStreamDefaultWriter<any>, sourceFailed: (reason: unknown) => void,
+  sourceFailed: (reason: unknown) => void,
 ) {
   if (typeof ReadableStreamDefaultController === "undefined") return;
   const node = nodeStreamState(stream);
   if (!node || !(node.state.controller instanceof ReadableStreamDefaultController)) return;
   const { state, controller } = node;
-  const queue = controller.queue;
-  if (!queue?.length) return;
-  const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
-    ? () => queue[0].value
-    : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
-  if (!peek) return;
-  // Only optimize the initial backlog. Pulls and size callbacks may enqueue
-  // more data or synchronously error the source and clear its queue.
-  let remaining = queue.length;
-  const hasChunk = () => state.state === "readable" && controller.queue === queue && queue.length > 0;
-  return () => {
-    if (remaining <= 0 || !hasChunk()) return;
-    // The source is locked. Submit the head first so the sink's own size
-    // algorithm decides whether this is the last read in the batch.
-    const write = writer.write(peek());
-    remaining--;
-    if (!hasChunk()) return write; // The size callback errored the source.
-    const more = remaining > 0 && queue.length > 1 && (writer.desiredSize ?? 0) > 0;
-    // Only the final dequeue should trigger Node's synchronous refill.
-    // Suppress it just for intermediate reads, restoring the controller
-    // before any further sink callback or await.
-    const deferPull = more && controller.started === true && !controller.closeRequested && controller.highWaterMark > 0;
-    if (deferPull) controller.started = false;
-    try {
-      void reader.read().catch(sourceFailed);
-    } finally {
-      if (deferPull) controller.started = true;
+  return (write: (chunk: any) => boolean) => {
+    const queue = controller.queue;
+    if (state.state !== "readable" || !queue?.length) return false;
+    const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
+      ? () => queue[0].value
+      : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
+    if (!peek) return false;
+    // Snapshot each batch separately. A pull or sink callback can add the
+    // next batch, which gets its own turn even with unlimited sink capacity.
+    for (let remaining = queue.length; remaining > 0; remaining--) {
+      const chunk = peek();
+      if (controller.closeRequested) {
+        // The last dequeue closes the source before size() or write() can
+        // error it. No dequeue in a closing stream can trigger another pull.
+        void reader.read().catch(sourceFailed);
+        if (!write(chunk) || state.state !== "readable") break;
+        continue;
+      }
+      // On a live source the sink's strategy decides which dequeue should
+      // trigger refill. A sink callback can also error and clear the queue.
+      const more = write(chunk) && remaining > 1;
+      if (state.state !== "readable" || controller.queue !== queue || !queue.length) break;
+      const deferPull = more && controller.started === true && controller.highWaterMark > 0;
+      if (deferPull) controller.started = false;
+      try {
+        void reader.read().catch(sourceFailed);
+      } finally {
+        if (deferPull) controller.started = true;
+      }
+      if (!more) break;
     }
-    return write;
+    return true;
   };
 }
 
@@ -1931,7 +1934,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       return [a, b];
     });
   };
-  // Install hooks on a separate object when the native body is sealed. All
+  // Install hooks on a separate object when the response or body is sealed. All
   // native methods and accessors still run on their original receiver, so a
   // BYOB reader, its closed promise and the Response share the same queue.
   const nativeBodies = new WeakMap<ReadableStream<any>, ReadableStream<any>>();
@@ -2193,7 +2196,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               watched!.addEventListener("abort", abort, { once: true });
             }
             const pump = async () => {
-              const writeBuffered = createBufferedWrite(body, reader, writer, sourceFailed);
+              const drainBuffered = createBufferedDrain(body, reader, sourceFailed);
+              const write = (chunk: any) => {
+                lastWrite = writer.write(chunk);
+                void lastWrite.catch(destinationFailed);
+                return !stopped && (writer.desiredSize ?? 0) > 0;
+              };
               while (!stopped) {
                 // desiredSize is in strategy units. Only the real write can
                 // tell us whether there is room for another read.
@@ -2201,24 +2209,22 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                   await writer.ready;
                   if (stopped || (writer.desiredSize ?? 0) <= 0) return;
                 }
-                const write = writeBuffered?.();
-                if (write) {
-                  lastWrite = write;
-                } else {
-                  let step;
-                  reading = true;
-                  try {
-                    step = await reader.read();
-                  } catch (reason) {
-                    sourceFailed(reason);
-                    return;
-                  } finally {
-                    reading = false;
-                  }
-                  if (step.done) return;
-                  lastWrite = writer.write(step.value);
+                if (drainBuffered?.(write)) {
+                  await Promise.resolve();
+                  continue;
                 }
-                void lastWrite.catch(destinationFailed);
+                let step;
+                reading = true;
+                try {
+                  step = await reader.read();
+                } catch (reason) {
+                  sourceFailed(reason);
+                  return;
+                } finally {
+                  reading = false;
+                }
+                if (step.done) return;
+                write(step.value);
               }
             };
             const pumping = pump().catch(destinationFailed);
@@ -2226,11 +2232,18 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             // A close/error can precede delivery of the final fulfilled read.
             // Destination failure instead cancels or releases a pending read.
             if (reading && kind !== "destination") await pumping;
+            // An abort only cancels a still-readable source. Cancelling an
+            // errored reader would replace the abort reason with its error.
+            const cancelSource = () => {
+              if (preventCancel) return;
+              if (kind === "abort" && nodeStreamState(body)?.state.state === "errored") return;
+              return reader.cancel(reason);
+            };
             // Cancel promptly on an abort even if a sink write is stalled
             // waiting for that cancellation. Let accepted writes finish
             // before aborting the writer.
             if (kind === "abort" && lastWrite) {
-              const cancel = preventCancel ? undefined : reader.cancel(reason);
+              const cancel = cancelSource();
               const shutdown = lastWrite.then(() => preventAbort ? undefined : writer.abort(reason));
               // Keep the writer locked even if cancellation fails first.
               try {
@@ -2247,7 +2260,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             }
             const actions = [];
             if (kind !== "destination" && !preventAbort) actions.push(writer.abort(reason));
-            if (kind !== "source" && !preventCancel) actions.push(reader.cancel(reason));
+            if (kind !== "source") actions.push(cancelSource());
             await Promise.all(actions);
             throw reason;
           } finally {
@@ -2325,8 +2338,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // body finishes, cancels, or errors.
     if (selected && !fetchedResponses.has(cloneSource ?? selected) && selectedBody != null && !selected.bodyUsed) {
       if (final) {
-        const target = Object.isExtensible(selectedBody) || !operation.streamStatuses?.includes(selected.status)
-          ? selected : trackableReplacement(selected, selectedBody);
+        // Response.clone() can replace both branches without calling the
+        // public body.tee(), so the response itself needs a clone hook too.
+        const needsView = !Object.isExtensible(selected) || !Object.isExtensible(selectedBody);
+        const target = needsView && operation.streamStatuses?.includes(selected.status)
+          ? trackableReplacement(selected, selectedBody) : selected;
         attachDeferredCancel(target, target.body!, discarded);
         return target;
       }
