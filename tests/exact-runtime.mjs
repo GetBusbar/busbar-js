@@ -3326,7 +3326,9 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     release.resolve();
     await assert.rejects(pipe, err => err === failure);
     assert.deepEqual(writes, [1]);
-    assert.deepEqual(new Uint8Array(await new Response(data).arrayBuffer()), Uint8Array.of(2, 3));
+    const remaining = [];
+    for await (const chunk of data) remaining.push(...chunk);
+    assert.deepEqual(remaining, [2, 3]);
   });
 
   for (const byob of [false, true]) {
