@@ -2944,6 +2944,48 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("a transformed clone immediately discards the non-extensible SSE original", async () => {
+    let cancelled = false;
+    let value = 0;
+    const fetched = Object.preventExtensions(new Response(new ReadableStream({
+      pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+      cancel() { cancelled = true; },
+    }), { headers: { "content-type": "text/event-stream" } }));
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => new Response(res.clone().body.pipeThrough(new TransformStream({
+      transform(chunk, controller) { controller.enqueue(Uint8Array.of(chunk[0] + 10)); },
+    })), res));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const reader = data.getReader();
+    try {
+      assert.equal(fetched.bodyUsed, true, "the unread tee branch must be cancelled at selection");
+      assert.deepEqual((await reader.read()).value, Uint8Array.of(11));
+      assert.deepEqual((await reader.read()).value, Uint8Array.of(12));
+      assert.equal(cancelled, false);
+    } finally {
+      await reader.cancel();
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+  });
+
+  test("a clone piped to an independent writable preserves a lazy original readable", async () => {
+    const event = "data: original\n\n";
+    const fetched = Object.preventExtensions(new Response(event, { headers: { "content-type": "text/event-stream" } }));
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      const readable = new ReadableStream({
+        async pull(controller) {
+          for await (const chunk of res.body) controller.enqueue(chunk);
+          controller.close();
+        },
+      }, { highWaterMark: 0 });
+      return new Response(res.clone().body.pipeThrough({ readable, writable: new WritableStream() }), res);
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(await response.text(), event);
+  });
+
   test("a frozen byte clone stops buffering the original after an interceptor samples it", async () => {
     let value = 0;
     let cancelled = false;
