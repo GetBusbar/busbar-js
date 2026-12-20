@@ -1682,6 +1682,32 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
   return state;
 }
 
+// A default reader dequeues buffered chunks synchronously, but its promise
+// exposes the value only in a later microtask. A same-turn controller.error()
+// can discard the rest of the queue in between. On Node, recognize its array
+// and ring-buffer queues so we can submit each already-buffered value to the
+// writer in the same turn. Only reader.read() ever advances the queue.
+function bufferedChunks(stream: ReadableStream<any>) {
+  if (typeof ReadableStreamDefaultController === "undefined") return;
+  const state = Object.getOwnPropertySymbols(stream).find(key => key.description === "kState");
+  if (!state) return;
+  const native = Object.getOwnPropertyDescriptor(stream, state)?.value;
+  const controller = native?.controller;
+  if (!(controller instanceof ReadableStreamDefaultController)) return;
+  const internal = (controller as any)[state];
+  const queue = internal?.queue;
+  if (internal?.stream !== stream || !queue?.length) return;
+  const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
+    ? () => queue[0].value
+    : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
+  if (!peek) return;
+  // Only optimize the initial backlog. Pulls and size callbacks may enqueue
+  // more data or synchronously error the source and clear its queue.
+  let remaining = queue.length;
+  return () => remaining-- > 0 && native.state === "readable" && internal.queue === queue && queue.length
+    ? { value: peek() } : undefined;
+}
+
 export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   client: C, call: (client: C, transport: TransportOptions) => RequestResult<T, unknown, false>,
   operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
@@ -1870,30 +1896,34 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       return [a, b];
     });
   };
-  // Keep the original body lazy when it cannot accept tracking methods. Use
-  // one stream for both response consumers and data, including clone and tee.
-  const trackableReplacement = (response: Response, body: ReadableStream<Uint8Array>) => {
-    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-    const stream = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        reader = body.getReader();
-        try {
-          const step = await reader.read();
-          if (step.done) controller.close();
-          else controller.enqueue(step.value);
-        } finally {
-          reader.releaseLock();
-          reader = undefined;
+  // Install hooks on a separate object when the native body is sealed. All
+  // native methods and accessors still run on their original receiver, so a
+  // BYOB reader, its closed promise and the Response share the same queue.
+  const nativeBodies = new WeakMap<ReadableStream<any>, ReadableStream<any>>();
+  const trackingView = <T extends object>(original: T): T => {
+    const methods = new WeakMap<Function, Function>();
+    return new Proxy(Object.create(original) as T, {
+      get(view, key) {
+        if (Object.hasOwn(view, key)) return Reflect.get(view, key);
+        const value = Reflect.get(original, key, original);
+        if (typeof value !== "function" || key === "constructor") return value;
+        let bound = methods.get(value);
+        if (!bound) {
+          bound = value.bind(original) as Function;
+          methods.set(value, bound);
         }
+        return bound;
       },
-      cancel(reason) {
-        return reader ? reader.cancel(reason) : body.cancel(reason);
-      },
-    }, { highWaterMark: 0 });
-    const replacement = new Response(stream, response);
-    for (const key of ["url", "redirected", "type", "headers"] as const) {
-      Object.defineProperty(replacement, key, { configurable: true, get: () => response[key] });
-    }
+    });
+  };
+  const trackableReplacement = (response: Response, body: ReadableStream<Uint8Array>) => {
+    const stream = trackingView(body);
+    nativeBodies.set(stream, body);
+    const replacement = trackingView(response);
+    // clone() replaces the native body. Expose its new branch for tracking.
+    Object.defineProperty(replacement, "body", {
+      configurable: true, get: () => response.body === body ? stream : response.body,
+    });
     return replacement;
   };
   const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
@@ -2081,105 +2111,112 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           // synchronously. Ignore only this private pipe's expected rejection.
           const marker = new WritableStream({}, { highWaterMark: 0 });
           void marker.close();
-          void ReadableStream.prototype.pipeTo.call(s, marker, { preventCancel: true }).catch(() => {});
+          const body = nativeBodies.get(s) ?? s;
+          void ReadableStream.prototype.pipeTo.call(body, marker, { preventCancel: true }).catch(() => {});
 
-          // Snapshot capacity before the native pipe takes the writer. A zero
-          // capacity or failed destination must not consume a replacement chunk.
-          const writer = WritableStream.prototype.getWriter.call(dest);
-          const capacity = writer.desiredSize ?? 0;
-          writer.releaseLock();
-
-          // Keep the source locked for the entire native pipe. The reader's closed
-          // and cancel notifications release discarded siblings before shutdown
-          // can block on them.
           let reader: ReadableStreamDefaultReader<any> = getTrackedReader();
-          const initialReads: Promise<ReadableStreamReadResult<any>>[] = [];
-          let reading = false;
+          const writer = WritableStream.prototype.getWriter.call(dest);
+          const { signal, preventAbort, preventCancel, preventClose } = options;
+          type End = { kind: "close" | "source" | "destination" | "abort"; reason?: unknown };
           let stopped = false;
-          let endAfterRead: (() => void) | undefined;
-          let abortAfterRead: (() => void) | undefined;
-          const input = new ReadableStream({
-            start(controller) {
-              // Both close and error can race the last fulfilled read.
-              const end = (action: () => void) => {
-                if (stopped || abortAfterRead) return;
-                endAfterRead = action;
-                if (!reading) action();
-              };
-              void reader.closed.then(
-                () => end(() => controller.close()),
-                err => end(() => controller.error(err)),
-              );
-            },
-            async pull(controller) {
-              if (stopped || (abortAfterRead && !initialReads.length)) return;
-              reading = true;
-              try {
-                const pending = initialReads.shift() ?? reader.read();
-                const step = await pending;
-                if (step.done) initialReads.length = 0;
-                else if (!stopped) controller.enqueue(step.value);
-              } catch (err) {
-                // A failed or withdrawn read ends the entire ordered batch.
-                initialReads.length = 0;
-                if (!abortAfterRead) throw err;
-              } finally {
-                reading = initialReads.length > 0;
-                if (!stopped && !reading) (endAfterRead ?? abortAfterRead)?.();
-              }
-            },
-            cancel(reason) {
+          let reading = false;
+          let lastWrite: Promise<void> | undefined;
+          let stop!: (end: End) => void;
+          const finished = new Promise<End>(resolve => {
+            stop = end => {
+              if (stopped) return;
               stopped = true;
-              return reader.cancel(reason);
-            },
-          }, { highWaterMark: 0 });
-          let unwatch: (() => void) | undefined;
+              resolve(end);
+            };
+          });
+          const sourceFailed = (reason: unknown) => stop({ kind: "source", reason });
+          const destinationFailed = (reason: unknown) => stop({ kind: "destination", reason });
+          void reader.closed.then(() => stop({ kind: "close" }), sourceFailed);
+          void writer.closed.then(
+            () => destinationFailed(new TypeError("Destination WritableStream is closed")),
+            destinationFailed,
+          );
+          const abort = () => {
+            if (stopped) return;
+            stop({ kind: "abort", reason: signal!.reason });
+            if (reading) {
+              // Withdraw only a pending read. A fulfilled read must still be
+              // written before shutdown. Hold both locks throughout cleanup.
+              reader.releaseLock();
+              reader = getTrackedReader();
+            }
+          };
+          let watched = signal;
           try {
-            const { signal } = options;
-            if (signal && !signal.aborted) {
-              const relay = new AbortController();
-              const forward = () => {
-                stopped = true;
-                relay.abort(signal.reason);
-              };
-              const abort = () => {
-                // The first terminal notification owns shutdown, even while
-                // a fulfilled read is still waiting to reach the destination.
-                if (endAfterRead || stopped) return;
-                if (!reading) return forward();
-                // Withdraw a pending read so later chunks stay on the source.
-                // A fulfilled read still delivers its chunk before we forward
-                // the abort. Reacquire immediately to hold the lock through shutdown.
-                abortAfterRead = forward;
-                reader.releaseLock();
-                reader = getTrackedReader();
-              };
-              // A dependent signal follows the abort even when an earlier
-              // listener stops propagation on the caller's signal.
-              let watched = signal;
+            if (signal?.aborted) abort();
+            else if (signal) {
+              // A dependent signal also observes abort when another listener
+              // stops propagation on the caller's signal.
               try { watched = AbortSignal.any([signal]); }
               catch { /* Older runtimes and native-compatible foreign signals. */ }
-              watched.addEventListener("abort", abort, { once: true });
-              unwatch = () => watched.removeEventListener("abort", abort);
-              options.signal = relay.signal;
+              watched!.addEventListener("abort", abort, { once: true });
             }
-            const pipe = input.pipeTo(dest, options);
-            // The intermediate stream pulls in a microtask. Reserve the initial
-            // batch now, before a synchronous source error can clear its queue.
-            // Bound speculation for large or infinite high water marks.
-            const batchSize = Math.min(capacity, 64);
-            for (let i = 0; i < batchSize && input.locked && !stopped && !signal?.aborted; i++) {
-              reading = true;
-              const pending = reader.read();
-              initialReads.push(pending);
-              // Shutdown may release the pipe before pull observes this read.
-              void pending.catch(() => {});
+            const pump = async () => {
+              const buffered = bufferedChunks(body);
+              while (!stopped) {
+                // desiredSize is in strategy units. Only the real write can
+                // tell us whether there is room for another read.
+                if ((writer.desiredSize ?? 0) <= 0) {
+                  await writer.ready;
+                  if (stopped || (writer.desiredSize ?? 0) <= 0) return;
+                }
+                let chunk;
+                reading = true;
+                try {
+                  const queued = buffered?.();
+                  if (queued) {
+                    chunk = queued.value;
+                    void reader.read().catch(sourceFailed);
+                  } else {
+                    const step = await reader.read();
+                    if (step.done) return;
+                    chunk = step.value;
+                  }
+                } catch (reason) {
+                  sourceFailed(reason);
+                  return;
+                } finally {
+                  reading = false;
+                }
+                lastWrite = writer.write(chunk);
+                void lastWrite.catch(destinationFailed);
+              }
+            };
+            const pumping = pump().catch(destinationFailed);
+            const { kind, reason } = await finished;
+            // A close/error can precede delivery of the final fulfilled read.
+            // Destination failure instead cancels or releases a pending read.
+            if (reading && kind !== "destination") await pumping;
+            // Cancel promptly on an abort even if a sink write is stalled
+            // waiting for that cancellation. Let accepted writes finish
+            // before aborting the writer.
+            if (kind === "abort" && lastWrite) {
+              await Promise.all([
+                preventCancel ? undefined : reader.cancel(reason),
+                lastWrite.then(() => preventAbort ? undefined : writer.abort(reason)),
+              ]);
+              throw reason;
             }
-            await pipe;
+            if (kind !== "destination" && lastWrite) await lastWrite;
+            if (kind === "close") {
+              if (!preventClose) await writer.close();
+              return;
+            }
+            const actions = [];
+            if (kind !== "destination" && !preventAbort) actions.push(writer.abort(reason));
+            if (kind !== "source" && !preventCancel) actions.push(reader.cancel(reason));
+            await Promise.all(actions);
+            throw reason;
           } finally {
             stopped = true;
+            watched?.removeEventListener?.("abort", abort);
             reader.releaseLock();
-            unwatch?.();
+            writer.releaseLock();
           }
         });
         defineSafe(s, "tee", () => {
