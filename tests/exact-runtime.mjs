@@ -3044,6 +3044,46 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(await response.text(), event);
   });
 
+  for (const split of [false, true]) {
+    const hooks = split ? "across interceptors" : "in one interceptor";
+    test(`transforming a sampled byte clone discards the frozen SSE original ${hooks}`, async () => {
+      let value = 0;
+      let cancelled = false;
+      const fetched = new Response(new ReadableStream({
+        type: "bytes",
+        pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+        cancel() { cancelled = true; },
+      }), { headers: { "content-type": "text/event-stream" } });
+      Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+      Object.freeze(fetched);
+      const client = clientFor(async () => fetched);
+      const transform = copy => new Response(copy.body.pipeThrough(new TransformStream()), copy);
+      client.interceptors.response.use(async res => {
+        const copy = res.clone();
+        const sample = copy.body.getReader();
+        try {
+          assert.deepEqual(await sample.read(), { value: Uint8Array.of(1), done: false });
+        } finally {
+          sample.releaseLock();
+        }
+        return split ? copy : transform(copy);
+      });
+      if (split) client.interceptors.response.use(transform);
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.getReader();
+      try {
+        assert.deepEqual(await reader.read(), { value: Uint8Array.of(2), done: false });
+        assert.equal(fetched.bodyUsed, true, "the original must be cancelled while the clone is live");
+        assert.deepEqual(await reader.read(), { value: Uint8Array.of(3), done: false });
+        assert.equal(cancelled, false);
+      } finally {
+        await reader.cancel();
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+    });
+  }
+
   test("a frozen byte clone stops buffering the original after an interceptor samples it", async () => {
     let value = 0;
     let cancelled = false;
