@@ -1791,9 +1791,13 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     defineSafe(stream, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
       const [transform, opts] = args;
       if (transform == null || !isDictionary(transform) || !isDictionary(opts)) return origPipeThrough(...args);
-      const { readable, writable } = transform;
-      if (streamLocked(ReadableStream.prototype, readable) === undefined ||
-          streamLocked(WritableStream.prototype, writable) === undefined) {
+      const { readable } = transform;
+      if (streamLocked(ReadableStream.prototype, readable) === undefined) {
+        // Native validation stops here, before consulting transform.writable.
+        return origPipeThrough({ readable, get writable() { return transform.writable; } }, opts);
+      }
+      const { writable } = transform;
+      if (streamLocked(WritableStream.prototype, writable) === undefined) {
         return origPipeThrough({ readable, writable }, opts);
       }
       // Option getters can acquire either lock. Validate after conversion and
@@ -1866,7 +1870,32 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       return [a, b];
     });
   };
-  let deferredCancelAttached = false;
+  // Keep the original body lazy when it cannot accept tracking methods. Use
+  // one stream for both response consumers and data, including clone and tee.
+  const trackableReplacement = (response: Response, body: ReadableStream<Uint8Array>) => {
+    let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    const stream = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        reader = body.getReader();
+        try {
+          const step = await reader.read();
+          if (step.done) controller.close();
+          else controller.enqueue(step.value);
+        } finally {
+          reader.releaseLock();
+          reader = undefined;
+        }
+      },
+      cancel(reason) {
+        return reader ? reader.cancel(reason) : body.cancel(reason);
+      },
+    }, { highWaterMark: 0 });
+    const replacement = new Response(stream, response);
+    for (const key of ["url", "redirected", "type", "headers"] as const) {
+      Object.defineProperty(replacement, key, { configurable: true, get: () => response[key] });
+    }
+    return replacement;
+  };
   const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
     let remaining = 1;
     let done = false;
@@ -2024,7 +2053,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         };
         defineSafe(s, "getReader", getTrackedReader);
         hookPipes(s, async (dest, opts) => {
-          if (!isDictionary(opts)) return origPipeTo(dest, opts);
+          if (streamLocked(WritableStream.prototype, dest) === undefined || !isDictionary(opts)) {
+            return origPipeTo(dest, opts);
+          }
           const options = pipeOptions(opts);
           if (s.locked) return origPipeTo(dest, options);
           if (streamLocked(WritableStream.prototype, dest) !== false || invalidPipeSignal(options.signal)) {
@@ -2055,14 +2086,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           // Snapshot capacity before the native pipe takes the writer. A zero
           // capacity or failed destination must not consume a replacement chunk.
           const writer = WritableStream.prototype.getWriter.call(dest);
-          const ready = (writer.desiredSize ?? 0) > 0;
+          const capacity = writer.desiredSize ?? 0;
           writer.releaseLock();
 
           // Keep the source locked for the entire native pipe. The reader's closed
           // and cancel notifications release discarded siblings before shutdown
           // can block on them.
           let reader: ReadableStreamDefaultReader<any> = getTrackedReader();
-          let firstRead: Promise<ReadableStreamReadResult<any>> | undefined;
+          const initialReads: Promise<ReadableStreamReadResult<any>>[] = [];
           let reading = false;
           let stopped = false;
           let endAfterRead: (() => void) | undefined;
@@ -2072,8 +2103,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               // Both close and error can race the last fulfilled read.
               const end = (action: () => void) => {
                 if (stopped || abortAfterRead) return;
-                if (reading) endAfterRead = action;
-                else action();
+                endAfterRead = action;
+                if (!reading) action();
               };
               void reader.closed.then(
                 () => end(() => controller.close()),
@@ -2081,19 +2112,20 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               );
             },
             async pull(controller) {
-              if (stopped || (abortAfterRead && !firstRead)) return;
+              if (stopped || (abortAfterRead && !initialReads.length)) return;
               reading = true;
               try {
-                const pending = firstRead ?? reader.read();
-                firstRead = undefined;
+                const pending = initialReads.shift() ?? reader.read();
                 const step = await pending;
-                if (!stopped && !step.done) controller.enqueue(step.value);
+                if (step.done) initialReads.length = 0;
+                else if (!stopped) controller.enqueue(step.value);
               } catch (err) {
-                // An abort releases a still-pending read.
+                // A failed or withdrawn read ends the entire ordered batch.
+                initialReads.length = 0;
                 if (!abortAfterRead) throw err;
               } finally {
-                reading = false;
-                if (!stopped) (abortAfterRead ?? endAfterRead)?.();
+                reading = initialReads.length > 0;
+                if (!stopped && !reading) (endAfterRead ?? abortAfterRead)?.();
               }
             },
             cancel(reason) {
@@ -2111,6 +2143,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                 relay.abort(signal.reason);
               };
               const abort = () => {
+                // The first terminal notification owns shutdown, even while
+                // a fulfilled read is still waiting to reach the destination.
+                if (endAfterRead || stopped) return;
                 if (!reading) return forward();
                 // Withdraw a pending read so later chunks stay on the source.
                 // A fulfilled read still delivers its chunk before we forward
@@ -2129,14 +2164,16 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               options.signal = relay.signal;
             }
             const pipe = input.pipeTo(dest, options);
-            // The intermediate stream's first pull runs in a microtask. Reserve
-            // the read now so a synchronous enqueue followed by error cannot
-            // clear the chunk. Deliver it only when the native pipe pulls.
-            if (ready && input.locked && !stopped && !signal?.aborted) {
+            // The intermediate stream pulls in a microtask. Reserve the initial
+            // batch now, before a synchronous source error can clear its queue.
+            // Bound speculation for large or infinite high water marks.
+            const batchSize = Math.min(capacity, 64);
+            for (let i = 0; i < batchSize && input.locked && !stopped && !signal?.aborted; i++) {
               reading = true;
-              firstRead = reader.read();
+              const pending = reader.read();
+              initialReads.push(pending);
               // Shutdown may release the pipe before pull observes this read.
-              void firstRead.catch(() => {});
+              void pending.catch(() => {});
             }
             await pipe;
           } finally {
@@ -2212,9 +2249,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // ReadableStream.from(tap(res.body))). Defer cancelling unlocked sources until the selected
     // body finishes, cancels, or errors.
     if (selected && !fetchedResponses.has(cloneSource ?? selected) && selectedBody != null && !selected.bodyUsed) {
-      if (final && !deferredCancelAttached) {
-        deferredCancelAttached = true;
-        attachDeferredCancel(selected, selectedBody, discarded);
+      if (final) {
+        const target = Object.isExtensible(selectedBody) || !operation.streamStatuses?.includes(selected.status)
+          ? selected : trackableReplacement(selected, selectedBody);
+        attachDeferredCancel(target, target.body!, discarded);
+        return target;
       }
       return;
     }
@@ -2418,6 +2457,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const invocationSignal: AbortSignal | undefined = transport.signal ?? hooks.signal ?? undefined;
   let effectiveSignal = invocationSignal;
   return (async () => {
+    let finalized = false;
     try {
       const result = await call(client, transport);
       clientDone = true;
@@ -2436,7 +2476,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       }
       if (!result.response.ok && throwOnError) throw result.error;
       for (const adapter of installedAdapters.values()) adapter.restore();
-      return await decodeExactResponse(result, operation, liveOptions, operationKey, effectiveSignal);
+      const decoded = await decodeExactResponse(result, operation, liveOptions, operationKey, effectiveSignal);
+      if (decoded.response.ok && operation.streamStatuses?.includes(decoded.response.status)) {
+        const target = cancelDiscardedResponses(decoded.response, true);
+        finalized = true;
+        if (target && target !== decoded.response) {
+          return { ...decoded, response: target, data: target.body };
+        }
+      }
+      return decoded;
     } catch (error) {
       selectedResponse = undefined;
       if (!clientDone && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {
@@ -2450,7 +2498,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       protectTransport.delete(fetch);
       releaseRequestTransport?.();
       for (const adapter of installedAdapters.values()) adapter.restore();
-      cancelDiscardedResponses(selectedResponse, true);
+      if (!finalized) cancelDiscardedResponses(selectedResponse, true);
       for (const release of releases) release();
     }
   })() as RequestResult<T, unknown, ThrowOnError>;
