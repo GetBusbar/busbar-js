@@ -2941,24 +2941,28 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
-  test("a protected response keeps its original branch readable for a lazy wrapper after cloning", async () => {
-    const event = "data: still here\n\n";
-    const fetched = Object.preventExtensions(new Response(event));
-    const client = clientFor(async () => fetched);
-    let independent;
-    client.interceptors.response.use(res => {
-      independent = res.clone();
-      return new Response(new ReadableStream({
-        async pull(controller) {
-          for await (const chunk of res.body) controller.enqueue(chunk);
-          controller.close();
-        },
-      }, { highWaterMark: 0 }), res);
+  for (const restriction of ["non-extensible", "fixed native clone"]) {
+    test(`a lazy wrapper can read the original branch after cloning (${restriction})`, async () => {
+      const event = "data: still here\n\n";
+      const fetched = new Response(event);
+      if (restriction === "non-extensible") Object.preventExtensions(fetched);
+      else Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+      const client = clientFor(async () => fetched);
+      let independent;
+      client.interceptors.response.use(res => {
+        independent = res.clone();
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            for await (const chunk of res.body) controller.enqueue(chunk);
+            controller.close();
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(await independent.text(), event);
+      assert.equal(await response.text(), event);
     });
-    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
-    assert.equal(await independent.text(), event);
-    assert.equal(await response.text(), event);
-  });
+  }
 
   for (const lock of [Object.preventExtensions, Object.freeze]) {
     test(`interceptor can apply ${lock.name} to a tracked response`, async () => {
