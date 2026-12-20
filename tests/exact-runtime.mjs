@@ -2944,10 +2944,12 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
-  for (const [restriction, type] of [
+  for (const [restriction, type, split] of [
     ["non-extensible", undefined], ["frozen fixed-clone", undefined], ["frozen fixed-clone byte", "bytes"],
+    ["frozen fixed-clone", undefined, true], ["frozen fixed-clone byte", "bytes", true],
   ]) {
-    test(`a transformed clone immediately discards the ${restriction} SSE original`, async () => {
+    const hooks = split ? " across interceptors" : "";
+    test(`a transformed clone immediately discards the ${restriction} SSE original${hooks}`, async () => {
       let cancelled = false;
       let value = 0;
       const fetched = new Response(new ReadableStream({
@@ -2961,9 +2963,13 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
         Object.freeze(fetched);
       }
       const client = clientFor(async () => fetched);
-      client.interceptors.response.use(res => new Response(res.clone().body.pipeThrough(new TransformStream({
-        transform(chunk, controller) { controller.enqueue(Uint8Array.of(chunk[0] + 10)); },
-      })), res));
+      if (split) client.interceptors.response.use(res => res.clone());
+      client.interceptors.response.use(res => {
+        const copy = split ? res : res.clone();
+        return new Response(copy.body.pipeThrough(new TransformStream({
+          transform(chunk, controller) { controller.enqueue(Uint8Array.of(chunk[0] + 10)); },
+        })), res);
+      });
       const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
       const reader = data.getReader();
       try {
