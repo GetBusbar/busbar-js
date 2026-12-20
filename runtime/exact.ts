@@ -1157,7 +1157,7 @@ interface Dispatch {
   traverse(hooks: ResponseHook[]): void;
   defer(hooks: ResponseHook[]): void;
   owns(response: Response): boolean;
-  track(response: Response): void;
+  track(response: Response): Response;
   select(response: Response): void;
   fail(): void;
   release(): void;
@@ -1244,8 +1244,10 @@ function trackingHook(hook: ResponseHook): ResponseHook {
   return function (this: unknown, response, request, options) {
     const dispatch = dispatchFor(response, request, options);
     if (!dispatch) return hook.call(this, response, request, options);
-    dispatch.track(response);
+    const input = dispatch.track(response);
     const track = (replacement: Response) => {
+      // A pass-through hook should preserve the original response identity.
+      if (replacement === input) replacement = response;
       if (replacement) dispatch.track(replacement);
       return replacement;
     };
@@ -1255,7 +1257,7 @@ function trackingHook(hook: ResponseHook): ResponseHook {
     };
     let result: Response | Promise<Response>;
     try {
-      result = hook.call(this, response, request, options);
+      result = hook.call(this, input, request, options);
     } catch (error) {
       return onError(error);
     }
@@ -1718,29 +1720,26 @@ function createBufferedDrain(
       ? () => queue[0].value
       : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
     if (!peek) return false;
-    // Snapshot each batch separately. A pull or sink callback can add the
-    // next batch, which gets its own turn even with unlimited sink capacity.
-    for (let remaining = queue.length; remaining > 0; remaining--) {
-      const chunk = peek();
-      if (controller.closeRequested) {
-        // The last dequeue closes the source before size() or write() can
-        // error it. No dequeue in a closing stream can trigger another pull.
+    // Let Node recheck demand after the batch using its normal pull reaction.
+    // A read must free capacity before size()/write(), but a synchronous pull
+    // could otherwise error the source and discard the rest of the queue.
+    const pull = controller.pullAlgorithm;
+    const deferPull = () => {
+      controller.pullAgain = true;
+      return Promise.resolve();
+    };
+    if (!controller.closeRequested && !controller.pulling && controller.highWaterMark > 0 &&
+        typeof pull === "function") controller.pullAlgorithm = deferPull;
+    try {
+      // The sink can synchronously refill, close or error the source.
+      while (state.state === "readable" && controller.queue === queue && queue.length) {
+        const chunk = peek();
         void reader.read().catch(sourceFailed);
-        if (!write(chunk) || state.state !== "readable") break;
-        continue;
+        if (!write(chunk)) break;
       }
-      // On a live source the sink's strategy decides which dequeue should
-      // trigger refill. A sink callback can also error and clear the queue.
-      const more = write(chunk) && remaining > 1;
-      if (state.state !== "readable" || controller.queue !== queue || !queue.length) break;
-      const deferPull = more && controller.started === true && controller.highWaterMark > 0;
-      if (deferPull) controller.started = false;
-      try {
-        void reader.read().catch(sourceFailed);
-      } finally {
-        if (deferPull) controller.started = true;
-      }
-      if (!more) break;
+    } finally {
+      // Closing or erroring the stream clears its algorithms.
+      if (controller.pullAlgorithm === deferPull) controller.pullAlgorithm = pull;
     }
     return true;
   };
@@ -1824,10 +1823,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const cancelPendingDiscarded = () => {
     for (const response of pendingDiscarded) cancelDiscardedBody(response);
   };
+  const canHook = (target: object, key: PropertyKey) =>
+    Object.isExtensible(target) && Object.getOwnPropertyDescriptor(target, key)?.configurable !== false;
   const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
-    if (!Object.isExtensible(target)) return;
-    const desc = Object.getOwnPropertyDescriptor(target, key);
-    if (desc && !desc.configurable) return;
+    if (!canHook(target, key)) return;
     Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
   };
   const isDictionary = (value: unknown) =>
@@ -1934,7 +1933,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       return [a, b];
     });
   };
-  // Install hooks on a separate object when the response or body is sealed. All
+  // Install hooks on a separate object when a method cannot be replaced. All
   // native methods and accessors still run on their original receiver, so a
   // BYOB reader, its closed promise and the Response share the same queue.
   const nativeBodies = new WeakMap<ReadableStream<any>, ReadableStream<any>>();
@@ -1954,7 +1953,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       },
     });
   };
-  const trackableReplacement = (response: Response, body: ReadableStream<Uint8Array>) => {
+  const interceptorViews = new WeakMap<Response, Response>();
+  const interceptorResponse = (response: Response) => interceptorViews.get(response) ?? response;
+  const trackingResponse = (response: Response, body: ReadableStream<Uint8Array>) => {
     const stream = trackingView(body);
     nativeBodies.set(stream, body);
     const replacement = trackingView(response);
@@ -1968,7 +1969,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     let remaining = 1;
     let done = false;
     for (const response of discarded) {
-      if (response.body) hookWatchedStream(response.body);
+      const body = interceptorResponse(response).body;
+      if (body) hookWatchedStream(body);
     }
     const retryCancelPending = () => {
       if (!done || pendingDiscarded.size === 0) return;
@@ -2340,9 +2342,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       if (final) {
         // Response.clone() can replace both branches without calling the
         // public body.tee(), so the response itself needs a clone hook too.
-        const needsView = !Object.isExtensible(selected) || !Object.isExtensible(selectedBody);
+        const needsView = !canHook(selected, "clone") || !canHook(selectedBody, "cancel") ||
+          !canHook(selectedBody, "tee") || !canHook(selectedBody, "getReader");
         const target = needsView && operation.streamStatuses?.includes(selected.status)
-          ? trackableReplacement(selected, selectedBody) : selected;
+          ? trackingResponse(selected, selectedBody) : selected;
         attachDeferredCancel(target, target.body!, discarded);
         return target;
       }
@@ -2355,9 +2358,13 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (hookedResponses.has(res)) return;
     // Interceptors can lock a body before selection and release it well
     // after the replacement's cancellation has settled.
-    if (operation.streamStatuses?.length && res.body) watchBodyUnlock(res.body);
-    const desc = Object.getOwnPropertyDescriptor(res, "clone");
-    if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) {
+    if (operation.streamStatuses?.length && res.body) {
+      if (!canHook(res.body, "getReader") && !interceptorViews.has(res)) {
+        interceptorViews.set(res, trackingResponse(res, res.body));
+      }
+      watchBodyUnlock(interceptorResponse(res).body!);
+    }
+    if (typeof res.clone !== "function" || !canHook(res, "clone")) {
       unhookableResponses.add(res);
       return;
     }
@@ -2483,6 +2490,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           trackedResponses.add(response);
           responseDispatches.set(response, this);
         }
+        return interceptorResponse(response);
       },
       select: cancelDiscardedResponses,
       fail() { hookFailed = true; },
