@@ -34,7 +34,7 @@ const _exact23: ExactPlan = {"items": _exact22};
 const _exact24: Record<string, ExactPlan> = {"chains": _exact19, "complete": _exact0, "items": _exact23, "late": _exact0, "late_rows": _exact0, "missing": _exact0, "next_cursor": _exact0, "overflow": _exact0, "retained_from": _exact0, "retained_to": _exact0, "retention_limit": _exact0, "returned_from": _exact0, "returned_to": _exact0, "semantics": _exact0, "truncated": _exact0};
 const _exact25: ExactPlan = {"fields": _exact24, "values": _exact2};
 const _exact26: Record<string, ExactPlan> = {"200": _exact25, "400": _exact7, "401": _exact7, "403": _exact7, "413": _exact7, "500": _exact7, "503": _exact7, "default": _exact7};
-const _exact27: ExactOperation = {"responses": _exact26, "rootTypes": {"200":{"type":"object"},"default":{"type":"object"}}, "waitQuery": true};
+const _exact27: ExactOperation = {"responses": _exact26, "rootTypes": {"200":{"type":"object"},"default":{"type":"object"}}, "waitQuery": {"min":0,"max":30}};
 const _exact28: Record<string, ExactPlan> = {"hash": _exact0, "key_id": _exact0, "seq": _exact10, "signature": _exact0, "wall": _exact10};
 const _exact29: ExactPlan = {"fields": _exact28, "values": _exact2, "nullable": true};
 const _exact30: Record<string, ExactPlan> = {"algorithm": _exact0, "head": _exact29, "next_seq": _exact10, "recipe": _exact0, "signature_domain": _exact0};
@@ -678,6 +678,9 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
     meta?: Record<string, unknown>;
 };
 
+// Distribute over request modes since Options uses Omit. An explicit client can supply either header.
+type InstanceEditOptions<T> = { client: Client } | (T extends unknown ? Omit<T, "url"> : never);
+
 /**
  * Admin-plane auth config (the admin surface guard)
  */
@@ -1093,7 +1096,7 @@ export const getApiV1AdminConfigSettings = async <ThrowOnError extends boolean =
 /**
  * SET any single-value config section durably (1.5.0 full-config coverage): partial RootSettings merged onto the overlay, re-resolved + validated, swapped in. security/limits/… go live; listen/tls/admin_listen/admin_tls/admin_require_mtls/store are stored + flagged restart-to-apply (bound once at start / store reused across a hot reload). NEVER writes config.yaml
  */
-export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
+export const putApiV1AdminConfigSettings = async <ThrowOnError extends boolean = false>(options: Options<PutApiV1AdminConfigSettingsData, ThrowOnError> & InstanceEditOptions<PutApiV1AdminConfigSettingsData> & (true extends ThrowOnError ? { throwOnError: ThrowOnError } : unknown)) => {
     const exactOptions = mergeExactConfig((options.client ?? _heyApiClient).getConfig(), options);
     const exactRequest = prepareExactRequest(exactOptions, _exact148);
     return withExactResponse<Client, PutApiV1AdminConfigSettingsResponse, ThrowOnError>((options.client ?? _heyApiClient), (exactClient, exactTransport) => exactClient.put<PutApiV1AdminConfigSettingsResponse, unknown, false>({

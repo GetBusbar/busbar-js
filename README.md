@@ -8,7 +8,7 @@
 | **Package** | `@busbar/busbar-admin` |
 | **SDK version** | `0.5.0` |
 | **Busbar** | 1.6.0 (OpenAPI `info.version` `1.6.0`) |
-| **Runtime** | Node.js ≥ 18.13.0, or any `fetch`-capable runtime |
+| **Runtime** | Node.js ≥ 20.0.0, or any `fetch`-capable runtime |
 | **License** | `Apache-2.0` |
 
 [Busbar](https://github.com/GetBusbar/busbar) · [Security policy](./SECURITY.md)
@@ -41,7 +41,7 @@ The SDK has its **own** semantic version, separate from the Busbar server and Op
 npm install @busbar/busbar-admin
 ```
 
-In Node.js, the published SDK needs Node.js 18.13.0 or later.
+In Node.js, the published SDK needs Node.js 20.0.0 or later.
 
 ## Usage
 

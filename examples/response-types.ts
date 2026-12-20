@@ -171,7 +171,29 @@ export async function namedMutationResponseTypes(): Promise<void> {
 }
 
 import { putApiV1AdminConfigSettings } from "../src";
-import type { ConfigInputLimit, PatchSettingsReq } from "../src";
+import type { ConfigInputLimit, PatchSettingsReq, PutApiV1AdminConfigSettingsData } from "../src";
+
+export async function instanceEditHeaderTypes(client: Client): Promise<void> {
+  const body = { instance_edit: { kind: "hook", id: "h", target_revision: "1", edit: {} } };
+  const headers = { "If-Match": '"7"', "Idempotency-Key": "k1" };
+  const url = "/api/v1/admin/config/settings";
+  const request: PutApiV1AdminConfigSettingsData = { url, body, headers };
+  // @ts-expect-error A complete instance edit request requires both headers.
+  const missingHeaders: PutApiV1AdminConfigSettingsData = { url, body };
+  void [request, missingHeaders];
+
+  await putApiV1AdminConfigSettings({ body, headers });
+  await putApiV1AdminConfigSettings({ client, body });
+  await putApiV1AdminConfigSettings({ client, body, headers: { "Idempotency-Key": "k1" }, throwOnError: true });
+  // @ts-expect-error Without client defaults both headers are required.
+  await putApiV1AdminConfigSettings({ body });
+  // @ts-expect-error Missing If-Match.
+  await putApiV1AdminConfigSettings({ body, headers: { "Idempotency-Key": "k1" } });
+  // @ts-expect-error Missing Idempotency-Key.
+  await putApiV1AdminConfigSettings({ body, headers: { "If-Match": '"7"' } });
+  // @ts-expect-error An instance edit cannot also patch the document.
+  await putApiV1AdminConfigSettings({ body: { ...body, document_patch: {} }, headers });
+}
 
 export async function exclusiveSettingsRequestTypes(): Promise<void> {
   const path = { name: "example" };
