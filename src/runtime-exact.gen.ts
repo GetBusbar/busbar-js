@@ -1159,7 +1159,7 @@ interface Dispatch {
   defer(hooks: ResponseHook[]): void;
   owns(response: Response): boolean;
   track(response: Response): Response;
-  observePipes(response: Response): (() => void) | undefined;
+  observePipes(response: Response): ((replacement?: Response) => void) | undefined;
   select(response: Response): void;
   fail(): void;
   release(): void;
@@ -1249,7 +1249,7 @@ function trackingHook(hook: ResponseHook): ResponseHook {
     const input = dispatch.track(response);
     const stop = dispatch.observePipes(response);
     const track = (replacement: Response) => {
-      stop?.();
+      stop?.(replacement);
       // A pass-through hook should preserve the original response identity.
       if (replacement === input) replacement = response;
       if (replacement) dispatch.track(replacement);
@@ -1853,7 +1853,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<unknown>, Response>();
-  const nativeTransforms = new WeakMap<ReadableStream, { body: ReadableStream; confirmed: boolean; selected: boolean }>();
+  const nativeLinks = new WeakMap<ReadableStream, { body: ReadableStream; confirmed: boolean; selected: boolean }>();
   const nativeCloneBodies = new WeakMap<Response, ReadableStream<Uint8Array>>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
@@ -1987,8 +1987,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       }
       void pipeTo(writable, options).catch(() => {});
       const source = cloneSources.get(stream);
-      if (source && isTransformPair(transform, readable, writable)) {
-        cloneSources.set(readable, source);
+      const link = nativeLinks.get(stream);
+      if ((source || link) && isTransformPair(transform, readable, writable)) {
+        if (source) cloneSources.set(readable, source);
+        if (link) nativeLinks.set(readable, link);
         hookWatchedStream(readable);
       }
       return readable;
@@ -2576,9 +2578,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (!original || !readableNodeState(original)) return;
     const getBody = Object.getOwnPropertyDescriptor(Response.prototype, "body")?.get;
     if (!getBody) return;
-    return observeNativePipes(input => {
-      const previous = nativeTransforms.get(input);
-      if (previous) return output => nativeTransforms.set(output, previous);
+    const linkFor = (input: ReadableStream) => {
+      const previous = nativeLinks.get(input);
+      if (previous) return previous;
       const body = getBody.call(response);
       if (!body || body === original || body === input) return;
       // Only probe Node's second byte tee branch. Its cancel algorithm
@@ -2591,14 +2593,28 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         link.confirmed = true;
         if (link.selected) cancelDiscardedBody(response);
       });
-      if (link.confirmed || node.bytes) return output => nativeTransforms.set(output, link);
+      if (link.confirmed || node.bytes) return link;
+    };
+    const stop = observeNativePipes(input => {
+      const link = linkFor(input);
+      if (link) return output => nativeLinks.set(output, link);
     });
+    return (replacement?: Response) => {
+      stop?.();
+      // A later interceptor may pipe this branch through its own stream
+      // hooks, after the native pipe observer has been removed.
+      if (!replacement || replacement === response) return;
+      const input = replacement.body;
+      if (!input || nativeLinks.has(input)) return;
+      const link = linkFor(input);
+      if (link) nativeLinks.set(input, link);
+    };
   };
   const cancelDiscardedResponses = (selected?: Response, final = false) => {
     const selectedBody = selected?.body;
     const cloneSource = selectedBody && cloneSources.get(selectedBody);
-    const transform = selectedBody && nativeTransforms.get(selectedBody);
-    if (final && transform) transform.selected = true;
+    const link = selectedBody && nativeLinks.get(selectedBody);
+    if (final && link) link.selected = true;
     const discarded: Response[] = [];
     for (const response of observedResponses) {
       const body = response.body;
@@ -2606,8 +2622,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       // Only a known sibling can be cancelled immediately. An unhookable
       // clone changes the source body even when a lazy wrapper still needs it.
       if (body && selectedBody && ((cloneSource && cloneSources.get(body) === cloneSource) ||
-          (transform?.body === body && transform.confirmed) ||
-          nativeSibling(response, body, selectedBody, final ? () => cancelDiscardedBody(response) : undefined))) {
+          (link?.body === body ? link.confirmed :
+            nativeSibling(response, body, selectedBody, final ? () => cancelDiscardedBody(response) : undefined)))) {
         cancelDiscardedBody(response);
       } else discarded.push(response);
     }
