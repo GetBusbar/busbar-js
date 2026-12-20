@@ -1714,7 +1714,7 @@ function createBufferedDrain(
   const node = nodeStreamState(stream);
   if (!node || !(node.state.controller instanceof ReadableStreamDefaultController)) return;
   const { state, controller } = node;
-  const drain = (write: (chunk: any) => boolean) => {
+  return (write: (chunk: any, moreBuffered: boolean) => boolean) => {
     const queue = controller.queue;
     if (state.state !== "readable" || !queue?.length) return;
     const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
@@ -1732,10 +1732,13 @@ function createBufferedDrain(
     if (!controller.closeRequested && !controller.pulling && controller.highWaterMark > 0 &&
         typeof pull === "function") controller.pullAlgorithm = deferPull;
     try {
+      // Snapshot each batch, including a backlog supplied by a later pull.
+      // Only chunks added during the drain are synchronous refills.
+      let backlog = queue.length;
       while (state.state === "readable" && controller.queue === queue && queue.length) {
         const chunk = peek();
         void reader.read().catch(sourceFailed);
-        if (!write(chunk)) break;
+        if (!write(chunk, --backlog > 0)) break;
       }
     } finally {
       // Closing or erroring the stream clears its algorithms.
@@ -1743,7 +1746,6 @@ function createBufferedDrain(
     }
     return true;
   };
-  return { drain, get backlog() { return controller.queue?.length ?? 0; } };
 }
 
 export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
@@ -1786,8 +1788,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     return adapter.response;
   };
   const origGetReaders = new WeakMap<ReadableStream<any>, () => ReadableStreamDefaultReader<any>>();
+  const nativeBodies = new WeakMap<ReadableStream<any>, ReadableStream<any>>();
   const isStreamTerminated = (s: ReadableStream<any>): boolean => {
-    if (s.locked) return false;
+    if (s.locked) {
+      // Node's native body consumers can keep their reader locked even after
+      // EOF (e.g. JSON parsing failed). A live reader still owns its branch.
+      const state = nodeStreamState(nativeBodies.get(s) ?? s)?.state.state;
+      return state === "closed" || state === "errored";
+    }
     const getReader = origGetReaders.get(s) ?? s.getReader.bind(s);
     let reader: ReadableStreamDefaultReader<any>;
     try {
@@ -1938,7 +1946,6 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   // Install hooks on a separate object when a method cannot be replaced. All
   // native methods and accessors still run on their original receiver, so a
   // BYOB reader, its closed promise and the Response share the same queue.
-  const nativeBodies = new WeakMap<ReadableStream<any>, ReadableStream<any>>();
   const trackingView = <T extends object>(original: T): T => {
     const methods = new WeakMap<Function, Function>();
     return new Proxy(Object.create(original) as T, {
@@ -1960,17 +1967,35 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   // Private hooks go directly on the view. Interceptor writes must also
   // reach the original, which is returned when a hook passes its input on.
   const forwardMutations = (view: Response, response: Response) => new Proxy(view, {
-    set(target, key, value, receiver) {
-      // An own property on the response is inherited by the view. Assigning
-      // it as a new view property would try to make sealed fields configurable.
-      if (!Object.hasOwn(target, key) && Object.hasOwn(response, key)) return Reflect.set(response, key, value);
-      return Reflect.set(target, key, value, receiver);
+    get(target, key) {
+      // Read mirrored sealed fields on their original receiver. A writable
+      // value can change through either reference after it was mirrored.
+      const local = Reflect.getOwnPropertyDescriptor(target, key);
+      return Reflect.get(local?.configurable === false ? response : target, key);
+    },
+    has(_target, key) {
+      return Reflect.has(response, key);
+    },
+    ownKeys() {
+      return Reflect.ownKeys(response);
+    },
+    getOwnPropertyDescriptor(target, key) {
+      const descriptor = Reflect.getOwnPropertyDescriptor(response, key);
+      if (!descriptor) return;
+      const local = Reflect.getOwnPropertyDescriptor(target, key);
+      if (local?.configurable) return local;
+      // A proxy may only report a non-configurable field if its target has
+      // the same field. Leave configurable fields on the original response.
+      if (!descriptor.configurable) Reflect.defineProperty(target, key, descriptor);
+      return descriptor;
+    },
+    set(_target, key, value) {
+      return Reflect.set(response, key, value);
     },
     defineProperty(target, key, descriptor) {
       if (!Reflect.defineProperty(response, key, descriptor)) return false;
-      // Mirror the resulting descriptor, including non-configurable properties
-      // which a Proxy must expose on its target.
-      return Reflect.defineProperty(target, key, Object.getOwnPropertyDescriptor(response, key)!);
+      const actual = Reflect.getOwnPropertyDescriptor(response, key)!;
+      return (actual.configurable && !Object.hasOwn(target, key)) || Reflect.defineProperty(target, key, actual);
     },
     deleteProperty(target, key) {
       return Reflect.deleteProperty(response, key) && Reflect.deleteProperty(target, key);
@@ -2111,7 +2136,6 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         });
         const getTrackedReader = (...args: any[]) => {
           const reader: any = (origGetReader as any)(...args);
-          const origRead = reader.read.bind(reader);
           const origReaderCancel = reader.cancel.bind(reader);
           const origReleaseLock = typeof reader.releaseLock === "function" ? reader.releaseLock.bind(reader) : undefined;
           let released = false;
@@ -2124,16 +2148,21 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               return ret;
             };
           }
+          // Native readers already signal completion through closed. Keep
+          // their read promise intact so the pump resumes before a queued
+          // controller.error() can discard the rest of the batch.
           if (reader.closed && typeof reader.closed.then === "function") {
             reader.closed.then(
               () => { if (!released) onFinish(); },
               () => { if (!released) onFinish(); },
             );
+          } else {
+            const origRead = reader.read.bind(reader);
+            reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
+              (res: any) => { if (res?.done) onFinish(); return res; },
+              (err: any) => { if (!released) onFinish(); throw err; },
+            );
           }
-          reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
-            (res: any) => { if (res?.done) onFinish(); return res; },
-            (err: any) => { if (!released && !reader.closed) onFinish(); throw err; },
-          );
           reader.cancel = (...cArgs: any[]) => {
             const wasReleased = released;
             const promise = origReaderCancel(...cArgs);
@@ -2219,21 +2248,27 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               watched!.addEventListener("abort", abort, { once: true });
             }
             const pump = async () => {
-              const buffered = createBufferedDrain(body, reader, sourceFailed);
-              // Preserve the initial backlog. A zero-size sink can refill it
-              // from size() in one drain or from write() across many microtasks.
-              const turnBudget = () => (buffered?.backlog ?? 0) + 64;
-              let budget = turnBudget();
-              const write = (chunk: any) => {
+              const drainBuffered = createBufferedDrain(body, reader, sourceFailed);
+              // A zero-size sink can refill from size() within a drain or
+              // from write() across many microtasks. Share one allowance
+              // across both paths. Count a queued batch once, then charge
+              // each additional synchronous refill until the next task.
+              const refillLimit = 64;
+              let budget = refillLimit;
+              const write = (chunk: any, moreBuffered = false) => {
+                const capacity = writer.desiredSize;
                 lastWrite = writer.write(chunk);
                 void lastWrite.catch(destinationFailed);
-                return --budget > 0 && !stopped && (writer.desiredSize ?? 0) > 0;
+                const remaining = writer.desiredSize;
+                if (remaining !== capacity) budget = refillLimit;
+                else if (!moreBuffered) budget--;
+                return (moreBuffered || budget > 0) && !stopped && (remaining ?? 0) > 0;
               };
               while (!stopped) {
-                if (budget === 0) {
+                if (budget <= 0) {
                   // Only a task boundary gives timer-based aborts a chance to run.
                   await new Promise<void>(resolve => setTimeout(resolve, 0));
-                  budget = turnBudget();
+                  budget = refillLimit;
                   continue;
                 }
                 // desiredSize is in strategy units. Only the real write can
@@ -2242,7 +2277,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                   await writer.ready;
                   if (stopped || (writer.desiredSize ?? 0) <= 0) return;
                 }
-                if (buffered?.drain(write)) {
+                if (drainBuffered?.(write)) {
                   if (budget > 0) await Promise.resolve();
                   continue;
                 }
