@@ -1777,6 +1777,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const invalidPipeSignal = (signal?: AbortSignal) => signal !== undefined &&
     (signal === null || typeof signal !== "object" || !("aborted" in signal) ||
       (typeof signal.addEventListener !== "function" && !signal.aborted));
+  // The native locked getters check internal slots across realms without
+  // acquiring a lock. Leave malformed pairs to native pipeThrough validation.
+  const streamLocked = (prototype: object, stream: unknown): boolean | undefined => {
+    try { return Reflect.get(prototype, "locked", stream); }
+    catch { return undefined; }
+  };
   // Use the same pipe promise for pipeTo and pipeThrough. The returned readable
   // can be entirely independent of the writable and says nothing about its completion.
   const hookPipes = (stream: ReadableStream<any>, pipeTo: ReadableStream["pipeTo"]) => {
@@ -1786,13 +1792,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       const [transform, opts] = args;
       if (transform == null || !isDictionary(transform) || !isDictionary(opts)) return origPipeThrough(...args);
       const { readable, writable } = transform;
-      if (!(readable instanceof ReadableStream) || !(writable instanceof WritableStream)) {
+      if (streamLocked(ReadableStream.prototype, readable) === undefined ||
+          streamLocked(WritableStream.prototype, writable) === undefined) {
         return origPipeThrough({ readable, writable }, opts);
       }
       // Option getters can acquire either lock. Validate after conversion and
       // pass only the snapshot to native pipeThrough for synchronous errors.
       const options = pipeOptions(opts);
-      if (stream.locked || writable.locked || invalidPipeSignal(options.signal)) {
+      if (stream.locked || streamLocked(WritableStream.prototype, writable) || invalidPipeSignal(options.signal)) {
         return origPipeThrough({ readable, writable }, options);
       }
       void pipeTo(writable, options).catch(() => {});
@@ -2020,8 +2027,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           if (!isDictionary(opts)) return origPipeTo(dest, opts);
           const options = pipeOptions(opts);
           if (s.locked) return origPipeTo(dest, options);
-          if (!(dest instanceof WritableStream) || dest.locked || invalidPipeSignal(options.signal)) {
-            // Leave validation (including cross-realm objects) to the native pipe.
+          if (streamLocked(WritableStream.prototype, dest) !== false || invalidPipeSignal(options.signal)) {
+            // Leave invalid or locked destinations to the native pipe.
             try {
               await origPipeTo(dest, options);
             } finally {
@@ -2045,10 +2052,17 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           void marker.close();
           void ReadableStream.prototype.pipeTo.call(s, marker, { preventCancel: true }).catch(() => {});
 
-          // Keep the source locked for the entire native pipe. The reader's closed and
-          // cancel notifications release discarded siblings before shutdown can
-          // block on them. Only the native pipe owns the destination writer.
+          // Snapshot capacity before the native pipe takes the writer. A zero
+          // capacity or failed destination must not consume a replacement chunk.
+          const writer = WritableStream.prototype.getWriter.call(dest);
+          const ready = (writer.desiredSize ?? 0) > 0;
+          writer.releaseLock();
+
+          // Keep the source locked for the entire native pipe. The reader's closed
+          // and cancel notifications release discarded siblings before shutdown
+          // can block on them.
           let reader: ReadableStreamDefaultReader<any> = getTrackedReader();
+          let firstRead: Promise<ReadableStreamReadResult<any>> | undefined;
           let reading = false;
           let stopped = false;
           let endAfterRead: (() => void) | undefined;
@@ -2067,13 +2081,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               );
             },
             async pull(controller) {
-              if (stopped || abortAfterRead) return;
+              if (stopped || (abortAfterRead && !firstRead)) return;
               reading = true;
               try {
-                const step = await reader.read();
+                const pending = firstRead ?? reader.read();
+                firstRead = undefined;
+                const step = await pending;
                 if (!stopped && !step.done) controller.enqueue(step.value);
               } catch (err) {
-                // With preventCancel an abort releases a still-pending read.
+                // An abort releases a still-pending read.
                 if (!abortAfterRead) throw err;
               } finally {
                 reading = false;
@@ -2087,8 +2103,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           }, { highWaterMark: 0 });
           let unwatch: (() => void) | undefined;
           try {
-            const { signal, preventCancel } = options;
-            if (preventCancel && signal && !signal.aborted) {
+            const { signal } = options;
+            if (signal && !signal.aborted) {
               const relay = new AbortController();
               const forward = () => {
                 stopped = true;
@@ -2103,11 +2119,26 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                 reader.releaseLock();
                 reader = getTrackedReader();
               };
-              signal.addEventListener("abort", abort, { once: true });
-              unwatch = () => signal.removeEventListener("abort", abort);
+              // A dependent signal follows the abort even when an earlier
+              // listener stops propagation on the caller's signal.
+              let watched = signal;
+              try { watched = AbortSignal.any([signal]); }
+              catch { /* Older runtimes and native-compatible foreign signals. */ }
+              watched.addEventListener("abort", abort, { once: true });
+              unwatch = () => watched.removeEventListener("abort", abort);
               options.signal = relay.signal;
             }
-            await input.pipeTo(dest, options);
+            const pipe = input.pipeTo(dest, options);
+            // The intermediate stream's first pull runs in a microtask. Reserve
+            // the read now so a synchronous enqueue followed by error cannot
+            // clear the chunk. Deliver it only when the native pipe pulls.
+            if (ready && input.locked && !stopped && !signal?.aborted) {
+              reading = true;
+              firstRead = reader.read();
+              // Shutdown may release the pipe before pull observes this read.
+              void firstRead.catch(() => {});
+            }
+            await pipe;
           } finally {
             stopped = true;
             reader.releaseLock();
