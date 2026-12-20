@@ -2483,14 +2483,21 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (typeof pull !== "function") return false;
     if (!left.bytes) return left.controller.pullAlgorithm === pull;
     const source = readableNodeState(original);
-    if (final && source && !source.state.disturbed && !right.state.disturbed) {
+    if (final && source && !right.state.disturbed) {
       right.controller.pullAlgorithm = (...args: unknown[]) => {
         right.controller.pullAlgorithm = pull;
-        const unread = !source.state.disturbed;
+        // An interceptor may have sampled the original, leaving the clone
+        // with queued bytes. Its first pull then reads an already disturbed
+        // source. Detect a dequeue or new demand on that source directly.
+        const { disturbed } = source.state;
+        const { queueTotalSize, pulling, pullAgain } = source.controller;
         const result = pull.apply(right.controller, args);
-        // Register even a locked sibling now. The next pull cannot prove
-        // the tee relationship again, and cancellation already tracks release.
-        if (unread && source.state.disturbed && !response.bodyUsed && response.body === body) {
+        const readSource = (!disturbed && source.state.disturbed) ||
+          source.controller.queueTotalSize < queueTotalSize ||
+          (!pulling && source.controller.pulling) || (!pullAgain && source.controller.pullAgain);
+        // A lazy wrapper can pull through the original branch instead.
+        // Only discard a sibling that did not itself request the bytes.
+        if (readSource && !left.controller.pulling && response.body === body) {
           cancelDiscardedBody(response);
         }
         return result;
