@@ -2954,6 +2954,164 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(cancelled, true);
   });
 
+  for (const method of ["pipeTo", "pipeThrough"]) {
+    test(`an eager ${method} releases its source after replacement cancellation settles`, async () => {
+      const ac = new AbortController();
+      const reason = new Error("stop");
+      let source, rejected;
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(res => {
+        source = res.body;
+        const options = { preventCancel: true, signal: ac.signal };
+        if (method === "pipeTo") {
+          rejected = assert.rejects(source.pipeTo(new WritableStream(), options), err => err === reason);
+        } else {
+          const output = source.pipeThrough(new TransformStream(), options);
+          rejected = assert.rejects(output.getReader().closed, err => err === reason);
+        }
+        return new Response("replacement");
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(source.locked, true);
+      assert.equal(cancelled, 0);
+      ac.abort(reason);
+      await rejected;
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(source.locked, false);
+      assert.equal(cancelled, 1);
+    });
+  }
+
+  for (const method of ["values", Symbol.asyncIterator]) {
+    test(`${String(method)} reads preventCancel once before locking the replacement`, async () => {
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const failure = new Error("getter failed");
+      assert.throws(() => data[method]({ get preventCancel() { throw failure; } }), err => err === failure);
+      assert.equal(data.locked, false);
+      let reads = 0;
+      const iterator = data[method]({
+        get preventCancel() {
+          if (++reads > 1) throw failure;
+          return true;
+        },
+      });
+      await iterator.return();
+      assert.equal(reads, 1);
+      assert.equal(data.locked, false);
+      assert.equal(await response.text(), "replacement");
+    });
+  }
+
+  test("pipeThrough accepts callable options and cleans up after drain", async () => {
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("replacement"));
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    let reads = 0;
+    const options = Object.defineProperty(() => {}, "preventCancel", {
+      get() { reads++; return true; },
+    });
+    const output = data.pipeThrough(new TransformStream(), options);
+    assert.equal(await new Response(output).text(), "replacement");
+    assert.equal(reads, 1);
+    assert.equal(cancelled, true);
+    assert.equal(response.bodyUsed, true);
+  });
+
+  for (const lock of ["source", "destination"]) {
+    test(`pipeThrough checks the ${lock} lock after reading options`, async () => {
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const transform = new TransformStream();
+      let held, reads = 0;
+      const options = {
+        get preventClose() {
+          reads++;
+          held = lock === "source" ? data.getReader() : transform.writable.getWriter();
+          return false;
+        },
+      };
+      assert.throws(() => data.pipeThrough(transform, options), TypeError);
+      assert.equal(reads, 1);
+      held.releaseLock();
+      assert.equal(response.bodyUsed, false);
+      assert.equal(await response.text(), "replacement");
+    });
+  }
+
+  for (const mode of ["drain", "aborted signal", "errored destination"]) {
+    test(`pipeTo immediately disturbs a live replacement with ${mode}`, async () => {
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reason = new Error(mode);
+      // Keep the failed sink backpressured so the pipe cannot take a chunk
+      // before the destination error is observed.
+      const dest = new WritableStream({
+        start(controller) { if (mode === "errored destination") controller.error(reason); },
+      }, { highWaterMark: mode === "errored destination" ? 0 : 1 });
+      const signal = mode === "aborted signal" ? AbortSignal.abort(reason) : undefined;
+      const pipe = data.pipeTo(dest, { signal, preventCancel: true });
+      const settled = mode === "drain" ? pipe : assert.rejects(pipe, err => err === reason);
+      assert.equal(response.bodyUsed, true);
+      await settled;
+      assert.equal(data.locked, false);
+      assert.equal(response.bodyUsed, true);
+      await assert.rejects(response.text(), TypeError);
+      if (mode !== "drain") {
+        assert.equal(cancelled, false);
+        const reader = data.getReader();
+        assert.equal(new TextDecoder().decode((await reader.read()).value), "replacement");
+        await reader.cancel();
+      }
+      assert.equal(cancelled, true);
+    });
+  }
+
+  for (const mode of ["close", "abort", "preventClose", "preventAbort and preventCancel"]) {
+    test(`replacement pipeTo honors ${mode} and locks both streams during shutdown`, async () => {
+      const reason = new Error(mode);
+      const calls = [];
+      const drain = mode === "close" || mode === "preventClose";
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) { if (drain) controller.close(); },
+        cancel(error) { calls.push(["cancel", data.locked, dest.locked, error]); },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        close() { calls.push(["close", data.locked, dest.locked]); },
+        abort(error) { calls.push(["abort", data.locked, dest.locked, error]); },
+      });
+      if (drain) {
+        await data.pipeTo(dest, { preventClose: mode === "preventClose" });
+        assert.deepEqual(calls, mode === "close" ? [["close", true, true]] : []);
+      } else {
+        const prevent = mode !== "abort";
+        const pipe = data.pipeTo(dest, { signal: AbortSignal.abort(reason), preventAbort: prevent, preventCancel: prevent });
+        await assert.rejects(pipe, err => err === reason);
+        assert.deepEqual(calls, prevent ? [] : [["abort", true, true, reason], ["cancel", true, true, reason]]);
+      }
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+      if (!drain && mode !== "abort") await data.cancel();
+      if (mode.startsWith("prevent")) await dest.close();
+    });
+  }
+
   test("pipeTo rejects throwing option getters without locking or disturbing the replacement", async () => {
     const client = clientFor(async () => new Response("original"));
     client.interceptors.response.use(() => new Response("replacement"));

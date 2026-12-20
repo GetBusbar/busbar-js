@@ -1766,6 +1766,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (desc && !desc.configurable) return;
     Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
   };
+  const isDictionary = (value: unknown) =>
+    value == null || typeof value === "object" || typeof value === "function";
+  const pipeOptions = (opts?: StreamPipeOptions) => {
+    const { preventAbort, preventCancel, preventClose, signal } = opts ?? {};
+    return { preventAbort, preventCancel, preventClose, signal };
+  };
   // Use the same pipe promise for pipeTo and pipeThrough. The returned readable
   // can be entirely independent of the writable and says nothing about its completion.
   const hookPipes = (stream: ReadableStream<any>, pipeTo: ReadableStream["pipeTo"]) => {
@@ -1773,18 +1779,19 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     defineSafe(stream, "pipeTo", pipeTo);
     defineSafe(stream, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
       const [transform, opts] = args;
-      if (!transform || typeof transform !== "object") return origPipeThrough(...args);
-      const { writable, readable } = transform;
-      if (!stream.locked && writable instanceof WritableStream && !writable.locked
-          && readable instanceof ReadableStream && (opts == null || typeof opts === "object")) {
-        const { preventAbort, preventCancel, preventClose, signal } = opts ?? {};
-        if (signal === undefined || signal instanceof AbortSignal) {
-          void pipeTo(writable, { preventAbort, preventCancel, preventClose, signal }).catch(() => {});
-          return readable;
-        }
+      if (transform == null || !isDictionary(transform) || !isDictionary(opts)) return origPipeThrough(...args);
+      const { readable, writable } = transform;
+      if (!(readable instanceof ReadableStream) || !(writable instanceof WritableStream)) {
+        return origPipeThrough({ readable, writable }, opts);
       }
-      // Preserve native synchronous errors for invalid arguments and locked streams.
-      return origPipeThrough({ writable, readable }, opts);
+      // Option getters can acquire either lock. Validate after conversion and
+      // pass only the snapshot to native pipeThrough for synchronous errors.
+      const options = pipeOptions(opts);
+      if (stream.locked || writable.locked || (options.signal !== undefined && !(options.signal instanceof AbortSignal))) {
+        return origPipeThrough({ readable, writable }, options);
+      }
+      void pipeTo(writable, options).catch(() => {});
+      return readable;
     });
   };
   const watchBodyUnlock = (branch: ReadableStream<Uint8Array>) => {
@@ -1792,6 +1799,13 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     const notifyUnlock = () => {
       if (!branch.locked) cancelPendingDiscarded();
     };
+    // An interceptor may start piping before it returns a replacement.
+    const origPipeTo = branch.pipeTo.bind(branch);
+    hookPipes(branch, (...args) => {
+      const promise = origPipeTo(...args);
+      void promise.then(notifyUnlock, notifyUnlock);
+      return promise;
+    });
     const origGetReader = branch.getReader.bind(branch);
     origGetReaders.set(branch, origGetReader);
     defineSafe(branch, "getReader", (...args: any[]) => {
@@ -1827,15 +1841,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (hookedWatchedStreams.has(branch)) return;
     hookedWatchedStreams.add(branch);
     watchBodyUnlock(branch);
-    const origPipeTo = branch.pipeTo.bind(branch);
     const origTee = branch.tee.bind(branch);
-    // Keep native source cancellation concurrent with destination abort. Neither
-    // operation can be made to wait for the pipe promise to settle first.
-    hookPipes(branch, (...args) => {
-      const promise = origPipeTo(...args);
-      void promise.then(cancelPendingDiscarded, cancelPendingDiscarded);
-      return promise;
-    });
     defineSafe(branch, "tee", () => {
       const [a, b] = origTee();
       const source = cloneSources.get(branch);
@@ -1971,7 +1977,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           if (!wasLocked) onFinish(promise);
           return promise;
         });
-        defineSafe(s, "getReader", (...args: any[]) => {
+        const getTrackedReader = (...args: any[]) => {
           const reader: any = (origGetReader as any)(...args);
           const origRead = reader.read.bind(reader);
           const origReaderCancel = reader.cancel.bind(reader);
@@ -2003,80 +2009,43 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             return promise;
           };
           return reader;
-        });
+        };
+        defineSafe(s, "getReader", getTrackedReader);
         hookPipes(s, async (dest, opts) => {
-          if (opts != null && typeof opts !== "object" && typeof opts !== "function") {
-            return origPipeTo(dest, opts);
-          }
-          // Convert options once, before taking a lock. Getter failures reject
-          // pipeTo's promise, while pipeThrough still validates synchronously.
-          const { preventAbort, preventCancel, preventClose, signal } = opts ?? {};
-          const options = { preventAbort, preventCancel, preventClose, signal };
+          if (!isDictionary(opts)) return origPipeTo(dest, opts);
+          const options = pipeOptions(opts);
           if (s.locked) return origPipeTo(dest, options);
-          if (!(dest instanceof WritableStream) || dest.locked || (signal !== undefined && !(signal instanceof AbortSignal))) {
-            // Native validation can accept streams and signals from another realm.
+          const { preventAbort, preventCancel, preventClose, signal } = options;
+          // Pipe the actual source so it is disturbed immediately, even when
+          // the destination never pulls. Defer propagation until we can notify
+          // siblings before awaiting a cancel, abort or close that depends on them.
+          const pipe = origPipeTo(dest, { preventAbort: true, preventCancel: true, preventClose: true, signal });
+          if (!s.locked) return pipe; // Native validation failed without starting a pipe.
+          const propagate = async (failed: boolean, reason?: unknown) => {
+            const terminated = !failed || isStreamTerminated(s);
+            // Hold both locks during shutdown. The tracked reader also catches
+            // a source closing or erroring while a destination abort is pending.
+            const reader = getTrackedReader();
+            let writer: WritableStreamDefaultWriter | undefined;
             try {
-              await origPipeTo(dest, options);
+              writer = dest.getWriter();
+              if (terminated) onFinish();
+              if (!failed) {
+                if (!preventClose) await writer.close();
+                return;
+              }
+              // An abort signal can stop both sides. Otherwise a live source
+              // means the destination failed and only cancellation applies.
+              const abort = !preventAbort && (terminated || signal?.aborted) ? writer.abort(reason) : undefined;
+              const cancel = !preventCancel && !terminated ? reader.cancel(reason) : undefined;
+              await Promise.all([abort, cancel]);
+              throw reason;
             } finally {
-              if (isStreamTerminated(s)) onFinish();
+              writer?.releaseLock();
+              reader.releaseLock();
             }
-            return;
-          }
-          if (isStreamTerminated(s)) {
-            // Native piping disturbs even an empty body without waiting for a pull.
-            const promise = origPipeTo(dest, options);
-            if (s.locked) onFinish();
-            return promise;
-          }
-
-          // Observe cancellation on this pipe's source, never on an unrelated
-          // interceptor clone. A zero-buffer reader forwards native backpressure.
-          // Finish as soon as cancellation starts: the wrapper's cancel promise
-          // may itself be waiting for us to discard the other half of a tee.
-          const reader = origGetReader();
-          let reading = false;
-          let closed = false;
-          let cancelled = false;
-          let released = false;
-          const input = new ReadableStream({
-            start(controller) {
-              void reader.closed.then(
-                () => {
-                  closed = true;
-                  // The last read can still have a chunk to enqueue.
-                  if (!reading && !cancelled) controller.close();
-                  if (!cancelled) onFinish();
-                },
-                err => {
-                  // A failed destination with preventCancel releases a live
-                  // reader. Only a real source error should discard its inputs.
-                  if (released) return;
-                  controller.error(err);
-                  onFinish();
-                },
-              );
-            },
-            async pull(controller) {
-              reading = true;
-              const step = await reader.read();
-              if (cancelled) return;
-              if (!step.done) controller.enqueue(step.value);
-              if (closed || step.done) controller.close();
-              reading = false;
-            },
-            cancel(reason) {
-              cancelled = true;
-              const promise = reader.cancel(reason);
-              onFinish(promise);
-              return promise;
-            },
-          }, { highWaterMark: 0 });
-          try {
-            await input.pipeTo(dest, options);
-          } finally {
-            released = true;
-            reader.releaseLock();
-          }
+          };
+          return pipe.then(() => propagate(false), err => propagate(true, err));
         });
         defineSafe(s, "tee", () => {
           const [a, b] = origTee();
@@ -2086,8 +2055,13 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           onFinish();
           return [a, b];
         });
-        if (origValues) defineSafe(s, "values", (...args: any[]) => wrapIter(origValues(...args), Boolean(args[0]?.preventCancel)));
-        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, (...args: any[]) => wrapIter(origAsyncIter(...args), Boolean(args[0]?.preventCancel)));
+        const trackedIterator = (create: (...args: any[]) => any) => (opts?: { preventCancel?: boolean }) => {
+          if (!isDictionary(opts)) return create(opts);
+          const preventCancel = Boolean(opts?.preventCancel);
+          return wrapIter(create({ preventCancel }), preventCancel);
+        };
+        if (origValues) defineSafe(s, "values", trackedIterator(origValues));
+        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, trackedIterator(origAsyncIter));
       };
       if (res) {
         const r = res as any;
@@ -2151,8 +2125,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const hookClone = (res: Response) => {
     if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
-    // Interceptors can acquire a reader or iterator before selection and
-    // release it well after the replacement's cancellation has settled.
+    // Interceptors can lock a body before selection and release it well
+    // after the replacement's cancellation has settled.
     if (operation.streamStatuses?.length && res.body) watchBodyUnlock(res.body);
     const desc = Object.getOwnPropertyDescriptor(res, "clone");
     if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) {
