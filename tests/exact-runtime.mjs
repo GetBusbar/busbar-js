@@ -2916,24 +2916,53 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     }
   });
 
-  test("a discarded clone sibling is cancelled when its interceptor reader releases", async () => {
-    let reader;
-    let cancelled = false;
-    const client = clientFor(async () => new Response(new ReadableStream({
-      cancel() { cancelled = true; },
-    })));
-    client.interceptors.response.use(res => {
-      const selected = res.clone();
-      reader = res.body.getReader();
-      return selected;
+  for (const restriction of ["ordinary", "fixed clone", "non-extensible"]) {
+    test(`a discarded clone sibling is cancelled when its interceptor reader releases (${restriction})`, async () => {
+      let reader;
+      let cancelled = false;
+      const fetched = new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      }));
+      if (restriction === "fixed clone") Object.defineProperty(fetched, "clone", { value: fetched.clone });
+      if (restriction === "non-extensible") Object.preventExtensions(fetched);
+      const client = clientFor(async () => fetched);
+      client.interceptors.response.use(res => {
+        const selected = res.clone();
+        reader = res.body.getReader();
+        return selected;
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const pending = data.cancel();
+      assert.equal(cancelled, false);
+      reader.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+      await pending;
     });
-    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
-    const pending = data.cancel();
-    assert.equal(cancelled, false);
-    reader.releaseLock();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(cancelled, true);
-    await pending;
+  }
+
+  test("pass-through interceptors preserve mutations on a Response with a non-extensible body", async () => {
+    const fetched = new Response(Object.preventExtensions(new ReadableStream()));
+    fetched.obsolete = true;
+    const tag = Symbol("tag");
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      res.label = "first";
+      Object.defineProperty(res, tag, { value: 42 });
+      delete res.obsolete;
+      return res;
+    });
+    client.interceptors.response.use(async res => {
+      res.label += " second";
+      return res;
+    });
+    const { response, data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+    assert.equal(response, fetched);
+    assert.equal(response.label, "first second");
+    assert.deepEqual(Object.getOwnPropertyDescriptor(response, tag),
+      { value: 42, writable: false, enumerable: false, configurable: false });
+    assert.equal("obsolete" in response, false);
   });
 
   for (const source of ["fetched", "intermediate"]) {
@@ -2961,6 +2990,31 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  for (const method of ["values", Symbol.asyncIterator]) {
+    test(`a discarded source with non-configurable ${String(method)} is cancelled on iterator release`, async () => {
+      let iterator;
+      let cancelled = 0;
+      const body = new ReadableStream({
+        start(controller) { controller.enqueue(Uint8Array.of(1)); },
+        cancel() { cancelled++; },
+      });
+      Object.defineProperty(body, method, { value: body[method] });
+      const client = clientFor(async () => new Response(body));
+      client.interceptors.response.use(async res => {
+        iterator = res.body[method]({ preventCancel: true });
+        await iterator.next();
+        return new Response("replacement");
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, 0);
+      await iterator.return();
+      assert.equal(body.locked, false);
+      assert.equal(cancelled, 1);
+    });
+  }
+
   test("an eager values iterator releases its source after wrapper cancellation settles", async () => {
     let iterator;
     let cancelled = false;
@@ -2980,36 +3034,40 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
   });
 
   for (const method of ["pipeTo", "pipeThrough"]) {
-    test(`an eager ${method} releases its source after replacement cancellation settles`, async () => {
-      const ac = new AbortController();
-      const reason = new Error("stop");
-      let source, rejected;
-      let cancelled = 0;
-      const client = clientFor(async () => new Response(new ReadableStream({
-        cancel() { cancelled++; },
-      })));
-      client.interceptors.response.use(res => {
-        source = res.body;
-        const options = { preventCancel: true, signal: ac.signal };
-        if (method === "pipeTo") {
-          rejected = assert.rejects(source.pipeTo(new WritableStream(), options), err => err === reason);
-        } else {
-          const output = source.pipeThrough(new TransformStream(), options);
-          rejected = assert.rejects(output.getReader().closed, err => err === reason);
-        }
-        return new Response("replacement");
+    for (const fixed of [false, true]) {
+      test(`an eager ${method} releases its source after replacement cancellation settles (fixed=${fixed})`, async () => {
+        const ac = new AbortController();
+        const reason = new Error("stop");
+        let source, rejected;
+        let cancelled = 0;
+        const body = new ReadableStream({
+          cancel() { cancelled++; },
+        });
+        if (fixed) Object.defineProperty(body, method, { value: body[method] });
+        const client = clientFor(async () => new Response(body));
+        client.interceptors.response.use(res => {
+          source = res.body;
+          const options = { preventCancel: true, signal: ac.signal };
+          if (method === "pipeTo") {
+            rejected = assert.rejects(source.pipeTo(new WritableStream(), options), err => err === reason);
+          } else {
+            const output = source.pipeThrough(new TransformStream(), options);
+            rejected = assert.rejects(output.getReader().closed, err => err === reason);
+          }
+          return new Response("replacement");
+        });
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        await data.cancel();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(source.locked, true);
+        assert.equal(cancelled, 0);
+        ac.abort(reason);
+        await rejected;
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(source.locked, false);
+        assert.equal(cancelled, 1);
       });
-      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
-      await data.cancel();
-      await new Promise(resolve => setImmediate(resolve));
-      assert.equal(source.locked, true);
-      assert.equal(cancelled, 0);
-      ac.abort(reason);
-      await rejected;
-      await new Promise(resolve => setImmediate(resolve));
-      assert.equal(source.locked, false);
-      assert.equal(cancelled, 1);
-    });
+    }
   }
 
   for (const method of ["values", Symbol.asyncIterator]) {
@@ -3380,6 +3438,41 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.deepEqual(events, [1, 2, failure]);
     assert.equal(data.locked, false);
     assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo yields to abort when zero-size writes synchronously replenish the source", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop refilling");
+    let source, cancelled;
+    let sizes = 0;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        source = controller;
+        controller.enqueue(Uint8Array.of(1));
+      },
+      cancel(error) { cancelled = error; },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({}, {
+      size(chunk) {
+        // Stop a broken implementation deterministically instead of hanging the test process.
+        if (++sizes === 4096) source.close();
+        else source.enqueue(chunk);
+        return 0;
+      },
+    });
+    const timer = setTimeout(() => ac.abort(reason), 0);
+    try {
+      const pipe = data.pipeTo(dest, { signal: ac.signal });
+      assert.ok(sizes < 4096, "pipeTo must return before exhausting the refill guard");
+      await assert.rejects(pipe, error => error === reason);
+      assert.equal(cancelled, reason);
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+    } finally {
+      clearTimeout(timer);
+    }
   });
 
   test("pipeTo drains a synchronous sink refill before the next pull errors the source", async () => {
@@ -3880,6 +3973,35 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     await pending;
     assert.equal(response.bodyUsed, true);
   });
+
+  for (const method of ["pipeTo", "pipeThrough", "values", Symbol.asyncIterator]) {
+    test(`consuming a replacement with non-configurable ${String(method)} cancels its discarded source`, async () => {
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(res => {
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(Uint8Array.of(1));
+            controller.close();
+          },
+        });
+        Object.defineProperty(body, method, { value: body[method] });
+        return new Response(body, res);
+      });
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(data, response.body);
+      assert.equal(cancelled, 0);
+      const bytes = [];
+      const dest = new WritableStream({ write(chunk) { bytes.push(...chunk); } });
+      if (method === "pipeTo") await data.pipeTo(dest);
+      else if (method === "pipeThrough") await data.pipeThrough(new TransformStream()).pipeTo(dest);
+      else for await (const chunk of data[method]()) bytes.push(...chunk);
+      assert.deepEqual(bytes, [1]);
+      assert.equal(cancelled, 1);
+    });
+  }
 
   for (const method of ["clone", "cancel", "tee"]) {
     test(`an extensible replacement with non-configurable ${method} tracks cancellation`, async () => {
