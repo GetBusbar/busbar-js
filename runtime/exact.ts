@@ -1715,11 +1715,11 @@ function createBufferedDrain(
   const { state, controller } = node;
   return (write: (chunk: any) => boolean) => {
     const queue = controller.queue;
-    if (state.state !== "readable" || !queue?.length) return false;
+    if (state.state !== "readable" || !queue?.length) return;
     const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
       ? () => queue[0].value
       : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
-    if (!peek) return false;
+    if (!peek) return;
     // Let Node recheck demand after the batch using its normal pull reaction.
     // A read must free capacity before size()/write(), but a synchronous pull
     // could otherwise error the source and discard the rest of the queue.
@@ -1731,17 +1731,21 @@ function createBufferedDrain(
     if (!controller.closeRequested && !controller.pulling && controller.highWaterMark > 0 &&
         typeof pull === "function") controller.pullAlgorithm = deferPull;
     try {
-      // The sink can synchronously refill, close or error the source.
+      // Preserve the entire initial backlog and allow a small synchronous
+      // refill. A size() that enqueues a chunk and returns zero can otherwise
+      // keep both the queue and the writer's capacity positive forever.
+      let budget = queue.length + 64;
       while (state.state === "readable" && controller.queue === queue && queue.length) {
         const chunk = peek();
         void reader.read().catch(sourceFailed);
         if (!write(chunk)) break;
+        if (--budget === 0 && queue.length) return "yield";
       }
     } finally {
       // Closing or erroring the stream clears its algorithms.
       if (controller.pullAlgorithm === deferPull) controller.pullAlgorithm = pull;
     }
-    return true;
+    return "drained";
   };
 }
 
@@ -1825,6 +1829,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const canHook = (target: object, key: PropertyKey) =>
     Object.isExtensible(target) && Object.getOwnPropertyDescriptor(target, key)?.configurable !== false;
+  const streamMethods = ["getReader", "cancel", "tee", "pipeTo", "pipeThrough", "values", Symbol.asyncIterator];
+  const canHookStream = (stream: ReadableStream<any>) => streamMethods.every(key => canHook(stream, key));
   const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
     if (!canHook(target, key)) return;
     Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
@@ -1955,6 +1961,19 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   };
   const interceptorViews = new WeakMap<Response, Response>();
   const interceptorResponse = (response: Response) => interceptorViews.get(response) ?? response;
+  // Private hooks go directly on the view. Interceptor writes must also
+  // reach the original, which is returned when a hook passes its input on.
+  const forwardMutations = (view: Response, response: Response) => new Proxy(view, {
+    defineProperty(target, key, descriptor) {
+      if (!Reflect.defineProperty(response, key, descriptor)) return false;
+      // Mirror the resulting descriptor, including non-configurable properties
+      // which a Proxy must expose on its target.
+      return Reflect.defineProperty(target, key, Object.getOwnPropertyDescriptor(response, key)!);
+    },
+    deleteProperty(target, key) {
+      return Reflect.deleteProperty(response, key) && Reflect.deleteProperty(target, key);
+    },
+  });
   const trackingResponse = (response: Response, body: ReadableStream<Uint8Array>) => {
     const stream = trackingView(body);
     nativeBodies.set(stream, body);
@@ -2211,8 +2230,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                   await writer.ready;
                   if (stopped || (writer.desiredSize ?? 0) <= 0) return;
                 }
-                if (drainBuffered?.(write)) {
-                  await Promise.resolve();
+                const drained = drainBuffered?.(write);
+                if (drained) {
+                  // A chain of microtasks would still starve timer-based aborts.
+                  if (drained === "yield") await new Promise<void>(resolve => setTimeout(resolve, 0));
+                  else await Promise.resolve();
                   continue;
                 }
                 let step;
@@ -2342,8 +2364,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       if (final) {
         // Response.clone() can replace both branches without calling the
         // public body.tee(), so the response itself needs a clone hook too.
-        const needsView = !canHook(selected, "clone") || !canHook(selectedBody, "cancel") ||
-          !canHook(selectedBody, "tee") || !canHook(selectedBody, "getReader");
+        const needsView = !canHook(selected, "clone") || !canHookStream(selectedBody);
         const target = needsView && operation.streamStatuses?.includes(selected.status)
           ? trackingResponse(selected, selectedBody) : selected;
         attachDeferredCancel(target, target.body!, discarded);
@@ -2356,21 +2377,25 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const hookClone = (res: Response) => {
     if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
+    const protectedClone = !canHook(res, "clone");
+    if (protectedClone) unhookableResponses.add(res);
+    let target = res;
     // Interceptors can lock a body before selection and release it well
     // after the replacement's cancellation has settled.
     if (operation.streamStatuses?.length && res.body) {
-      if (!canHook(res.body, "getReader") && !interceptorViews.has(res)) {
-        interceptorViews.set(res, trackingResponse(res, res.body));
-      }
-      watchBodyUnlock(interceptorResponse(res).body!);
+      if (!canHookStream(res.body)) target = trackingResponse(res, res.body);
+      else if (protectedClone) target = trackingView(res);
+      watchBodyUnlock(target.body!);
     }
-    if (typeof res.clone !== "function" || !canHook(res, "clone")) {
+    if (target !== res) interceptorViews.set(res, forwardMutations(target, res));
+    const cloneTarget = protectedClone ? target : res;
+    if (typeof res.clone !== "function" || !canHook(cloneTarget, "clone")) {
       unhookableResponses.add(res);
       return;
     }
     hookedResponses.add(res);
     const origClone = res.clone.bind(res);
-    Reflect.defineProperty(res, "clone", {
+    Reflect.defineProperty(cloneTarget, "clone", {
       configurable: true,
       writable: true,
       value: () => {
