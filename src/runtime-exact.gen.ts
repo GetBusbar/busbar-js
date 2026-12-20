@@ -1800,7 +1800,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let selectedResponse: Response | undefined;
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
-  const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
+  const cloneSources = new WeakMap<ReadableStream<unknown>, Response>();
   const nativeCloneBodies = new WeakMap<Response, ReadableStream<Uint8Array>>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
@@ -1900,6 +1900,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     try { return Reflect.get(prototype, "locked", stream); }
     catch { return undefined; }
   };
+  // A pipe pair may supply an unrelated readable that lazily consumes the
+  // original response. Only propagate clone ancestry through a matched pair.
+  const isTransformPair = (pair: ReadableWritablePair, readable: ReadableStream, writable: WritableStream) => {
+    if (typeof TransformStream === "undefined") return false;
+    try {
+      return Reflect.get(TransformStream.prototype, "readable", pair) === readable &&
+        Reflect.get(TransformStream.prototype, "writable", pair) === writable;
+    } catch { return false; }
+  };
   // Use the same pipe promise for pipeTo and pipeThrough. The returned readable
   // can be entirely independent of the writable and says nothing about its completion.
   const hookPipes = (stream: ReadableStream<any>, pipeTo: ReadableStream["pipeTo"]) => {
@@ -1924,10 +1933,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         return origPipeThrough({ readable, writable }, options);
       }
       void pipeTo(writable, options).catch(() => {});
+      const source = cloneSources.get(stream);
+      if (source && isTransformPair(transform, readable, writable)) {
+        cloneSources.set(readable, source);
+        hookWatchedStream(readable);
+      }
       return readable;
     });
   };
-  const watchBodyUnlock = (branch: ReadableStream<Uint8Array>) => {
+  const watchBodyUnlock = (branch: ReadableStream<unknown>) => {
     if (origGetReaders.has(branch)) return;
     const notifyUnlock = () => {
       if (!branch.locked) cancelPendingDiscarded();
@@ -1969,8 +1983,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (origValues) defineSafe(branch, "values", (...args: any[]) => wrapWatchedIter(origValues(...args)));
     if (origAsyncIter) defineSafe(branch, Symbol.asyncIterator, (...args: any[]) => wrapWatchedIter(origAsyncIter(...args)));
   };
-  const hookedWatchedStreams = new WeakSet<ReadableStream<Uint8Array>>();
-  const hookWatchedStream = (branch: ReadableStream<Uint8Array>) => {
+  const hookedWatchedStreams = new WeakSet<ReadableStream<unknown>>();
+  const hookWatchedStream = (branch: ReadableStream<unknown>) => {
     if (hookedWatchedStreams.has(branch)) return;
     hookedWatchedStreams.add(branch);
     watchBodyUnlock(branch);
