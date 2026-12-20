@@ -1800,7 +1800,6 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
-  const initialBodies = new WeakMap<Response, ReadableStream<Uint8Array> | null>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -2465,9 +2464,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     for (const response of observedResponses) {
       const body = response.body;
       if (response === selected || body === selectedBody) continue;
-      // A tee's cancellation waits for its sibling, even across Response wrappers or unhookable clones.
-      const clonedWithoutHook = !hookedResponses.has(response) && initialBodies.has(response) && body !== initialBodies.get(response);
-      if ((cloneSource && body && cloneSources.get(body) === cloneSource) || clonedWithoutHook) cancelDiscardedBody(response);
+      // Only a known sibling can be cancelled immediately. An unhookable
+      // clone changes the source body even when a lazy wrapper still needs it.
+      if (cloneSource && body && cloneSources.get(body) === cloneSource) cancelDiscardedBody(response);
       else discarded.push(response);
     }
     if (!discarded.length) return;
@@ -2490,12 +2489,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     for (const response of discarded) cancelDiscardedBody(response);
   };
   const hookClone = (res: Response) => {
-    if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
     const ownClone = Reflect.getOwnPropertyDescriptor(res, "clone");
     if (ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone) {
       // Only the native receiver can expose this exact, immutable function and
-      // still pass the Response brand check. Let the body change detect clones.
+      // still pass the Response brand check. Leave unknown branches for deferred cleanup.
       if (operation.streamStatuses?.length && res.body) {
         watchBodyUnlock(res.body);
         // A clone swaps in a fresh tee branch. Watch it before an interceptor
