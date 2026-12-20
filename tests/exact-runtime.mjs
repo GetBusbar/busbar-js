@@ -2977,6 +2977,30 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       { value: "after", writable: true, enumerable: false, configurable: false });
   });
 
+  test("interceptors see own string and symbol descriptors on a sealed response", async () => {
+    const fetched = new Response("original");
+    const tag = Symbol("tag");
+    fetched.label = "before";
+    Object.defineProperty(fetched, tag, { value: 42 });
+    Object.seal(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      for (const key of ["label", tag]) {
+        assert.ok(key in res);
+        assert.ok(Object.hasOwn(res, key));
+        assert.deepEqual(Object.getOwnPropertyDescriptor(res, key), Object.getOwnPropertyDescriptor(fetched, key));
+        assert.ok(Reflect.ownKeys(res).includes(key));
+      }
+      res.label = "after";
+      assert.equal(Object.getOwnPropertyDescriptor(res, "label").value, "after");
+      assert.equal(res.label, "after");
+      assert.deepEqual(Object.keys(res), Object.keys(fetched));
+      return res;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+  });
+
   test("pass-through interceptors preserve mutations on a Response with a non-extensible body", async () => {
     const fetched = new Response(Object.preventExtensions(new ReadableStream()));
     fetched.obsolete = true;
@@ -3424,6 +3448,29 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
+  test("pipeTo drains the queue behind a pending read before a microtask errors the source", async () => {
+    const failure = new Error("push failed in a microtask");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 2 });
+    const pipe = data.pipeTo(dest);
+    source.enqueue(Uint8Array.of(1));
+    source.enqueue(Uint8Array.of(2));
+    queueMicrotask(() => source.error(failure));
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(events, [1, 2, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
   for (const [capacity, sealed] of [[2, false], [65, false], [2, true]]) {
     test(`pipeTo drains ${capacity} buffered chunks before a synchronous error (sealed=${sealed})`, async () => {
       const failure = new Error("buffered source failed");
@@ -3603,6 +3650,29 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     }, { highWaterMark: 4 });
     await assert.rejects(data.pipeTo(dest), err => err === failure);
     assert.deepEqual(events, [1, 2, 3, 4, failure]);
+  });
+
+  test("pipeTo drains a large mid-turn refill before the next pull errors the source", async () => {
+    const failure = new Error("second pull failed");
+    const events = [];
+    let pulls = 0;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < 70; i++) controller.enqueue(Uint8Array.of(i));
+      },
+      pull(controller) {
+        if (++pulls > 1) return controller.error(failure);
+        for (let i = 70; i < 170; i++) controller.enqueue(Uint8Array.of(i));
+      },
+    }, { highWaterMark: 70 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 1000 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [...Array.from({ length: 170 }, (_, i) => i), failure]);
   });
 
   for (const callback of ["size", "write"]) {
@@ -4079,6 +4149,37 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       await Promise.all([first, second]);
     });
   }
+
+  test("invalid JSON on a non-extensible replacement cancels the discarded upstream", async () => {
+    let cancelled = 0;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled++; },
+    })));
+    client.interceptors.response.use(() => Object.preventExtensions(new Response("{")));
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(cancelled, 0);
+    await assert.rejects(response.json(), SyntaxError);
+    assert.equal(response.bodyUsed, true);
+    assert.equal(cancelled, 1);
+  });
+
+  test("a rejected JSON read on a locked replacement leaves its active reader in control", async () => {
+    let cancelled = 0;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled++; },
+    })));
+    client.interceptors.response.use(() => Object.preventExtensions(new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(1)); },
+    }))));
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const reader = data.getReader();
+    await reader.read();
+    await assert.rejects(response.json(), TypeError);
+    assert.equal(cancelled, 0);
+    await reader.cancel();
+    reader.releaseLock();
+    assert.equal(cancelled, 1);
+  });
 
   test("a non-extensible replacement Response tracks cancellation of both cloned branches", async () => {
     let cancelled;
