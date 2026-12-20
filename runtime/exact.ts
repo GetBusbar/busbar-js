@@ -1800,6 +1800,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
+  const nativeCloneBodies = new WeakMap<Response, ReadableStream<Uint8Array>>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -2457,6 +2458,34 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     };
     hookBranch(selected, stream);
   };
+  // Newer Node versions bypass the public tee() method in Response.clone().
+  // Default tee branches share a pull algorithm. Byte branches have separate
+  // pulls, so wait for the selected branch to read the locked source itself.
+  // A body swap alone is insufficient: a lazy wrapper can still need it.
+  const nativeSibling = (response: Response, body: ReadableStream<Uint8Array>,
+    selected: ReadableStream<Uint8Array>, final: boolean) => {
+    const original = nativeCloneBodies.get(response);
+    if (!original || original === body || !original.locked) return false;
+    const left = readableNodeState(body);
+    const right = readableNodeState(selected);
+    if (!left || !right || left.bytes !== right.bytes) return false;
+    const pull = right.controller.pullAlgorithm;
+    if (typeof pull !== "function") return false;
+    if (!left.bytes) return left.controller.pullAlgorithm === pull;
+    const source = readableNodeState(original);
+    if (final && source && !source.state.disturbed && !right.state.disturbed) {
+      right.controller.pullAlgorithm = (...args: unknown[]) => {
+        right.controller.pullAlgorithm = pull;
+        const unread = !source.state.disturbed;
+        const result = pull.apply(right.controller, args);
+        if (unread && source.state.disturbed && !body.locked && !response.bodyUsed && response.body === body) {
+          cancelDiscardedBody(response);
+        }
+        return result;
+      };
+    }
+    return false;
+  };
   const cancelDiscardedResponses = (selected?: Response, final = false) => {
     const selectedBody = selected?.body;
     const cloneSource = selectedBody && cloneSources.get(selectedBody);
@@ -2466,8 +2495,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       if (response === selected || body === selectedBody) continue;
       // Only a known sibling can be cancelled immediately. An unhookable
       // clone changes the source body even when a lazy wrapper still needs it.
-      if (cloneSource && body && cloneSources.get(body) === cloneSource) cancelDiscardedBody(response);
-      else discarded.push(response);
+      if (body && selectedBody && ((cloneSource && cloneSources.get(body) === cloneSource) ||
+          nativeSibling(response, body, selectedBody, final))) {
+        cancelDiscardedBody(response);
+      } else discarded.push(response);
     }
     if (!discarded.length) return;
     // When a replacement Response was not produced by fetch and has a live unread body, an
@@ -2491,16 +2522,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const hookClone = (res: Response) => {
     if (hookedResponses.has(res)) return;
     const ownClone = Reflect.getOwnPropertyDescriptor(res, "clone");
-    // A live event stream needs the tracked view below even for an immutable
-    // clone. Only clone-time tracking distinguishes a sibling from a lazy
-    // wrapper. Custom fetch implementations can omit the event-stream header.
-    const fixedNative = ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone;
-    const eventStream = fixedNative && operation.streamStatuses?.includes(res.status) &&
-      /^text\/event-stream(?:\s*;|$)/i.test(res.headers.get("content-type") ?? "text/event-stream");
-    if (fixedNative && !eventStream) {
-      // Preserve the native receiver for exact descriptor operations on other responses.
+    // A frozen native method must retain both its exact descriptor and its
+    // branded receiver. Track the tee on the stream instead of proxying it.
+    if (ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone) {
       if (operation.streamStatuses?.length && res.body) {
-        watchBodyUnlock(res.body);
+        const body = res.body;
+        nativeCloneBodies.set(res, body);
+        if (!cloneSources.has(body)) cloneSources.set(body, res);
+        hookWatchedStream(body);
+        hookedResponses.add(res);
         // A clone swaps in a fresh tee branch. Watch it before an interceptor
         // can lock it, without replacing a custom body accessor.
         const getBody = Object.getOwnPropertyDescriptor(Response.prototype, "body")?.get;
