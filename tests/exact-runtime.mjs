@@ -3243,6 +3243,50 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
+  test("pipeTo drains buffered chunks up to the destination capacity before a synchronous error", async () => {
+    const failure = new Error("buffered source failed");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        source = controller;
+        controller.enqueue(Uint8Array.of(41));
+        controller.enqueue(Uint8Array.of(42));
+      },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 2 });
+    const pipe = data.pipeTo(dest);
+    source.error(failure);
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(events, [41, 42, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo preserves a source error before an abort in the next microtask", async () => {
+    const ac = new AbortController();
+    const failure = new Error("source failed first");
+    let source, aborted;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({ abort(reason) { aborted = reason; } });
+    const pipe = data.pipeTo(dest, { signal: ac.signal });
+    source.error(failure);
+    queueMicrotask(() => ac.abort(new Error("later abort")));
+    await assert.rejects(pipe, err => err === failure);
+    assert.equal(aborted, failure);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
   test("pipeTo writes a fulfilled read before aborting and cancelling by default", async () => {
     const ac = new AbortController();
     const reason = new Error("abort after enqueue");
@@ -3438,6 +3482,54 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(data.locked, false);
     assert.equal(dest.locked, false);
   });
+
+  test("a non-extensible replacement can cancel through a live clone without waiting on its sibling", async () => {
+    const reason = new Error("stop");
+    let cancelled;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel(reasons) { cancelled = reasons; },
+    })));
+    client.interceptors.response.use(res => {
+      const clone = res.clone();
+      const body = new ReadableStream({
+        cancel(error) { return clone.body.cancel(error); },
+      }, { highWaterMark: 0 });
+      return new Response(Object.preventExtensions(body), res);
+    });
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(data, response.body);
+    assert.equal(response.bodyUsed, false);
+    assert.equal(cancelled, undefined);
+    const pending = data.cancel(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(cancelled, [undefined, reason]);
+    await pending;
+    assert.equal(response.bodyUsed, true);
+  });
+
+  for (const method of ["pipeThrough", "pipeTo"]) {
+    test(`${method} validates the first invalid stream before reading later getters`, async () => {
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reads = [];
+      if (method === "pipeThrough") {
+        assert.throws(() => data.pipeThrough({
+          get readable() { reads.push("readable"); return {}; },
+          get writable() { reads.push("writable"); throw new Error("unexpected writable"); },
+        }), TypeError);
+        assert.deepEqual(reads, ["readable"]);
+      } else {
+        await assert.rejects(data.pipeTo({}, {
+          get preventAbort() { reads.push("preventAbort"); throw new Error("unexpected options"); },
+        }), TypeError);
+        assert.deepEqual(reads, []);
+      }
+      assert.equal(data.locked, false);
+      assert.equal(response.bodyUsed, false);
+      assert.equal(await response.text(), "replacement");
+    });
+  }
 
   test("pipeTo rejects throwing option getters without locking or disturbing the replacement", async () => {
     const client = clientFor(async () => new Response("original"));
