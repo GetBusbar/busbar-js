@@ -2553,12 +2553,13 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (typeof pull !== "function") return false;
     if (!left.bytes) return left.controller.pullAlgorithm === pull;
     const source = readableNodeState(original);
-    if (onRead && source && !right.state.disturbed) {
+    // Sampling a byte clone disturbs it permanently. Its next pull can
+    // still prove that it reads from the same locked source.
+    if (onRead && source) {
       right.controller.pullAlgorithm = (...args: unknown[]) => {
         right.controller.pullAlgorithm = pull;
-        // An interceptor may have sampled the original, leaving the clone
-        // with queued bytes. Its first pull then reads an already disturbed
-        // source. Detect a dequeue or new demand on that source directly.
+        // Either branch may have already disturbed the source. Detect
+        // a dequeue or new demand on that source directly.
         const { disturbed } = source.state;
         const { queueTotalSize, pulling, pullAgain } = source.controller;
         const result = pull.apply(right.controller, args);
