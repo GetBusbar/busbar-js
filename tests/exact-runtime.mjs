@@ -3466,6 +3466,58 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
+  for (const [type, prefix] of [["bytes", 0], [undefined, 63]]) {
+    test(`pipeTo drains a ${type ?? "default"} pull batch starting at write ${prefix + 1}`, async () => {
+      const failure = new Error("after batch");
+      const events = [];
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        type,
+        start(controller) {
+          for (let i = 0; i < prefix; i++) controller.enqueue(Uint8Array.of(0));
+        },
+        pull(controller) {
+          controller.enqueue(Uint8Array.of(1));
+          controller.enqueue(Uint8Array.of(0, 2, 3).subarray(1));
+          queueMicrotask(() => controller.error(failure));
+        },
+      }, { highWaterMark: 0 })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        write(chunk) { events.push(...chunk); },
+        abort(reason) { events.push(reason); },
+      }, { highWaterMark: 100 });
+      await assert.rejects(data.pipeTo(dest), err => err === failure);
+      assert.deepEqual(events, [...Array(prefix).fill(0), 1, 2, 3, failure]);
+    });
+  }
+
+  test("pipeTo consumes a ready backlog without timer delays", async t => {
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < 256; i++) controller.enqueue(Uint8Array.of(i));
+        controller.close();
+      },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const timer = t.mock.method(globalThis, "setTimeout");
+    await data.pipeTo(new WritableStream());
+    assert.equal(timer.mock.callCount(), 0);
+  });
+
+  test("an interceptor sees an already frozen response as frozen", async () => {
+    const fetched = Object.freeze(new Response("original"));
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isExtensible(res), false);
+      assert.equal(Object.isFrozen(res), true);
+      return res;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+  });
+
   test("pipeTo drains a pull batch before a queued microtask error", async () => {
     const failure = new Error("after pull");
     const events = [];
