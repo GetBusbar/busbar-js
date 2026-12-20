@@ -3203,6 +3203,99 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
+  test("pipeTo writes a replacement chunk before propagating an immediate source error", async () => {
+    const failure = new Error("source failed after enqueue");
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) {
+        controller.enqueue(Uint8Array.of(42));
+        controller.error(failure);
+      },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await assert.rejects(data.pipeTo(new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    })), err => err === failure);
+    assert.deepEqual(events, [42, failure]);
+  });
+
+  for (const abortFirst of [false, true]) {
+    test(`preventCancel keeps a chunk enqueued ${abortFirst ? "after" : "before"} an in-flight abort`, async () => {
+      const ac = new AbortController();
+      const reason = new Error("stop");
+      const written = [];
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        pull(controller) {
+          if (abortFirst) ac.abort(reason);
+          controller.enqueue(Uint8Array.of(42));
+          if (!abortFirst) ac.abort(reason);
+          controller.enqueue(Uint8Array.of(43));
+          controller.close();
+        },
+      }, { highWaterMark: 0 })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({ write(chunk) { written.push(...chunk); } });
+      await assert.rejects(data.pipeTo(dest, { preventCancel: true, signal: ac.signal }), err => err === reason);
+      assert.equal(cancelled, false);
+      assert.deepEqual(written, abortFirst ? [] : [42]);
+      const remaining = [];
+      for await (const chunk of data) remaining.push(...chunk);
+      assert.deepEqual([...written, ...remaining], [42, 43]);
+      assert.equal(cancelled, true);
+    });
+  }
+
+  // Keep the native signal's slots and methods but give it a distinct prototype,
+  // as with a signal from a different realm.
+  function foreignSignal(ac) {
+    const proto = Object.create(EventTarget.prototype, Object.getOwnPropertyDescriptors(AbortSignal.prototype));
+    return Object.setPrototypeOf(ac.signal, proto);
+  }
+
+  test("pipeThrough tracks drain with a foreign signal", async () => {
+    const signal = foreignSignal(new AbortController());
+    assert.equal(signal instanceof AbortSignal, false);
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("replacement"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const output = data.pipeThrough(new TransformStream(), { signal });
+    assert.equal(await new Response(output).text(), "replacement");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+  });
+
+  test("pipeTo with a foreign signal releases the original while abort awaits a sibling", async () => {
+    const ac = new AbortController();
+    const signal = foreignSignal(ac);
+    const reason = new Error("stop");
+    let sibling, cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(res => {
+      sibling = res.clone();
+      return new Response(new ReadableStream({}, { highWaterMark: 0 }));
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({ abort() { return sibling.body.cancel(); } });
+    const rejected = assert.rejects(data.pipeTo(dest, { signal }), err => err === reason);
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+    await rejected;
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
   test("pipeTo rejects throwing option getters without locking or disturbing the replacement", async () => {
     const client = clientFor(async () => new Response("original"));
     client.interceptors.response.use(() => new Response("replacement"));
