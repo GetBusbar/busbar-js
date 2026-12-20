@@ -45,10 +45,10 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(data.config_version, "9007199254740993");
   });
 
-  test("ViewPage rows preserve lossless numeric tokens above 2^53 and decimal spellings", async () => {
+  test("ViewPage rows and as_of preserve lossless numeric tokens above 2^53 and decimal spellings", async () => {
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      fetch: async () => new Response('{"fields":[{}],"rows":[[9007199254740993,1.0]],"next_cursor":null,"as_of":1}', {
+      fetch: async () => new Response('{"fields":[{}],"rows":[[9007199254740993,1.0]],"next_cursor":null,"as_of":9007199254740993}', {
         headers: { "Content-Type": "application/json" },
       }),
     }));
@@ -57,11 +57,42 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       path: { kind: "k", id: "i", view: "v" },
       throwOnError: true,
     });
+    assert.equal(data.as_of, "9007199254740993");
     assert.equal(data.rows[0][0].isLosslessNumber, true);
     assert.equal(data.rows[0][0].value, "9007199254740993");
     assert.equal(data.rows[0][1].isLosslessNumber, true);
     assert.equal(data.rows[0][1].value, "1.0");
     assert.equal(sdk.stringifyExactJson(data.rows), "[[9007199254740993,1.0]]");
+
+    const maxClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"fields":[],"rows":[],"next_cursor":null,"as_of":18446744073709551615}', {
+        headers: { "Content-Type": "application/json" },
+      }),
+    }));
+    const maxPage = await sdk.getApiV1AdminKindsByKindInstancesByIdViewsByView({
+      client: maxClient,
+      path: { kind: "k", id: "i", view: "v" },
+      throwOnError: true,
+    });
+    assert.equal(maxPage.data.as_of, "18446744073709551615");
+
+    for (const badAsOf of ["-1", "1.5", "18446744073709551616", '"9007199254740993"']) {
+      const badClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(`{"fields":[],"rows":[],"next_cursor":null,"as_of":${badAsOf}}`, {
+          headers: { "Content-Type": "application/json" },
+        }),
+      }));
+      await assert.rejects(
+        sdk.getApiV1AdminKindsByKindInstancesByIdViewsByView({
+          client: badClient,
+          path: { kind: "k", id: "i", view: "v" },
+          throwOnError: true,
+        }),
+        /integer|negative|exceeds u64|numeric token/,
+      );
+    }
   });
 
   test("exact JSON rejects mutated lossless number tokens", () => {
@@ -2755,5 +2786,227 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     const throwQuery = {};
     Object.defineProperty(throwQuery, "wait", { get() { throw new Error("boom"); } });
     await assert.rejects(() => sdk.getApiV1AdminRecords({ client: cloneClient, query: throwQuery }), /boom/);
+  });
+
+  test("dynamic records query parameter names are percent-encoded once by default and stay raw for custom serializers", async () => {
+    const query = {
+      from_ms: "9007199254740993",
+      "attr.a+b": "v+1",
+      "attr.x&y=z": "v&2=3",
+      "attr.p%20q": "v%204",
+      "attr.plain": "ok",
+    };
+
+    for (const [label, call, makeResponse] of [
+      [
+        "getApiV1AdminRecords",
+        (client, extra = {}) => sdk.getApiV1AdminRecords({ client, query, throwOnError: true, ...extra }),
+        () => new Response('{"items":[],"next_cursor":"0","complete":true}', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ],
+      [
+        "getApiV1AdminRecordsStream",
+        (client, extra = {}) => sdk.getApiV1AdminRecordsStream({ client, query, throwOnError: true, ...extra }),
+        () => new Response(new ReadableStream({ start(c) { c.close(); } }), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      ],
+    ]) {
+      // Default serializer encodes reserved characters in dynamic parameter names exactly once.
+      const seenUrls = [];
+      const defaultClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async (request) => {
+          seenUrls.push(request.url);
+          return makeResponse();
+        },
+      }));
+      const res = await call(defaultClient);
+      if (label === "getApiV1AdminRecordsStream") await res.data.cancel();
+      assert.equal(seenUrls.length, 1);
+      const parsed = new URL(seenUrls[0]);
+      assert.equal(
+        parsed.search,
+        "?from_ms=9007199254740993&attr.a%2Bb=v%2B1&attr.x%26y%3Dz=v%262%3D3&attr.p%2520q=v%25204&attr.plain=ok",
+        `${label} must encode dynamic query names exactly once`,
+      );
+      assert.equal(parsed.searchParams.get("from_ms"), "9007199254740993");
+      assert.equal(parsed.searchParams.get("attr.a+b"), "v+1");
+      assert.equal(parsed.searchParams.get("attr.x&y=z"), "v&2=3");
+      assert.equal(parsed.searchParams.get("attr.p%20q"), "v%204");
+      assert.equal(parsed.searchParams.get("attr.plain"), "ok");
+
+      // Custom client-level querySerializer receives raw unencoded keys.
+      let clientCustomKeys;
+      const customClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        querySerializer(params) {
+          clientCustomKeys = { ...params };
+          return new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+        },
+        fetch: async (request) => {
+          seenUrls.push(request.url);
+          return makeResponse();
+        },
+      }));
+      const customRes = await call(customClient);
+      if (label === "getApiV1AdminRecordsStream") await customRes.data.cancel();
+      assert.deepEqual(clientCustomKeys, query, `${label} client custom querySerializer must receive raw keys`);
+
+      // Custom per-call querySerializer receives raw unencoded keys.
+      let callCustomKeys;
+      const perCallRes = await call(defaultClient, {
+        querySerializer(params) {
+          callCustomKeys = { ...params };
+          return new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+        },
+      });
+      if (label === "getApiV1AdminRecordsStream") await perCallRes.data.cancel();
+      assert.deepEqual(callCustomKeys, query, `${label} per-call custom querySerializer must receive raw keys`);
+    }
+  });
+
+  test("deferred cancellation preserves lazy-wrapped original stream across nonterminal pipeTo/cancel/reader failures", async () => {
+    const decoder = new TextDecoder();
+    const makeLazyStreamCall = async ({ failSource = false, closeSource = false } = {}) => {
+      let origCancelled = false;
+      const origSource = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("first\n"));
+          controller.enqueue(new TextEncoder().encode("second\n"));
+          if (closeSource) controller.close();
+        },
+        cancel() { origCancelled = true; },
+      });
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(origSource, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      }));
+      client.interceptors.response.use(res => {
+        let inner;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            if (failSource) {
+              controller.error(new Error("source boom"));
+              return;
+            }
+            inner ??= res.body.getReader();
+            const step = await inner.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) {
+            return inner ? inner.cancel(reason) : res.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const result = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      return { stream: result.data, isOrigCancelled: () => origCancelled };
+    };
+
+    // 1. pipeTo with preventCancel: true rejected by aborted signal leaves stream readable and preserves original response.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall({ closeSource: true });
+      const abort = new AbortController();
+      abort.abort(new Error("pipe aborted"));
+      const dest = new WritableStream({ write() {} });
+      await assert.rejects(stream.pipeTo(dest, { preventCancel: true, signal: abort.signal }), /pipe aborted/);
+      assert.equal(isOrigCancelled(), false, "aborted pipeTo with preventCancel:true must not cancel original stream");
+      const reader = stream.getReader();
+      const chunks = [];
+      for (;;) {
+        const step = await reader.read();
+        if (step.done) break;
+        chunks.push(decoder.decode(step.value));
+      }
+      assert.deepEqual(chunks, ["first\n", "second\n"]);
+    }
+
+    // 2. pipeTo with preventCancel: true rejected by destination error leaves stream readable and preserves original response.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      let writes = 0;
+      const failingDest = new WritableStream({
+        write() {
+          writes++;
+          throw new Error("dest write fail");
+        },
+      });
+      await assert.rejects(stream.pipeTo(failingDest, { preventCancel: true }), /dest write fail/);
+      assert.equal(writes, 1);
+      assert.equal(isOrigCancelled(), false, "failed pipeTo with preventCancel:true must not cancel original stream");
+      const reader = stream.getReader();
+      const next = await reader.read();
+      assert.equal(next.done, false);
+      assert.equal(decoder.decode(next.value), "second\n");
+      await reader.cancel();
+      assert.equal(isOrigCancelled(), true, "original stream cancels once remaining branch cancels");
+    }
+
+    // 3. pipeTo with preventCancel: true rejected because selected stream itself errored DOES cancel discarded original.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall({ failSource: true });
+      const okDest = new WritableStream({ write() {} });
+      await assert.rejects(stream.pipeTo(okDest, { preventCancel: true }), /source boom/);
+      assert.equal(isOrigCancelled(), true, "errored selected stream must still cancel discarded original response");
+    }
+
+    // 4. pipeTo with default preventCancel: false rejected by destination error DOES cancel discarded original.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const failingDest = new WritableStream({ write() { throw new Error("dest fail"); } });
+      await assert.rejects(stream.pipeTo(failingDest), /dest fail/);
+      assert.equal(isOrigCancelled(), true, "pipeTo without preventCancel cancels discarded original on failure");
+    }
+
+    // 5. pipeTo into a locked destination does not cancel original stream.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const dest = new WritableStream({ write() {} });
+      const writer = dest.getWriter();
+      await assert.rejects(stream.pipeTo(dest), TypeError);
+      writer.releaseLock();
+      assert.equal(isOrigCancelled(), false, "pipeTo into locked destination must not cancel original stream");
+      await stream.cancel();
+      assert.equal(isOrigCancelled(), true);
+    }
+
+    // 6. cancel() on a locked stream rejects without cancelling the original response; reader still reads all chunks.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const reader = stream.getReader();
+      await assert.rejects(stream.cancel(), TypeError);
+      assert.equal(isOrigCancelled(), false, "rejected cancel() on locked stream must not cancel original stream");
+      const first = await reader.read();
+      assert.equal(first.done, false);
+      assert.equal(decoder.decode(first.value), "first\n");
+      const second = await reader.read();
+      assert.equal(second.done, false);
+      assert.equal(decoder.decode(second.value), "second\n");
+      await reader.cancel();
+      assert.equal(isOrigCancelled(), true);
+    }
+
+    // 7. releaseLock() followed by rejected reader.cancel() / reader.read() preserves original stream.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const reader = stream.getReader();
+      reader.releaseLock();
+      await assert.rejects(reader.cancel(), TypeError);
+      await assert.rejects(reader.read(), TypeError);
+      assert.equal(isOrigCancelled(), false, "rejected operations on released reader must not cancel original stream");
+      const reader2 = stream.getReader();
+      const first = await reader2.read();
+      assert.equal(first.done, false);
+      assert.equal(decoder.decode(first.value), "first\n");
+      await reader2.cancel();
+      assert.equal(isOrigCancelled(), true);
+    }
   });
 }

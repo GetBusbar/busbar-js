@@ -3,20 +3,33 @@ import assert from "node:assert/strict";
 const INTEGER_FORMATS = ["uint64", "int64", "uint"];
 const INTEGER_TOKEN_REPRESENTATION = "json-integer-token";
 
+const EXACT_UINT64_PROPERTIES = {
+  ConfigTreeView: ["config_generation", "config_version"],
+  ViewPage: ["as_of"],
+};
+
 export function withExactConfigCounters(specification) {
-  const tree = specification.components?.schemas?.ConfigTreeView;
-  if (!tree) return specification;
-  const properties = { ...tree.properties };
-  for (const name of ["config_generation", "config_version"]) {
-    const schema = properties[name];
-    assert.equal(schema?.type, "integer", `expected an integer schema for ConfigTreeView.${name}`);
-    properties[name] = { ...schema, format: "uint64" };
+  const schemas = specification.components?.schemas;
+  if (!schemas) return specification;
+  let updated;
+  for (const [schemaName, names] of Object.entries(EXACT_UINT64_PROPERTIES)) {
+    const schema = schemas[schemaName];
+    if (!schema) continue;
+    const properties = { ...schema.properties };
+    for (const name of names) {
+      const property = properties[name];
+      assert.equal(property?.type, "integer", `expected an integer schema for ${schemaName}.${name}`);
+      properties[name] = { ...property, format: "uint64" };
+    }
+    updated ??= { ...schemas };
+    updated[schemaName] = { ...schema, properties };
   }
+  if (!updated) return specification;
   return {
     ...specification,
     components: {
       ...specification.components,
-      schemas: { ...specification.components.schemas, ConfigTreeView: { ...tree, properties } },
+      schemas: updated,
     },
   };
 }

@@ -19,6 +19,8 @@ test("generator input adapts declared exact browser types while preserving canon
   assert.equal(canonical["x-busbar-exact-numbers"].profile, "lossless-number-token-v1");
   assert.equal(derived.components.schemas.CreatedKeyView.properties.expires_at.type, "string");
   assert.equal(canonical.components.schemas.CreatedKeyView.properties.expires_at.type, "integer");
+  assert.equal(derived.components.schemas.ViewPage.properties.as_of.type, "string");
+  assert.equal(canonical.components.schemas.ViewPage.properties.as_of.type, "integer");
   assert.equal(derived.components.schemas.ClassUsage.properties.count.type, "string");
   assert.equal(canonical.components.schemas.ClassUsage.properties.count.type, "number");
   assert.deepEqual(derived.components.schemas.KeyMeteringView.properties.rate_headroom, canonical.components.schemas.KeyMeteringView.properties.rate_headroom);

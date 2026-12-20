@@ -1,6 +1,6 @@
 // Generated from runtime/exact.ts by scripts/generate.mjs.
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
-import { jsonBodySerializer } from "@hey-api/client-fetch";
+import { createConfig, jsonBodySerializer } from "@hey-api/client-fetch";
 import type { Config, RequestResult } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 import { normalizeHeaders } from "./runtime-headers.gen";
@@ -11,6 +11,8 @@ const _I64_MAX = "9223372036854775807";
 const _INTEGER_TOKEN = /^-?(0|[1-9]\d*)$/;
 const _URL_FIELDS = ["path", "query"] as const;
 const _standardBodySerializerSource = Function.prototype.toString.call(jsonBodySerializer.bodySerializer);
+const _defaultQuerySerializer = createConfig().querySerializer as (query: Record<string, unknown>) => string;
+const _standardQuerySerializerSource = Function.prototype.toString.call(_defaultQuerySerializer);
 
 export type ExactInteger = string;
 export interface ExactPlan {
@@ -609,6 +611,26 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   const result: Record<string, any> = {};
   for (const field of _URL_FIELDS)
     if (config[field]) result[field] = walk(config[field], operation[field], "url", "");
+  if (result.query && typeof result.query === "object") {
+    const serializer = config.querySerializer;
+    // CJS and ESM copies of the pinned client have distinct function identities.
+    const standard = serializer === undefined
+      || serializer === _defaultQuerySerializer
+      || (typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardQuerySerializerSource);
+    if (standard) {
+      const baseSerializer = typeof serializer === "function" ? serializer : _defaultQuerySerializer;
+      result.querySerializer = (query: Record<string, unknown>) => {
+        if (!query || typeof query !== "object") return baseSerializer(query);
+        const encoded: Record<string, unknown> = Object.create(null);
+        for (const key of Object.keys(query)) {
+          const value = query[key];
+          if (value === undefined || value === null) continue;
+          encoded[encodeURIComponent(key)] = value;
+        }
+        return baseSerializer(encoded);
+      };
+    }
+  }
   if (result.path) {
     const isScalarPathValue = (candidate: unknown): boolean =>
       isLosslessNumber(candidate)
@@ -1705,6 +1727,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
     let remaining = 1;
     let done = false;
+    const origGetReaders = new WeakMap<ReadableStream<any>, () => ReadableStreamDefaultReader<any>>();
     const finishOne = () => {
       if (done) return;
       if (--remaining > 0) return;
@@ -1717,19 +1740,160 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       if (desc && !desc.configurable) return;
       Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
     };
+    const isStreamTerminated = async (s: ReadableStream<any>): Promise<boolean> => {
+      if (s.locked) return false;
+      const getReader = origGetReaders.get(s) ?? s.getReader.bind(s);
+      let reader: ReadableStreamDefaultReader<any>;
+      try {
+        reader = getReader();
+      } catch {
+        return false;
+      }
+      let terminated = false;
+      let released = false;
+      reader.closed.then(
+        () => { if (!released) terminated = true; },
+        () => { if (!released) terminated = true; },
+      );
+      await Promise.resolve();
+      released = true;
+      try { reader.releaseLock(); } catch {}
+      reader.closed.catch(() => {});
+      return terminated;
+    };
     const hookBranch = (res: Response | undefined, target: ReadableStream<any> | null) => {
       let branchDone = false;
+      let currentStream = target;
       const finish = () => {
         if (branchDone) return;
         branchDone = true;
         finishOne();
+      };
+      const hookStream = (s: ReadableStream<any>, onFinish: () => void, ownsBranch = true) => {
+        const origCancel = s.cancel.bind(s);
+        const origGetReader = s.getReader.bind(s);
+        const origPipeTo = s.pipeTo.bind(s);
+        const origPipeThrough = s.pipeThrough.bind(s);
+        const origTee = s.tee.bind(s);
+        origGetReaders.set(s, origGetReader);
+        const t = s as any;
+        const origAsyncIter = typeof t[Symbol.asyncIterator] === "function" ? t[Symbol.asyncIterator].bind(s) : undefined;
+        const origValues = typeof t.values === "function" ? t.values.bind(s) : undefined;
+        const wrapIter = (iter: any, preventCancel = false) => {
+          const next = iter.next.bind(iter);
+          const ret = iter.return?.bind(iter);
+          const thr = iter.throw?.bind(iter);
+          let iterDone = false;
+          iter.next = (...args: any[]) => {
+            if (iterDone) return next(...args);
+            return next(...args).then(
+              (res: any) => { if (res?.done) { iterDone = true; onFinish(); } return res; },
+              async (err: any) => {
+                iterDone = true;
+                if (await isStreamTerminated(s)) onFinish();
+                throw err;
+              },
+            );
+          };
+          if (ret) iter.return = (...args: any[]) => {
+            if (iterDone || preventCancel) { iterDone = true; return ret(...args); }
+            iterDone = true;
+            return ret(...args).finally(onFinish);
+          };
+          if (thr) iter.throw = (...args: any[]) => {
+            if (iterDone || preventCancel) { iterDone = true; return thr(...args); }
+            iterDone = true;
+            return thr(...args).finally(onFinish);
+          };
+          return iter;
+        };
+        defineSafe(s, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => {
+          const wasLocked = s.locked;
+          return origCancel(...args).then(
+            (value) => { onFinish(); return value; },
+            async (err) => {
+              if (!wasLocked && await isStreamTerminated(s)) onFinish();
+              throw err;
+            },
+          );
+        });
+        defineSafe(s, "getReader", (...args: any[]) => {
+          const reader: any = (origGetReader as any)(...args);
+          const origRead = reader.read.bind(reader);
+          const origReaderCancel = reader.cancel.bind(reader);
+          const origReleaseLock = typeof reader.releaseLock === "function" ? reader.releaseLock.bind(reader) : undefined;
+          let released = false;
+          if (origReleaseLock) {
+            reader.releaseLock = () => {
+              released = true;
+              return origReleaseLock();
+            };
+          }
+          if (reader.closed && typeof reader.closed.then === "function") {
+            reader.closed.then(
+              () => { if (!released) onFinish(); },
+              () => { if (!released) onFinish(); },
+            );
+          }
+          reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
+            (res: any) => { if (!released && res?.done) onFinish(); return res; },
+            (err: any) => { if (!released && !reader.closed) onFinish(); throw err; },
+          );
+          reader.cancel = (...cArgs: any[]) => {
+            const wasReleased = released;
+            return origReaderCancel(...cArgs).then(
+              (value: any) => { if (!wasReleased) onFinish(); return value; },
+              (err: any) => { if (!wasReleased) onFinish(); throw err; },
+            );
+          };
+          return reader;
+        });
+        defineSafe(s, "pipeTo", (...args: Parameters<ReadableStream["pipeTo"]>) => {
+          const wasLocked = s.locked;
+          return origPipeTo(...args).then(
+            (value) => { onFinish(); return value; },
+            async (err) => {
+              if (!wasLocked && await isStreamTerminated(s)) onFinish();
+              throw err;
+            },
+          );
+        });
+        defineSafe(s, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
+          const next = origPipeThrough(...args);
+          const preventCancel = Boolean(args[1]?.preventCancel);
+          hookStream(next, preventCancel ? () => {
+            void isStreamTerminated(s).then(terminated => { if (terminated) onFinish(); });
+          } : onFinish, !preventCancel && ownsBranch);
+          return next;
+        });
+        defineSafe(s, "tee", () => {
+          const [a, b] = origTee();
+          if (ownsBranch) {
+            remaining += 2;
+            hookBranch(undefined, a);
+            hookBranch(undefined, b);
+            onFinish();
+          } else {
+            hookStream(a, onFinish, false);
+            hookStream(b, onFinish, false);
+          }
+          return [a, b];
+        });
+        if (origValues) defineSafe(s, "values", (...args: any[]) => wrapIter(origValues(...args), Boolean(args[0]?.preventCancel)));
+        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, (...args: any[]) => wrapIter(origAsyncIter(...args), Boolean(args[0]?.preventCancel)));
       };
       if (res) {
         const r = res as any;
         for (const method of ["text", "json", "arrayBuffer", "bytes", "blob", "formData"] as const) {
           if (typeof r[method] === "function") {
             const orig = r[method].bind(res);
-            defineSafe(res, method, (...args: any[]) => Promise.resolve(orig(...args)).finally(finish));
+            defineSafe(res, method, (...args: any[]) => Promise.resolve(orig(...args)).then(
+              (value) => { finish(); return value; },
+              async (err) => {
+                if (!currentStream || await isStreamTerminated(currentStream)) finish();
+                throw err;
+              },
+            ));
           }
         }
         if (typeof res.clone === "function") {
@@ -1738,61 +1902,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             const cloned = origClone();
             remaining++;
             hookBranch(cloned, cloned.body);
+            if (res.body && res.body !== currentStream) {
+              currentStream = res.body;
+              hookStream(res.body, finish);
+            }
             return cloned;
           });
         }
       }
-      const hookStream = (s: ReadableStream<any>) => {
-        const origCancel = s.cancel.bind(s);
-        const origGetReader = s.getReader.bind(s);
-        const origPipeTo = s.pipeTo.bind(s);
-        const origPipeThrough = s.pipeThrough.bind(s);
-        const origTee = s.tee.bind(s);
-        const t = s as any;
-        const origAsyncIter = typeof t[Symbol.asyncIterator] === "function" ? t[Symbol.asyncIterator].bind(s) : undefined;
-        const origValues = typeof t.values === "function" ? t.values.bind(s) : undefined;
-        const wrapIter = (iter: any, preventCancel = false) => {
-          const next = iter.next.bind(iter);
-          const ret = iter.return?.bind(iter);
-          const thr = iter.throw?.bind(iter);
-          iter.next = (...args: any[]) => next(...args).then(
-            (res: any) => { if (res?.done) finish(); return res; },
-            (err: any) => { finish(); throw err; },
-          );
-          if (ret) iter.return = (...args: any[]) => preventCancel ? ret(...args) : ret(...args).finally(finish);
-          if (thr) iter.throw = (...args: any[]) => preventCancel ? thr(...args) : thr(...args).finally(finish);
-          return iter;
-        };
-        defineSafe(s, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => origCancel(...args).finally(finish));
-        defineSafe(s, "getReader", (...args: any[]) => {
-          const reader: any = (origGetReader as any)(...args);
-          const origRead = reader.read.bind(reader);
-          const origReaderCancel = reader.cancel.bind(reader);
-          reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
-            (res: any) => { if (res?.done) finish(); return res; },
-            (err: any) => { finish(); throw err; },
-          );
-          reader.cancel = (...cArgs: any[]) => origReaderCancel(...cArgs).finally(finish);
-          return reader;
-        });
-        defineSafe(s, "pipeTo", (...args: Parameters<ReadableStream["pipeTo"]>) => origPipeTo(...args).finally(finish));
-        defineSafe(s, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
-          const next = origPipeThrough(...args);
-          hookStream(next);
-          return next;
-        });
-        defineSafe(s, "tee", () => {
-          const [a, b] = origTee();
-          remaining += 2;
-          hookBranch(undefined, a);
-          hookBranch(undefined, b);
-          finish();
-          return [a, b];
-        });
-        if (origValues) defineSafe(s, "values", (...args: any[]) => wrapIter(origValues(...args), Boolean(args[0]?.preventCancel)));
-        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, (...args: any[]) => wrapIter(origAsyncIter(...args)));
-      };
-      if (target) hookStream(target);
+      if (target) hookStream(target, finish);
       else finish();
     };
     hookBranch(selected, stream);
