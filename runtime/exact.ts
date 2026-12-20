@@ -1694,7 +1694,7 @@ function nodeStreamState(stream: ReadableStream<any> | WritableStream<any>) {
   if (!key) return;
   const state = Object.getOwnPropertyDescriptor(stream, key)?.value;
   const controller = state?.controller?.[key];
-  if (controller?.stream === stream) return { state, controller };
+  if (controller?.stream === stream) return { state, controller, key };
 }
 
 function destinationClosing(stream: WritableStream<any>) {
@@ -2046,9 +2046,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     defineSafe(branch, "tee", () => {
       const [a, b] = origTee();
       const source = cloneSources.get(branch);
+      const link = nativeLinks.get(branch);
       if (source) {
         cloneSources.set(a, source);
         cloneSources.set(b, source);
+      }
+      if (link) {
+        nativeLinks.set(a, link);
+        nativeLinks.set(b, link);
       }
       hookWatchedStream(a);
       hookWatchedStream(b);
@@ -2552,24 +2557,46 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (typeof pull !== "function") return false;
     if (!left.bytes) return left.controller.pullAlgorithm === pull;
     const source = readableNodeState(original);
-    // Sampling a byte clone disturbs it permanently. Its next pull can
-    // still prove that it reads from the same locked source.
+    // Sampling a byte clone disturbs it permanently. Subsequent pulls can
+    // still prove that it reads from the same locked source, including on
+    // push-driven byte streams without a pull() callback.
     if (onRead && source) {
-      right.controller.pullAlgorithm = (...args: unknown[]) => {
-        right.controller.pullAlgorithm = pull;
-        // Either branch may have already disturbed the source. Detect
-        // a dequeue or new demand on that source directly.
+      const sourceDemand = () => {
+        const reader = source.state.reader;
+        const rState = reader?.[source.key];
+        return {
+          reader,
+          reads: (rState?.readRequests?.length ?? 0) + (rState?.readIntoRequests?.length ?? 0),
+          pullIntos: source.controller.pendingPullIntos?.length ?? 0,
+        };
+      };
+      const probe = (...args: unknown[]) => {
+        if (response.body !== body) {
+          right.controller.pullAlgorithm = pull;
+          return pull.apply(right.controller, args);
+        }
+        // Either branch may have already disturbed the source. Detect a
+        // dequeue, new demand, or queued read request on that source directly.
         const { disturbed } = source.state;
         const { queueTotalSize, pulling, pullAgain } = source.controller;
+        const before = sourceDemand();
         const result = pull.apply(right.controller, args);
+        const after = sourceDemand();
         const readSource = (!disturbed && source.state.disturbed) ||
           source.controller.queueTotalSize < queueTotalSize ||
-          (!pulling && source.controller.pulling) || (!pullAgain && source.controller.pullAgain);
+          (!pulling && source.controller.pulling) || (!pullAgain && source.controller.pullAgain) ||
+          after.reader !== before.reader ||
+          after.reads > before.reads ||
+          after.pullIntos > before.pullIntos;
         // A lazy wrapper can pull through the original branch instead.
         // Only discard a sibling that did not itself request the bytes.
-        if (readSource && !left.controller.pulling && response.body === body) onRead();
+        if (readSource) {
+          right.controller.pullAlgorithm = pull;
+          if (!left.controller.pulling && response.body === body) onRead();
+        }
         return result;
       };
+      right.controller.pullAlgorithm = probe;
     }
     return false;
   };
@@ -2607,7 +2634,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       const input = replacement.body;
       if (!input || nativeLinks.has(input)) return;
       const link = linkFor(input);
-      if (link) nativeLinks.set(input, link);
+      if (link) {
+        nativeLinks.set(input, link);
+        hookWatchedStream(input);
+      }
     };
   };
   const cancelDiscardedResponses = (selected?: Response, final = false) => {
@@ -2689,14 +2719,17 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       writable: true,
       value: () => {
         const source = (res.body && cloneSources.get(res.body)) ?? res;
+        const nativeLink = res.body && nativeLinks.get(res.body);
         const cloned = origClone();
         // clone() replaces the original body with the other branch of the tee.
         if (res.body) {
           cloneSources.set(res.body, source);
+          if (nativeLink) nativeLinks.set(res.body, nativeLink);
           hookWatchedStream(res.body);
         }
         if (cloned.body) {
           cloneSources.set(cloned.body, source);
+          if (nativeLink) nativeLinks.set(cloned.body, nativeLink);
           hookWatchedStream(cloned.body);
         }
         hookClone(cloned);
