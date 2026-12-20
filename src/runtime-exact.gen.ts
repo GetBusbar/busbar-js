@@ -2489,7 +2489,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         right.controller.pullAlgorithm = pull;
         const unread = !source.state.disturbed;
         const result = pull.apply(right.controller, args);
-        if (unread && source.state.disturbed && !body.locked && !response.bodyUsed && response.body === body) {
+        // Register even a locked sibling now. The next pull cannot prove
+        // the tee relationship again, and cancellation already tracks release.
+        if (unread && source.state.disturbed && !response.bodyUsed && response.body === body) {
           cancelDiscardedBody(response);
         }
         return result;
