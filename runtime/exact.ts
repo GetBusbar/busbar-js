@@ -2491,9 +2491,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const hookClone = (res: Response) => {
     if (hookedResponses.has(res)) return;
     const ownClone = Reflect.getOwnPropertyDescriptor(res, "clone");
-    if (ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone) {
-      // Only the native receiver can expose this exact, immutable function and
-      // still pass the Response brand check. Leave unknown branches for deferred cleanup.
+    // A live event stream needs the tracked view below even for an immutable
+    // clone. Only clone-time tracking distinguishes a sibling from a lazy
+    // wrapper. Custom fetch implementations can omit the event-stream header.
+    const fixedNative = ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone;
+    const eventStream = fixedNative && operation.streamStatuses?.includes(res.status) &&
+      /^text\/event-stream(?:\s*;|$)/i.test(res.headers.get("content-type") ?? "text/event-stream");
+    if (fixedNative && !eventStream) {
+      // Preserve the native receiver for exact descriptor operations on other responses.
       if (operation.streamStatuses?.length && res.body) {
         watchBodyUnlock(res.body);
         // A clone swaps in a fresh tee branch. Watch it before an interceptor
