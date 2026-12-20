@@ -2944,30 +2944,40 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
-  test("a transformed clone immediately discards the non-extensible SSE original", async () => {
-    let cancelled = false;
-    let value = 0;
-    const fetched = Object.preventExtensions(new Response(new ReadableStream({
-      pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
-      cancel() { cancelled = true; },
-    }), { headers: { "content-type": "text/event-stream" } }));
-    const client = clientFor(async () => fetched);
-    client.interceptors.response.use(res => new Response(res.clone().body.pipeThrough(new TransformStream({
-      transform(chunk, controller) { controller.enqueue(Uint8Array.of(chunk[0] + 10)); },
-    })), res));
-    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
-    const reader = data.getReader();
-    try {
-      assert.equal(fetched.bodyUsed, true, "the unread tee branch must be cancelled at selection");
-      assert.deepEqual((await reader.read()).value, Uint8Array.of(11));
-      assert.deepEqual((await reader.read()).value, Uint8Array.of(12));
-      assert.equal(cancelled, false);
-    } finally {
-      await reader.cancel();
-    }
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(cancelled, true);
-  });
+  for (const [restriction, type] of [
+    ["non-extensible", undefined], ["frozen fixed-clone", undefined], ["frozen fixed-clone byte", "bytes"],
+  ]) {
+    test(`a transformed clone immediately discards the ${restriction} SSE original`, async () => {
+      let cancelled = false;
+      let value = 0;
+      const fetched = new Response(new ReadableStream({
+        type,
+        pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+        cancel() { cancelled = true; },
+      }), { headers: { "content-type": "text/event-stream" } });
+      if (restriction === "non-extensible") Object.preventExtensions(fetched);
+      else {
+        Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+        Object.freeze(fetched);
+      }
+      const client = clientFor(async () => fetched);
+      client.interceptors.response.use(res => new Response(res.clone().body.pipeThrough(new TransformStream({
+        transform(chunk, controller) { controller.enqueue(Uint8Array.of(chunk[0] + 10)); },
+      })), res));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.getReader();
+      try {
+        assert.equal(fetched.bodyUsed, true, "the unread tee branch must be cancelled at selection");
+        assert.deepEqual((await reader.read()).value, Uint8Array.of(11));
+        assert.deepEqual((await reader.read()).value, Uint8Array.of(12));
+        assert.equal(cancelled, false);
+      } finally {
+        await reader.cancel();
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+    });
+  }
 
   test("a clone piped to an independent writable preserves a lazy original readable", async () => {
     const event = "data: original\n\n";
