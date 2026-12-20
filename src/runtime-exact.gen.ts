@@ -1701,6 +1701,27 @@ function destinationClosing(stream: WritableStream<any>) {
     native?.inFlightCloseRequest?.promise !== undefined;
 }
 
+// Register the read reaction before invoking a synchronous Node pull.
+// Otherwise a microtask scheduled by pull() can erase the rest of its
+// batch before the first fulfilled read reaches the pump.
+function readWithPendingPull(stream: ReadableStream<any>, reader: ReadableStreamDefaultReader<any>) {
+  const node = nodeStreamState(stream);
+  if (!node || typeof ReadableStreamDefaultController === "undefined" ||
+      !(node.state.controller instanceof ReadableStreamDefaultController)) return reader.read();
+  const { controller, state } = node;
+  const pull = controller.pullAlgorithm;
+  if (controller.pulling || typeof pull !== "function") return reader.read();
+  const deferred = (...args: unknown[]) => Promise.resolve().then(() => {
+    if (state.state === "readable" && !controller.closeRequested) return pull.apply(controller, args);
+  });
+  controller.pullAlgorithm = deferred;
+  try {
+    return reader.read();
+  } finally {
+    if (controller.pullAlgorithm === deferred) controller.pullAlgorithm = pull;
+  }
+}
+
 // A default reader dequeues buffered chunks synchronously, but its promise
 // exposes the value only in a later microtask. A same-turn controller.error()
 // can discard the rest of the queue in between. On Node, recognize its array
@@ -1966,27 +1987,40 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const interceptorResponse = (response: Response) => interceptorViews.get(response) ?? response;
   // Private hooks go directly on the view. Interceptor writes must also
   // reach the original, which is returned when a hook passes its input on.
-  const forwardMutations = (view: Response, response: Response) => new Proxy(view, {
+  const forwardMutations = (view: Response, response: Response) => new Proxy(Object.create(view) as Response, {
+    // Keep the private body and clone hooks inherited. A locked target must
+    // have exactly the own keys reported by ownKeys, including symbols.
+    preventExtensions(target) {
+      if (!Reflect.preventExtensions(response)) return false;
+      for (const key of Reflect.ownKeys(response)) {
+        if (!Reflect.defineProperty(target, key, Reflect.getOwnPropertyDescriptor(response, key)!)) return false;
+      }
+      return Reflect.preventExtensions(target);
+    },
     get(target, key) {
       // Read mirrored sealed fields on their original receiver. A writable
       // value can change through either reference after it was mirrored.
       const local = Reflect.getOwnPropertyDescriptor(target, key);
-      return Reflect.get(local?.configurable === false ? response : target, key);
+      return Reflect.get(local ? response : view, key);
     },
-    has(_target, key) {
+    has(target, key) {
+      if (!Object.hasOwn(response, key)) Reflect.deleteProperty(target, key);
       return Reflect.has(response, key);
     },
-    ownKeys() {
+    ownKeys(target) {
+      // A configurable field may have been deleted via the original reference.
+      for (const key of Reflect.ownKeys(target)) {
+        if (!Object.hasOwn(response, key)) Reflect.deleteProperty(target, key);
+      }
       return Reflect.ownKeys(response);
     },
     getOwnPropertyDescriptor(target, key) {
       const descriptor = Reflect.getOwnPropertyDescriptor(response, key);
-      if (!descriptor) return;
-      const local = Reflect.getOwnPropertyDescriptor(target, key);
-      if (local?.configurable) return local;
-      // A proxy may only report a non-configurable field if its target has
-      // the same field. Leave configurable fields on the original response.
-      if (!descriptor.configurable) Reflect.defineProperty(target, key, descriptor);
+      if (!descriptor) {
+        Reflect.deleteProperty(target, key);
+        return;
+      }
+      if (!descriptor.configurable || Object.hasOwn(target, key)) Reflect.defineProperty(target, key, descriptor);
       return descriptor;
     },
     set(_target, key, value) {
@@ -2249,19 +2283,16 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             }
             const pump = async () => {
               const drainBuffered = createBufferedDrain(body, reader, sourceFailed);
-              // A zero-size sink can refill from size() within a drain or
-              // from write() across many microtasks. Share one allowance
-              // across both paths. Count a queued batch once, then charge
-              // each additional synchronous refill until the next task.
+              // Both size() and write() can refill indefinitely, even with
+              // positive sizes. Finish a buffered batch while capacity lasts,
+              // but only a task boundary can renew the allowance.
               const refillLimit = 64;
               let budget = refillLimit;
               const write = (chunk: any, moreBuffered = false) => {
-                const capacity = writer.desiredSize;
                 lastWrite = writer.write(chunk);
                 void lastWrite.catch(destinationFailed);
                 const remaining = writer.desiredSize;
-                if (remaining !== capacity) budget = refillLimit;
-                else if (!moreBuffered) budget--;
+                budget--;
                 return (moreBuffered || budget > 0) && !stopped && (remaining ?? 0) > 0;
               };
               while (!stopped) {
@@ -2284,7 +2315,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                 let step;
                 reading = true;
                 try {
-                  step = await reader.read();
+                  step = await readWithPendingPull(body, reader);
                 } catch (reason) {
                   sourceFailed(reason);
                   return;
