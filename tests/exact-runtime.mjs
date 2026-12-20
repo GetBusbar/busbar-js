@@ -2916,6 +2916,101 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     }
   });
 
+  for (const method of ["pipeTo", "pipeThrough"]) {
+    test(`cancelling an independent clone during a healthy ${method} preserves lazy input`, async () => {
+      const pulling = deferred();
+      const resume = deferred();
+      let independent;
+      const client = clientFor(async () => new Response("data: still here\n\n"));
+      client.interceptors.response.use(res => {
+        independent = res.clone();
+        let reader;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            pulling.resolve();
+            await resume.promise;
+            reader ??= res.body.getReader();
+            const { done, value } = await reader.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const chunks = [];
+      const sink = new WritableStream({ write(chunk) { chunks.push(chunk); } });
+      const pipe = method === "pipeTo" ? data.pipeTo(sink) : data.pipeThrough(new TransformStream()).pipeTo(sink);
+      await pulling.promise;
+      const cancelled = independent.body.cancel();
+      resume.resolve();
+      await Promise.all([pipe, cancelled]);
+      assert.equal(Buffer.concat(chunks).toString(), "data: still here\n\n");
+    });
+
+    test(`a cloned ${method} cancels its source while destination abort awaits it`, async () => {
+      const cancelled = deferred();
+      const aborted = deferred();
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel(reason) { cancelled.resolve(reason); },
+      })));
+      client.interceptors.response.use(res => res.clone());
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const ac = new AbortController();
+      const reason = new Error("stop piping");
+      const writable = new WritableStream({
+        async abort() {
+          await cancelled.promise;
+          aborted.resolve();
+        },
+      });
+      const options = { signal: ac.signal };
+      let pipe;
+      if (method === "pipeTo") pipe = assert.rejects(data.pipeTo(writable, options), err => err === reason);
+      else data.pipeThrough({ writable, readable: new ReadableStream() }, options);
+      const timeout = setTimeout(() => cancelled.resolve("timed out"), 1000);
+      try {
+        ac.abort(reason);
+        await Promise.all([pipe, aborted.promise]);
+        assert.deepEqual(await cancelled.promise, [undefined, reason]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(data.locked, false);
+      } finally {
+        clearTimeout(timeout);
+      }
+    });
+  }
+
+  test("pipeThrough with null options releases the lazy clone and its discarded sibling", async () => {
+    for (const innerPipe of [false, true]) {
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array([1])); },
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(res => {
+        const clone = res.clone();
+        const body = innerPipe ? clone.body.pipeThrough(new TransformStream(), null) : clone.body;
+        let reader;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            reader ??= body.getReader();
+            const step = await reader.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) { return reader.cancel(reason); },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.pipeThrough(new TransformStream(), null).getReader();
+      assert.deepEqual((await reader.read()).value, new Uint8Array([1]));
+      await reader.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+      assert.equal(data.locked, false);
+    }
+  });
+
   test("deferred cancellation preserves lazy-wrapped original stream across nonterminal pipeTo/cancel/reader failures", async () => {
     const decoder = new TextDecoder();
     const makeLazyStreamCall = async ({ failSource = false, closeSource = false } = {}) => {
@@ -3498,6 +3593,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
       "lazy-async-gen-finally-release",
       "lazy-preventCancel-values-gen",
       "eager-async-release-on-cancel",
+      "eager-post-cancel-timer-release",
       "lazy-post-cancel-timer-release",
     ]) {
       for (const trigger of (variant === "lazy-async-release-on-cancel"
@@ -3540,7 +3636,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
             }
             return new Response(ReadableStream.from(tap(res.body)), res);
           }
-          let reader = variant === "eager-async-release-on-cancel" ? res.body.getReader() : undefined;
+          let reader = variant.startsWith("eager-") ? res.body.getReader() : undefined;
           return new Response(new ReadableStream({
             async pull(controller) {
               reader ??= res.body.getReader();
@@ -3549,7 +3645,7 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
               else controller.enqueue(step.value);
             },
             async cancel() {
-              if (variant === "lazy-post-cancel-timer-release") {
+              if (variant.endsWith("-post-cancel-timer-release")) {
                 const r = reader;
                 setTimeout(() => r?.releaseLock(), 10);
                 return;
