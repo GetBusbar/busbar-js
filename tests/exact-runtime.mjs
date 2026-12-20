@@ -3554,6 +3554,24 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.deepEqual(await Promise.all([copy.text(), response.text()]), ["original", "original"]);
   });
 
+  test("an SSE interceptor can reapply the frozen native clone descriptor", async () => {
+    const fetched = new Response("data: original\n\n", { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isFrozen(res), true);
+      const descriptor = Object.getOwnPropertyDescriptor(fetched, "clone");
+      assert.equal(Reflect.defineProperty(res, "clone", descriptor), true);
+      assert.equal(Object.defineProperty(res, "clone", { value: fetched.clone }), res);
+      assert.equal(Reflect.defineProperty(res, "clone", { value: () => {} }), false);
+      assert.equal(Object.getOwnPropertyDescriptor(res, "clone").value, res.clone);
+      return res.clone();
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(await response.text(), "data: original\n\n");
+  });
+
   test("redefining a frozen native clone with its original value is a no-op", async () => {
     const fetched = new Response("original");
     Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
