@@ -2960,6 +2960,24 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(await response.text(), event);
   });
 
+  for (const lock of [Object.preventExtensions, Object.freeze]) {
+    test(`interceptor can apply ${lock.name} to a tracked response`, async () => {
+      const fetched = new Response(Object.preventExtensions(new ReadableStream()));
+      fetched.label = "original";
+      const client = clientFor(async () => fetched);
+      client.interceptors.response.use(res => {
+        lock(res);
+        assert.deepEqual(Reflect.ownKeys(res), Reflect.ownKeys(fetched));
+        assert.equal(Object.isExtensible(res), false);
+        assert.equal(Object.isExtensible(fetched), false);
+        assert.equal(res.label, "original");
+        return res;
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+    });
+  }
+
   test("an interceptor can assign a writable property on a sealed response", async () => {
     const fetched = new Response("original");
     Object.defineProperty(fetched, "label", { value: "before", writable: true, configurable: true });
@@ -3448,6 +3466,25 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
+  test("pipeTo drains a pull batch before a queued microtask error", async () => {
+    const failure = new Error("after pull");
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) {
+        for (const byte of [1, 2, 3]) controller.enqueue(Uint8Array.of(byte));
+        queueMicrotask(() => controller.error(failure));
+      },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 3 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, 3, failure]);
+  });
+
   test("pipeTo drains the queue behind a pending read before a microtask errors the source", async () => {
     const failure = new Error("push failed in a microtask");
     const events = [];
@@ -3523,47 +3560,49 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
-  for (const callback of ["size", "write"]) {
-    test(`pipeTo yields to abort when a zero-size sink refills the source from ${callback}()`, async () => {
-      const ac = new AbortController();
-      const reason = new Error("stop refilling");
-      let source, cancelled;
-      let refills = 0;
-      const client = clientFor(async () => new Response("original"));
-      client.interceptors.response.use(() => new Response(new ReadableStream({
-        start(controller) {
-          source = controller;
-          controller.enqueue(Uint8Array.of(1));
-        },
-        cancel(error) { cancelled = error; },
-      })));
-      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
-      const refill = chunk => {
-        // Stop a broken implementation deterministically instead of hanging the test process.
-        if (++refills === 4096) source.close();
-        else source.enqueue(chunk);
-      };
-      const dest = new WritableStream({
-        write(chunk) { if (callback === "write") refill(chunk); },
-      }, {
-        size(chunk) {
-          if (callback === "size") refill(chunk);
-          return 0;
-        },
+  for (const size of [0, 1]) {
+    for (const callback of ["size", "write"]) {
+      test(`pipeTo yields to abort when a sink of size ${size} refills the source from ${callback}()`, async () => {
+        const ac = new AbortController();
+        const reason = new Error("stop refilling");
+        let source, cancelled;
+        let refills = 0;
+        const client = clientFor(async () => new Response("original"));
+        client.interceptors.response.use(() => new Response(new ReadableStream({
+          start(controller) {
+            source = controller;
+            controller.enqueue(Uint8Array.of(1));
+          },
+          cancel(error) { cancelled = error; },
+        })));
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        const refill = chunk => {
+          // Stop a broken implementation deterministically instead of hanging the test process.
+          if (++refills === 4096) source.close();
+          else source.enqueue(chunk);
+        };
+        const dest = new WritableStream({
+          write(chunk) { if (callback === "write") refill(chunk); },
+        }, {
+          size(chunk) {
+            if (callback === "size") refill(chunk);
+            return size;
+          },
+        });
+        const timer = setTimeout(() => ac.abort(reason), 0);
+        try {
+          const pipe = data.pipeTo(dest, { signal: ac.signal });
+          assert.ok(refills < 4096, "pipeTo must return before exhausting the refill guard");
+          await assert.rejects(pipe, error => error === reason);
+          assert.ok(refills > 0 && refills < 4096);
+          assert.equal(cancelled, reason);
+          assert.equal(data.locked, false);
+          assert.equal(dest.locked, false);
+        } finally {
+          clearTimeout(timer);
+        }
       });
-      const timer = setTimeout(() => ac.abort(reason), 0);
-      try {
-        const pipe = data.pipeTo(dest, { signal: ac.signal });
-        assert.ok(refills < 4096, "pipeTo must return before exhausting the refill guard");
-        await assert.rejects(pipe, error => error === reason);
-        assert.ok(refills > 0 && refills < 4096);
-        assert.equal(cancelled, reason);
-        assert.equal(data.locked, false);
-        assert.equal(dest.locked, false);
-      } finally {
-        clearTimeout(timer);
-      }
-    });
+    }
   }
 
   test("pipeTo drains a synchronous sink refill before the next pull errors the source", async () => {
