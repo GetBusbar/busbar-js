@@ -1772,6 +1772,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     const { preventAbort, preventCancel, preventClose, signal } = opts ?? {};
     return { preventAbort, preventCancel, preventClose, signal };
   };
+  // Node accepts signals from outside this realm. Let native streams report
+  // malformed options without bypassing tracking based on prototype identity.
+  const invalidPipeSignal = (signal?: AbortSignal) => signal !== undefined &&
+    (signal === null || typeof signal !== "object" || !("aborted" in signal) ||
+      (typeof signal.addEventListener !== "function" && !signal.aborted));
   // Use the same pipe promise for pipeTo and pipeThrough. The returned readable
   // can be entirely independent of the writable and says nothing about its completion.
   const hookPipes = (stream: ReadableStream<any>, pipeTo: ReadableStream["pipeTo"]) => {
@@ -1787,7 +1792,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       // Option getters can acquire either lock. Validate after conversion and
       // pass only the snapshot to native pipeThrough for synchronous errors.
       const options = pipeOptions(opts);
-      if (stream.locked || writable.locked || (options.signal !== undefined && !(options.signal instanceof AbortSignal))) {
+      if (stream.locked || writable.locked || invalidPipeSignal(options.signal)) {
         return origPipeThrough({ readable, writable }, options);
       }
       void pipeTo(writable, options).catch(() => {});
@@ -2015,8 +2020,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           if (!isDictionary(opts)) return origPipeTo(dest, opts);
           const options = pipeOptions(opts);
           if (s.locked) return origPipeTo(dest, options);
-          if (!(dest instanceof WritableStream) || dest.locked ||
-              (options.signal !== undefined && !(options.signal instanceof AbortSignal))) {
+          if (!(dest instanceof WritableStream) || dest.locked || invalidPipeSignal(options.signal)) {
             // Leave validation (including cross-realm objects) to the native pipe.
             try {
               await origPipeTo(dest, options);
@@ -2041,42 +2045,73 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           void marker.close();
           void ReadableStream.prototype.pipeTo.call(s, marker, { preventCancel: true }).catch(() => {});
 
-          // Keep the source reader for the entire native pipe. Its closed and
+          // Keep the source locked for the entire native pipe. The reader's closed and
           // cancel notifications release discarded siblings before shutdown can
           // block on them. Only the native pipe owns the destination writer.
-          const reader: ReadableStreamDefaultReader<any> = getTrackedReader();
+          let reader: ReadableStreamDefaultReader<any> = getTrackedReader();
           let reading = false;
-          let closed = false;
           let stopped = false;
+          let endAfterRead: (() => void) | undefined;
+          let abortAfterRead: (() => void) | undefined;
           const input = new ReadableStream({
             start(controller) {
+              // Both close and error can race the last fulfilled read.
+              const end = (action: () => void) => {
+                if (stopped || abortAfterRead) return;
+                if (reading) endAfterRead = action;
+                else action();
+              };
               void reader.closed.then(
-                () => {
-                  closed = true;
-                  if (!stopped && !reading) controller.close();
-                },
-                err => { if (!stopped) controller.error(err); },
+                () => end(() => controller.close()),
+                err => end(() => controller.error(err)),
               );
             },
             async pull(controller) {
+              if (stopped || abortAfterRead) return;
               reading = true;
-              const step = await reader.read();
-              if (stopped) return;
-              if (!step.done) controller.enqueue(step.value);
-              // reader.closed can settle before the final read delivers its chunk.
-              if (closed || step.done) controller.close();
-              reading = false;
+              try {
+                const step = await reader.read();
+                if (!stopped && !step.done) controller.enqueue(step.value);
+              } catch (err) {
+                // With preventCancel an abort releases a still-pending read.
+                if (!abortAfterRead) throw err;
+              } finally {
+                reading = false;
+                if (!stopped) (abortAfterRead ?? endAfterRead)?.();
+              }
             },
             cancel(reason) {
               stopped = true;
               return reader.cancel(reason);
             },
           }, { highWaterMark: 0 });
+          let unwatch: (() => void) | undefined;
           try {
+            const { signal, preventCancel } = options;
+            if (preventCancel && signal && !signal.aborted) {
+              const relay = new AbortController();
+              const forward = () => {
+                stopped = true;
+                relay.abort(signal.reason);
+              };
+              const abort = () => {
+                if (!reading) return forward();
+                // Withdraw a pending read so later chunks stay on the source.
+                // A fulfilled read still delivers its chunk before we forward
+                // the abort. Reacquire immediately to hold the lock through shutdown.
+                abortAfterRead = forward;
+                reader.releaseLock();
+                reader = getTrackedReader();
+              };
+              signal.addEventListener("abort", abort, { once: true });
+              unwatch = () => signal.removeEventListener("abort", abort);
+              options.signal = relay.signal;
+            }
             await input.pipeTo(dest, options);
           } finally {
             stopped = true;
             reader.releaseLock();
+            unwatch?.();
           }
         });
         defineSafe(s, "tee", () => {
