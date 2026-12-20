@@ -2916,14 +2916,17 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     }
   });
 
-  for (const restriction of ["ordinary", "fixed clone", "non-extensible"]) {
+  for (const restriction of ["ordinary", "fixed clone", "non-extensible", "frozen fixed clone"]) {
     test(`a discarded clone sibling is cancelled when its interceptor reader releases (${restriction})`, async () => {
       let reader;
       let cancelled = false;
       const fetched = new Response(new ReadableStream({
         cancel() { cancelled = true; },
       }));
-      if (restriction === "fixed clone") Object.defineProperty(fetched, "clone", { value: fetched.clone });
+      if (restriction === "fixed clone" || restriction === "frozen fixed clone") {
+        Object.defineProperty(fetched, "clone", { value: fetched.clone });
+        if (restriction === "frozen fixed clone") Object.freeze(fetched);
+      }
       if (restriction === "non-extensible") Object.preventExtensions(fetched);
       const client = clientFor(async () => fetched);
       client.interceptors.response.use(res => {
