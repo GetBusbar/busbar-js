@@ -3243,30 +3243,120 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(dest.locked, false);
   });
 
-  test("pipeTo drains buffered chunks up to the destination capacity before a synchronous error", async () => {
-    const failure = new Error("buffered source failed");
-    const events = [];
-    let source;
-    const client = clientFor(async () => new Response("original"));
+  for (const [capacity, sealed] of [[2, false], [65, false], [2, true]]) {
+    test(`pipeTo drains ${capacity} buffered chunks before a synchronous error (sealed=${sealed})`, async () => {
+      const failure = new Error("buffered source failed");
+      const events = [];
+      const bytes = Array.from({ length: capacity }, (_, i) => i);
+      let source;
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => {
+        const body = new ReadableStream({
+          start(controller) {
+            source = controller;
+            for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+          },
+        });
+        return new Response(sealed ? Object.preventExtensions(body) : body);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        write(chunk) { events.push(...chunk); },
+        abort(reason) { events.push(reason); },
+      }, { highWaterMark: capacity });
+      const pipe = data.pipeTo(dest);
+      source.error(failure);
+      await assert.rejects(pipe, err => err === failure);
+      assert.deepEqual(events, [...bytes, failure]);
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+    });
+  }
+
+  test("pipeTo preserves unread bytes after a failed write with preventCancel", async () => {
+    const failure = new Error("write failed");
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
     client.interceptors.response.use(() => new Response(new ReadableStream({
       start(controller) {
-        source = controller;
-        controller.enqueue(Uint8Array.of(41));
-        controller.enqueue(Uint8Array.of(42));
+        controller.enqueue(Uint8Array.of(1, 2));
+        controller.enqueue(Uint8Array.of(3, 4));
+        controller.close();
       },
     })));
     const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
     const dest = new WritableStream({
-      write(chunk) { events.push(...chunk); },
-      abort(reason) { events.push(reason); },
-    }, { highWaterMark: 2 });
-    const pipe = data.pipeTo(dest);
-    source.error(failure);
-    await assert.rejects(pipe, err => err === failure);
-    assert.deepEqual(events, [41, 42, failure]);
-    assert.equal(data.locked, false);
-    assert.equal(dest.locked, false);
+      write() { throw failure; },
+    }, new ByteLengthQueuingStrategy({ highWaterMark: 2 }));
+    await assert.rejects(data.pipeTo(dest, { preventCancel: true }), err => err === failure);
+    assert.equal(cancelled, false);
+    const reader = data.getReader();
+    assert.deepEqual(await reader.read(), { done: false, value: Uint8Array.of(3, 4) });
+    await reader.closed;
+    reader.releaseLock();
+    assert.equal(cancelled, true);
   });
+
+  test("pipeTo stops reading at a custom strategy's high water mark on abort", async () => {
+    const ac = new AbortController();
+    const failure = new Error("abort during write");
+    const started = deferred();
+    const release = deferred();
+    const writes = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        for (const byte of [1, 2, 3]) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) {
+        writes.push(...chunk);
+        started.resolve();
+        return release.promise;
+      },
+    }, { highWaterMark: 4, size: () => 4 });
+    const pipe = data.pipeTo(dest, { preventCancel: true, signal: ac.signal });
+    await started.promise;
+    ac.abort(failure);
+    release.resolve();
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(writes, [1]);
+    assert.deepEqual(new Uint8Array(await new Response(data).arrayBuffer()), Uint8Array.of(2, 3));
+  });
+
+  for (const byob of [false, true]) {
+    test(`non-extensible replacement closes its reader on the last chunk (BYOB=${byob})`, async () => {
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(() => new Response(Object.preventExtensions(new ReadableStream({
+        type: byob ? "bytes" : undefined,
+        start(controller) {
+          controller.enqueue(Uint8Array.of(42));
+          controller.close();
+        },
+      }))));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(data, response.body);
+      const reader = byob ? data.getReader({ mode: "byob" }) : data.getReader();
+      const result = byob ? await reader.read(new Uint8Array(4)) : await reader.read();
+      assert.deepEqual(result, { done: false, value: Uint8Array.of(42) });
+      const closed = await Promise.race([
+        reader.closed.then(() => true),
+        new Promise(resolve => setImmediate(() => resolve(false))),
+      ]);
+      assert.equal(closed, true);
+      assert.equal(cancelled, 1);
+      assert.equal(response.bodyUsed, true);
+      reader.releaseLock();
+    });
+  }
 
   test("pipeTo preserves a source error before an abort in the next microtask", async () => {
     const ac = new AbortController();

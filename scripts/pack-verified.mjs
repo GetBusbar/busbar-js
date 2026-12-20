@@ -33,8 +33,9 @@ await withGenerationLock(staging => {
   const archive = join(staging, filename);
   const smokeEnv = { ...process.env, BUSBAR_JS_PACKED_TARBALL: archive };
   delete smokeEnv.NODE_TEST_CONTEXT;
-  execFileSync(process.execPath, ["--test", "tests/package-smoke.mjs"], {
+  execFileSync(npm, [...(useNode ? [npmCli] : []), "test"], {
     cwd,
+    shell: useCmd,
     env: smokeEnv,
     stdio: "inherit",
   });
