@@ -1849,10 +1849,20 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   // A locked tee sibling must be retried on unlock even when there is no
   // replacement wrapper whose completion would trigger deferred cleanup.
   const pendingDiscarded = new Set<Response>();
+  const watchedReaders = new WeakSet<ReadableStreamReader<Uint8Array>>();
   const cancelDiscardedBody = (response: Response) => {
     const body = response.body;
     if (body?.locked) {
       pendingDiscarded.add(response);
+      // A frozen native clone can swap in a branch and lock it before we
+      // see it. Node rejects the active reader's closed promise on release.
+      const reader = nativeCloneBodies.has(response) && readableNodeState(body)?.state.reader;
+      if (reader && !watchedReaders.has(reader)) {
+        watchedReaders.add(reader);
+        void reader.closed.catch(() => {
+          if (pendingDiscarded.has(response)) cancelDiscardedBody(response);
+        });
+      }
       return;
     }
     pendingDiscarded.delete(response);
