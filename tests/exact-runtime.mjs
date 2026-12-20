@@ -3221,6 +3221,99 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.deepEqual(events, [42, failure]);
   });
 
+  test("pipeTo accepts a synchronous push followed by an error before the first microtask", async () => {
+    const failure = new Error("push failed");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    });
+    const pipe = data.pipeTo(dest);
+    source.enqueue(Uint8Array.of(42));
+    source.error(failure);
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(events, [42, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo writes a fulfilled read before aborting and cancelling by default", async () => {
+    const ac = new AbortController();
+    const reason = new Error("abort after enqueue");
+    const events = [];
+    let cancelled;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) {
+        controller.enqueue(Uint8Array.of(42));
+        ac.abort(reason);
+      },
+      cancel(error) { cancelled = error; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(error) { events.push(error); },
+    });
+    await assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === reason);
+    assert.deepEqual(events, [42, reason]);
+    assert.equal(cancelled, reason);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("preventCancel releases a stalled pipe even when an earlier listener stops abort propagation", async () => {
+    const ac = new AbortController();
+    ac.signal.addEventListener("abort", event => event.stopImmediatePropagation());
+    const reason = new Error("stop stalled read");
+    const pulling = deferred();
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+      pull() { pulling.resolve(); },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream();
+    const rejected = assert.rejects(data.pipeTo(dest, { signal: ac.signal, preventCancel: true }), err => err === reason);
+    await pulling.promise;
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+    await rejected;
+    source.enqueue(Uint8Array.of(42));
+    source.close();
+    const reader = data.getReader();
+    assert.deepEqual(await reader.read(), { done: false, value: Uint8Array.of(42) });
+    assert.equal((await reader.read()).done, true);
+    reader.releaseLock();
+  });
+
+  test("pipeTo leaves a backpressured replacement unread until the destination is ready", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop before first read");
+    let pulls = 0;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) { pulls++; controller.enqueue(Uint8Array.of(42)); },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({}, { highWaterMark: 0 });
+    const pipe = data.pipeTo(dest, { signal: ac.signal, preventCancel: true });
+    await new Promise(resolve => setImmediate(resolve));
+    ac.abort(reason);
+    await assert.rejects(pipe, err => err === reason);
+    assert.equal(pulls, 0);
+    await data.cancel();
+  });
+
   for (const abortFirst of [false, true]) {
     test(`preventCancel keeps a chunk enqueued ${abortFirst ? "after" : "before"} an in-flight abort`, async () => {
       const ac = new AbortController();
@@ -3257,6 +3350,56 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     const proto = Object.create(EventTarget.prototype, Object.getOwnPropertyDescriptors(AbortSignal.prototype));
     return Object.setPrototypeOf(ac.signal, proto);
   }
+
+  function foreignStream(stream) {
+    const proto = Object.getPrototypeOf(stream);
+    return Object.setPrototypeOf(stream, Object.create(Object.getPrototypeOf(proto), Object.getOwnPropertyDescriptors(proto)));
+  }
+
+  for (const side of ["readable", "writable"]) {
+    test(`pipeThrough tracks drain with a foreign ${side}`, async () => {
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const transform = new TransformStream();
+      const stream = foreignStream(transform[side]);
+      assert.equal(stream instanceof (side === "readable" ? ReadableStream : WritableStream), false);
+      const output = data.pipeThrough(transform);
+      assert.equal(output, transform.readable);
+      const reader = output.getReader();
+      assert.equal(new TextDecoder().decode((await reader.read()).value), "replacement");
+      assert.equal((await reader.read()).done, true);
+      reader.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+    });
+  }
+
+  test("pipeTo releases a discarded sibling while a foreign destination awaits its cancellation", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop");
+    let sibling, cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(res => {
+      sibling = res.clone();
+      return new Response(new ReadableStream({}, { highWaterMark: 0 }));
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = foreignStream(new WritableStream({ abort() { return sibling.body.cancel(); } }));
+    assert.equal(dest instanceof WritableStream, false);
+    const rejected = assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === reason);
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+    await rejected;
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
 
   test("pipeThrough tracks drain with a foreign signal", async () => {
     const signal = foreignSignal(new AbortController());
