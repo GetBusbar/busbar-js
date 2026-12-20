@@ -2944,6 +2944,40 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("a frozen byte clone discards the original when its reader releases after the first pull", async () => {
+    let original;
+    let cancelled = false;
+    let value = 0;
+    const fetched = new Response(new ReadableStream({
+      type: "bytes",
+      pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+      cancel() { cancelled = true; },
+    }), { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      const selected = res.clone();
+      original = res.body.getReader();
+      return selected;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const selected = data.getReader();
+    try {
+      assert.deepEqual(await selected.read(), { value: Uint8Array.of(1), done: false });
+      assert.equal(fetched.bodyUsed, false);
+      original.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(fetched.bodyUsed, true);
+      assert.deepEqual(await selected.read(), { value: Uint8Array.of(2), done: false });
+      assert.equal(cancelled, false);
+    } finally {
+      original.releaseLock();
+      await Promise.all([selected.cancel(), fetched.body.cancel()]);
+    }
+    assert.equal(cancelled, true);
+  });
+
   for (const [type, frozen] of [[undefined, false], ["bytes", false], [undefined, true], ["bytes", true]]) {
     const label = `${type ?? "default"}, frozen=${frozen}`;
     test(`returning a fixed native clone cancels the unread original during live SSE (${label})`, async () => {
