@@ -1714,7 +1714,7 @@ function createBufferedDrain(
   const node = nodeStreamState(stream);
   if (!node || !(node.state.controller instanceof ReadableStreamDefaultController)) return;
   const { state, controller } = node;
-  return (write: (chunk: any) => boolean) => {
+  const drain = (write: (chunk: any) => boolean) => {
     const queue = controller.queue;
     if (state.state !== "readable" || !queue?.length) return;
     const peek = Array.isArray(queue) && Object.hasOwn(queue[0], "value")
@@ -1732,22 +1732,18 @@ function createBufferedDrain(
     if (!controller.closeRequested && !controller.pulling && controller.highWaterMark > 0 &&
         typeof pull === "function") controller.pullAlgorithm = deferPull;
     try {
-      // Preserve the entire initial backlog and allow a small synchronous
-      // refill. A size() that enqueues a chunk and returns zero can otherwise
-      // keep both the queue and the writer's capacity positive forever.
-      let budget = queue.length + 64;
       while (state.state === "readable" && controller.queue === queue && queue.length) {
         const chunk = peek();
         void reader.read().catch(sourceFailed);
         if (!write(chunk)) break;
-        if (--budget === 0 && queue.length) return "yield";
       }
     } finally {
       // Closing or erroring the stream clears its algorithms.
       if (controller.pullAlgorithm === deferPull) controller.pullAlgorithm = pull;
     }
-    return "drained";
+    return true;
   };
+  return { drain, get backlog() { return controller.queue?.length ?? 0; } };
 }
 
 export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
@@ -1770,7 +1766,6 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const fetchedResponses = new Set<Response>();
   const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
   const initialBodies = new WeakMap<Response, ReadableStream<Uint8Array> | null>();
-  const unhookableResponses = new WeakSet<Response>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -1965,6 +1960,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   // Private hooks go directly on the view. Interceptor writes must also
   // reach the original, which is returned when a hook passes its input on.
   const forwardMutations = (view: Response, response: Response) => new Proxy(view, {
+    set(target, key, value, receiver) {
+      // An own property on the response is inherited by the view. Assigning
+      // it as a new view property would try to make sealed fields configurable.
+      if (!Object.hasOwn(target, key) && Object.hasOwn(response, key)) return Reflect.set(response, key, value);
+      return Reflect.set(target, key, value, receiver);
+    },
     defineProperty(target, key, descriptor) {
       if (!Reflect.defineProperty(response, key, descriptor)) return false;
       // Mirror the resulting descriptor, including non-configurable properties
@@ -2218,24 +2219,31 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               watched!.addEventListener("abort", abort, { once: true });
             }
             const pump = async () => {
-              const drainBuffered = createBufferedDrain(body, reader, sourceFailed);
+              const buffered = createBufferedDrain(body, reader, sourceFailed);
+              // Preserve the initial backlog. A zero-size sink can refill it
+              // from size() in one drain or from write() across many microtasks.
+              const turnBudget = () => (buffered?.backlog ?? 0) + 64;
+              let budget = turnBudget();
               const write = (chunk: any) => {
                 lastWrite = writer.write(chunk);
                 void lastWrite.catch(destinationFailed);
-                return !stopped && (writer.desiredSize ?? 0) > 0;
+                return --budget > 0 && !stopped && (writer.desiredSize ?? 0) > 0;
               };
               while (!stopped) {
+                if (budget === 0) {
+                  // Only a task boundary gives timer-based aborts a chance to run.
+                  await new Promise<void>(resolve => setTimeout(resolve, 0));
+                  budget = turnBudget();
+                  continue;
+                }
                 // desiredSize is in strategy units. Only the real write can
                 // tell us whether there is room for another read.
                 if ((writer.desiredSize ?? 0) <= 0) {
                   await writer.ready;
                   if (stopped || (writer.desiredSize ?? 0) <= 0) return;
                 }
-                const drained = drainBuffered?.(write);
-                if (drained) {
-                  // A chain of microtasks would still starve timer-based aborts.
-                  if (drained === "yield") await new Promise<void>(resolve => setTimeout(resolve, 0));
-                  else await Promise.resolve();
+                if (buffered?.drain(write)) {
+                  if (budget > 0) await Promise.resolve();
                   continue;
                 }
                 let step;
@@ -2352,7 +2360,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       const body = response.body;
       if (response === selected || body === selectedBody) continue;
       // A tee's cancellation waits for its sibling, even across Response wrappers or unhookable clones.
-      const clonedWithoutHook = unhookableResponses.has(response) && initialBodies.has(response) && body !== initialBodies.get(response);
+      const clonedWithoutHook = !hookedResponses.has(response) && initialBodies.has(response) && body !== initialBodies.get(response);
       if ((cloneSource && body && cloneSources.get(body) === cloneSource) || clonedWithoutHook) cancelDiscardedBody(response);
       else discarded.push(response);
     }
@@ -2379,7 +2387,6 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
     const protectedClone = !canHook(res, "clone");
-    if (protectedClone) unhookableResponses.add(res);
     let target = res;
     // Interceptors can lock a body before selection and release it well
     // after the replacement's cancellation has settled.
@@ -2390,13 +2397,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     }
     if (target !== res) interceptorViews.set(res, forwardMutations(target, res));
     const cloneTarget = protectedClone ? target : res;
-    if (typeof res.clone !== "function" || !canHook(cloneTarget, "clone")) {
-      unhookableResponses.add(res);
-      return;
-    }
-    hookedResponses.add(res);
+    if (typeof res.clone !== "function" || !canHook(cloneTarget, "clone")) return;
     const origClone = res.clone.bind(res);
-    Reflect.defineProperty(cloneTarget, "clone", {
+    const installed = Reflect.defineProperty(cloneTarget, "clone", {
       configurable: true,
       writable: true,
       value: () => {
@@ -2415,6 +2418,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         return cloned;
       },
     });
+    if (installed) hookedResponses.add(res);
   };
   const dispatchSignal = (signal: AbortSignal): AbortSignal => {
     if (!invocationSignal || signal === invocationSignal) return signal;
