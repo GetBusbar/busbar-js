@@ -1742,12 +1742,23 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     nextClosed?.catch?.(() => {});
     return Boolean(prevClosed && nextClosed !== prevClosed);
   };
+  // A locked tee sibling must be retried on unlock even when there is no
+  // replacement wrapper whose completion would trigger deferred cleanup.
+  const pendingDiscarded = new Set<Response>();
   const cancelDiscardedBody = (response: Response) => {
     const body = response.body;
-    if (body && !body.locked) {
+    if (body?.locked) {
+      pendingDiscarded.add(response);
+      return;
+    }
+    pendingDiscarded.delete(response);
+    if (body) {
       // A tee's cancellation can wait for its other branch.
       void body.cancel().catch(() => {});
     }
+  };
+  const cancelPendingDiscarded = () => {
+    for (const response of pendingDiscarded) cancelDiscardedBody(response);
   };
   const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
     if (!Object.isExtensible(target)) return;
@@ -1776,9 +1787,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       return origPipeThrough({ writable, readable }, opts);
     });
   };
-  let onWatchedBodyUnlock: (() => void) | undefined;
-  const watchReaderUnlock = (branch: ReadableStream<Uint8Array>) => {
+  const watchBodyUnlock = (branch: ReadableStream<Uint8Array>) => {
     if (origGetReaders.has(branch)) return;
+    const notifyUnlock = () => {
+      if (!branch.locked) cancelPendingDiscarded();
+    };
     const origGetReader = branch.getReader.bind(branch);
     origGetReaders.set(branch, origGetReader);
     defineSafe(branch, "getReader", (...args: any[]) => {
@@ -1786,22 +1799,11 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       const release = reader.releaseLock.bind(reader);
       reader.releaseLock = () => {
         const result = release();
-        if (!branch.locked) onWatchedBodyUnlock?.();
+        notifyUnlock();
         return result;
       };
       return reader;
     });
-  };
-  const hookedWatchedStreams = new WeakSet<ReadableStream<Uint8Array>>();
-  const hookWatchedStream = (branch: ReadableStream<Uint8Array>) => {
-    if (hookedWatchedStreams.has(branch)) return;
-    hookedWatchedStreams.add(branch);
-    watchReaderUnlock(branch);
-    const origPipeTo = branch.pipeTo.bind(branch);
-    const origTee = branch.tee.bind(branch);
-    const notifyUnlock = () => {
-      if (!branch.locked) onWatchedBodyUnlock?.();
-    };
     const b = branch as any;
     const origAsyncIter = typeof b[Symbol.asyncIterator] === "function" ? b[Symbol.asyncIterator].bind(branch) : undefined;
     const origValues = typeof b.values === "function" ? b.values.bind(branch) : undefined;
@@ -1817,11 +1819,21 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       }
       return iter;
     };
+    if (origValues) defineSafe(branch, "values", (...args: any[]) => wrapWatchedIter(origValues(...args)));
+    if (origAsyncIter) defineSafe(branch, Symbol.asyncIterator, (...args: any[]) => wrapWatchedIter(origAsyncIter(...args)));
+  };
+  const hookedWatchedStreams = new WeakSet<ReadableStream<Uint8Array>>();
+  const hookWatchedStream = (branch: ReadableStream<Uint8Array>) => {
+    if (hookedWatchedStreams.has(branch)) return;
+    hookedWatchedStreams.add(branch);
+    watchBodyUnlock(branch);
+    const origPipeTo = branch.pipeTo.bind(branch);
+    const origTee = branch.tee.bind(branch);
     // Keep native source cancellation concurrent with destination abort. Neither
     // operation can be made to wait for the pipe promise to settle first.
     hookPipes(branch, (...args) => {
       const promise = origPipeTo(...args);
-      void promise.then(notifyUnlock, notifyUnlock);
+      void promise.then(cancelPendingDiscarded, cancelPendingDiscarded);
       return promise;
     });
     defineSafe(branch, "tee", () => {
@@ -1835,31 +1847,14 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       hookWatchedStream(b);
       return [a, b];
     });
-    if (origValues) defineSafe(branch, "values", (...args: any[]) => wrapWatchedIter(origValues(...args)));
-    if (origAsyncIter) defineSafe(branch, Symbol.asyncIterator, (...args: any[]) => wrapWatchedIter(origAsyncIter(...args)));
   };
   let deferredCancelAttached = false;
   const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
     let remaining = 1;
     let done = false;
-    const pendingDiscarded = new Set<Response>(discarded);
     for (const response of discarded) {
       if (response.body) hookWatchedStream(response.body);
     }
-    const cancelPendingDiscarded = () => {
-      for (const response of [...pendingDiscarded]) {
-        const body = response.body;
-        if (!body) {
-          pendingDiscarded.delete(response);
-          continue;
-        }
-        if (!body.locked) {
-          pendingDiscarded.delete(response);
-          cancelDiscardedBody(response);
-        }
-      }
-      if (pendingDiscarded.size === 0) onWatchedBodyUnlock = undefined;
-    };
     const retryCancelPending = () => {
       if (!done || pendingDiscarded.size === 0) return;
       cancelPendingDiscarded();
@@ -1871,10 +1866,8 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       if (done) return;
       if (--remaining > 0) return;
       done = true;
+      for (const response of discarded) pendingDiscarded.add(response);
       retryCancelPending();
-    };
-    onWatchedBodyUnlock = () => {
-      if (done) cancelPendingDiscarded();
     };
     const hookBranch = (res: Response | undefined, target: ReadableStream<any> | null) => {
       let branchDone = false;
@@ -2011,17 +2004,28 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           };
           return reader;
         });
-        hookPipes(s, (dest, opts) => {
-          const wasLocked = s.locked;
-          const canPipe = !wasLocked && dest instanceof WritableStream && !dest.locked
-            && (opts == null || typeof opts === "object")
-            && (opts?.signal === undefined || opts.signal instanceof AbortSignal);
-          if (!canPipe || opts?.preventCancel) {
-            const promise = origPipeTo(dest, opts);
-            void promise.then(
-              () => onFinish(),
-              () => { if (!wasLocked && isStreamTerminated(s)) onFinish(); },
-            );
+        hookPipes(s, async (dest, opts) => {
+          if (opts != null && typeof opts !== "object" && typeof opts !== "function") {
+            return origPipeTo(dest, opts);
+          }
+          // Convert options once, before taking a lock. Getter failures reject
+          // pipeTo's promise, while pipeThrough still validates synchronously.
+          const { preventAbort, preventCancel, preventClose, signal } = opts ?? {};
+          const options = { preventAbort, preventCancel, preventClose, signal };
+          if (s.locked) return origPipeTo(dest, options);
+          if (!(dest instanceof WritableStream) || dest.locked || (signal !== undefined && !(signal instanceof AbortSignal))) {
+            // Native validation can accept streams and signals from another realm.
+            try {
+              await origPipeTo(dest, options);
+            } finally {
+              if (isStreamTerminated(s)) onFinish();
+            }
+            return;
+          }
+          if (isStreamTerminated(s)) {
+            // Native piping disturbs even an empty body without waiting for a pull.
+            const promise = origPipeTo(dest, options);
+            if (s.locked) onFinish();
             return promise;
           }
 
@@ -2033,6 +2037,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           let reading = false;
           let closed = false;
           let cancelled = false;
+          let released = false;
           const input = new ReadableStream({
             start(controller) {
               void reader.closed.then(
@@ -2040,8 +2045,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
                   closed = true;
                   // The last read can still have a chunk to enqueue.
                   if (!reading && !cancelled) controller.close();
+                  if (!cancelled) onFinish();
                 },
-                err => controller.error(err),
+                err => {
+                  // A failed destination with preventCancel releases a live
+                  // reader. Only a real source error should discard its inputs.
+                  if (released) return;
+                  controller.error(err);
+                  onFinish();
+                },
               );
             },
             async pull(controller) {
@@ -2059,10 +2071,12 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
               return promise;
             },
           }, { highWaterMark: 0 });
-          return input.pipeTo(dest, opts).finally(() => {
+          try {
+            await input.pipeTo(dest, options);
+          } finally {
+            released = true;
             reader.releaseLock();
-            if (isStreamTerminated(s)) onFinish();
-          });
+          }
         });
         defineSafe(s, "tee", () => {
           const [a, b] = origTee();
@@ -2137,9 +2151,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const hookClone = (res: Response) => {
     if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
-    // Interceptors can acquire the original reader before we know which
-    // response will be selected, then release it well after cancel settles.
-    if (operation.streamStatuses?.length && res.body) watchReaderUnlock(res.body);
+    // Interceptors can acquire a reader or iterator before selection and
+    // release it well after the replacement's cancellation has settled.
+    if (operation.streamStatuses?.length && res.body) watchBodyUnlock(res.body);
     const desc = Object.getOwnPropertyDescriptor(res, "clone");
     if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) {
       unhookableResponses.add(res);
