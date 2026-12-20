@@ -3141,6 +3141,68 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("pipeTo cancels an idle replacement while destination close waits for cancellation", async () => {
+    const cancelled = deferred();
+    let cancellation;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      cancel(reason) { cancellation = reason; cancelled.resolve(); },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const closing = deferred();
+    const dest = new WritableStream({
+      close() { closing.resolve(); return cancelled.promise; },
+    });
+    const closed = dest.close();
+    await closing.promise;
+    const rejected = assert.rejects(data.pipeTo(dest), err => err instanceof TypeError && err === cancellation);
+    await new Promise(resolve => setImmediate(resolve));
+    const cancelledBeforeClose = cancellation;
+    cancelled.resolve(); // Unblock close even if the pipe waited for it.
+    await Promise.all([closed, rejected]);
+    assert.ok(cancelledBeforeClose instanceof TypeError);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  for (const buffered of [false, true]) {
+    test(`pipeTo preserves the entire ${buffered ? "buffered" : "pull"} source during pending close with preventCancel`, async () => {
+      const bytes = Array.from({ length: 10 }, (_, i) => i);
+      let next = 0, cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) {
+          if (!buffered) return;
+          for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+          controller.close();
+        },
+        pull(controller) {
+          controller.enqueue(Uint8Array.of(next++));
+          if (next === bytes.length) controller.close();
+        },
+      }, { highWaterMark: 0 })));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const release = deferred();
+      const dest = new WritableStream({ close: () => release.promise });
+      const closed = dest.close();
+      const rejected = assert.rejects(data.pipeTo(dest, { preventCancel: true }), TypeError);
+      await new Promise(resolve => setImmediate(resolve));
+      const locks = [data.locked, dest.locked];
+      release.resolve();
+      await Promise.all([closed, rejected]);
+      assert.deepEqual(locks, [false, false]);
+      assert.equal(response.bodyUsed, true);
+      assert.equal(cancelled, false);
+      assert.equal(next, 0);
+      const remaining = [];
+      for await (const chunk of data) remaining.push(...chunk);
+      assert.deepEqual(remaining, bytes);
+      assert.equal(cancelled, true);
+    });
+  }
+
   for (const state of ["closed", "errored"]) {
     test(`pipeTo preserves native rejection and cleans up when the replacement is ${state} and the destination errored`, async () => {
       const sourceError = new Error("source");
@@ -3273,6 +3335,28 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  test("pipeTo drains the buffered batch before a refill pull errors the source", async () => {
+    const failure = new Error("refill failed");
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1));
+        controller.enqueue(Uint8Array.of(2));
+      },
+      pull(controller) { controller.error(failure); },
+    }, { highWaterMark: 2 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 2 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
   test("pipeTo preserves unread bytes after a failed write with preventCancel", async () => {
     const failure = new Error("write failed");
     let cancelled = false;
@@ -3400,6 +3484,36 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     await assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === reason);
     assert.deepEqual(events, [42, reason]);
     assert.equal(cancelled, reason);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo still aborts after an outstanding write when source cancellation rejects", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop writing");
+    const failure = new Error("cancellation failed");
+    const started = deferred();
+    const release = deferred();
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(1)); },
+      cancel(error) { events.push(["cancel", error]); throw failure; },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      async write() { started.resolve(); await release.promise; events.push("written"); },
+      abort(error) { events.push(["abort", error, data.locked, dest.locked]); },
+    });
+    const rejected = assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === failure);
+    await started.promise;
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    const duringWrite = [data.locked, dest.locked, ...events];
+    release.resolve();
+    await rejected;
+    assert.deepEqual(duringWrite, [true, true, ["cancel", reason]]);
+    assert.deepEqual(events, [["cancel", reason], "written", ["abort", reason, true, true]]);
     assert.equal(data.locked, false);
     assert.equal(dest.locked, false);
   });
