@@ -3506,6 +3506,23 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     assert.equal(timer.mock.callCount(), 0);
   });
 
+  test("inspecting a frozen response preserves its own native clone method", async () => {
+    const fetched = new Response("original");
+    fetched.clone = Response.prototype.clone;
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    let copy;
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isExtensible(res), false);
+      assert.equal(Object.isFrozen(res), true);
+      assert.equal(Object.getOwnPropertyDescriptor(res, "clone").value, res.clone);
+      copy = res.clone();
+      return res;
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.deepEqual(await Promise.all([copy.text(), response.text()]), ["original", "original"]);
+  });
+
   test("an interceptor sees an already frozen response as frozen", async () => {
     const fetched = Object.freeze(new Response("original"));
     const client = clientFor(async () => fetched);
