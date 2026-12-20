@@ -2000,9 +2000,18 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const interceptorResponse = (response: Response) => interceptorViews.get(response) ?? response;
   // Private hooks go directly on the view. Interceptor writes must also
   // reach the original, which is returned when a hook passes its input on.
-  const mirrorLockedResponse = (target: Response, response: Response) => {
+  const viewDescriptor = (view: Response, response: Response, key: PropertyKey) => {
+    const descriptor = Reflect.getOwnPropertyDescriptor(response, key);
+    // A frozen data property pins the proxy's get result to its mirrored value.
+    // Mirror the tracked clone so the native method runs on the real Response.
+    if (key === "clone" && descriptor && descriptor.value === Response.prototype.clone) {
+      descriptor.value = view.clone;
+    }
+    return descriptor;
+  };
+  const mirrorLockedResponse = (target: Response, view: Response, response: Response) => {
     for (const key of Reflect.ownKeys(response)) {
-      if (!Reflect.defineProperty(target, key, Reflect.getOwnPropertyDescriptor(response, key)!)) return false;
+      if (!Reflect.defineProperty(target, key, viewDescriptor(view, response, key)!)) return false;
     }
     return Reflect.preventExtensions(target);
   };
@@ -2010,16 +2019,20 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // Keep the private body and clone hooks inherited. A locked target must
     // have exactly the own keys reported by ownKeys, including symbols.
     preventExtensions(target) {
-      return Reflect.preventExtensions(response) && mirrorLockedResponse(target, response);
+      return Reflect.preventExtensions(response) && mirrorLockedResponse(target, view, response);
     },
     isExtensible(target) {
-      if (!Reflect.isExtensible(response) && Reflect.isExtensible(target)) mirrorLockedResponse(target, response);
+      if (!Reflect.isExtensible(response) && Reflect.isExtensible(target)) mirrorLockedResponse(target, view, response);
       return Reflect.isExtensible(target);
     },
     get(target, key) {
       // Read mirrored sealed fields on their original receiver. A writable
       // value can change through either reference after it was mirrored.
       const local = Reflect.getOwnPropertyDescriptor(target, key);
+      if (local && key === "clone") {
+        const descriptor = viewDescriptor(view, response, key);
+        if (descriptor && "value" in descriptor) return descriptor.value;
+      }
       return Reflect.get(local ? response : view, key);
     },
     has(target, key) {
@@ -2034,7 +2047,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       return Reflect.ownKeys(response);
     },
     getOwnPropertyDescriptor(target, key) {
-      const descriptor = Reflect.getOwnPropertyDescriptor(response, key);
+      const descriptor = viewDescriptor(view, response, key);
       if (!descriptor) {
         Reflect.deleteProperty(target, key);
         return;
@@ -2047,7 +2060,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     },
     defineProperty(target, key, descriptor) {
       if (!Reflect.defineProperty(response, key, descriptor)) return false;
-      const actual = Reflect.getOwnPropertyDescriptor(response, key)!;
+      const actual = viewDescriptor(view, response, key)!;
       return (actual.configurable && !Object.hasOwn(target, key)) || Reflect.defineProperty(target, key, actual);
     },
     deleteProperty(target, key) {
