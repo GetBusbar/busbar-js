@@ -3112,6 +3112,97 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     });
   }
 
+  for (const preventCancel of [false, true]) {
+    test(`pipeTo into a closed destination respects preventCancel=${preventCancel} on a live replacement`, async () => {
+      const cancellations = [];
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancellations.push("original"); },
+      })));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        cancel(reason) { cancellations.push(reason); },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream();
+      await dest.close();
+      let rejection;
+      await assert.rejects(data.pipeTo(dest, { preventCancel }), error => {
+        rejection = error;
+        return error instanceof TypeError;
+      });
+      assert.equal(data.locked, false);
+      if (preventCancel) {
+        assert.deepEqual(cancellations, []);
+        await data.cancel();
+      } else {
+        assert.equal(cancellations[0], rejection);
+      }
+      assert.equal(cancellations.length, 2);
+      assert.equal(cancellations[1], "original");
+    });
+  }
+
+  for (const state of ["closed", "errored"]) {
+    test(`pipeTo preserves native rejection and cleans up when the replacement is ${state} and the destination errored`, async () => {
+      const sourceError = new Error("source");
+      const destError = new Error("destination");
+      const source = () => new ReadableStream({
+        start(controller) {
+          if (state === "closed") controller.close();
+          else controller.error(sourceError);
+        },
+      });
+      const dest = new WritableStream();
+      await dest.abort(destError);
+      // When both sides have failed, use this runtime's native error precedence.
+      const expected = await source().pipeTo(dest).catch(error => error);
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(() => new Response(source()));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await assert.rejects(data.pipeTo(dest), error => error === expected);
+      assert.equal(cancelled, 1);
+    });
+  }
+
+  test("pipeTo keeps both locks continuously until destination close completes", async () => {
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response("last chunk"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const finishClose = deferred();
+    let closing = false;
+    const dest = new WritableStream({
+      close() { closing = true; return finishClose.promise; },
+    });
+    const pipe = data.pipeTo(dest);
+    // Check between promise reactions, including the turn just before close().
+    for (let i = 0; i < 100 && !closing && data.locked && dest.locked; i++) await Promise.resolve();
+    const locks = [data.locked, dest.locked];
+    const closeStarted = closing;
+    finishClose.resolve();
+    await pipe;
+    assert.deepEqual(locks, [true, true]);
+    assert.equal(closeStarted, true);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo preserves the final replacement chunk's write error", async () => {
+    const failure = new Error("last write failed");
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("last chunk"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({ write() { throw failure; } });
+    await assert.rejects(data.pipeTo(dest), error => error === failure);
+    assert.equal(cancelled, true);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
   test("pipeTo rejects throwing option getters without locking or disturbing the replacement", async () => {
     const client = clientFor(async () => new Response("original"));
     client.interceptors.response.use(() => new Response("replacement"));
