@@ -1,5 +1,5 @@
 import { isLosslessNumber, LosslessNumber, parse } from "lossless-json";
-import { jsonBodySerializer } from "@hey-api/client-fetch";
+import { createClient, createConfig, jsonBodySerializer } from "@hey-api/client-fetch";
 import type { Config, RequestResult } from "@hey-api/client-fetch";
 import { countFromDecimal } from "./runtime-counts.gen";
 import { normalizeHeaders } from "./runtime-headers.gen";
@@ -10,6 +10,9 @@ const _I64_MAX = "9223372036854775807";
 const _INTEGER_TOKEN = /^-?(0|[1-9]\d*)$/;
 const _URL_FIELDS = ["path", "query"] as const;
 const _standardBodySerializerSource = Function.prototype.toString.call(jsonBodySerializer.bodySerializer);
+const _defaultQuerySerializer = createConfig().querySerializer as (query: Record<string, unknown>) => string;
+const _standardQuerySerializerSource = Function.prototype.toString.call(_defaultQuerySerializer);
+const _buildUrl = createClient().buildUrl;
 
 export type ExactInteger = string;
 export interface ExactPlan {
@@ -608,6 +611,32 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   const result: Record<string, any> = {};
   for (const field of _URL_FIELDS)
     if (config[field]) result[field] = walk(config[field], operation[field], "url", "");
+  if (result.query && typeof result.query === "object") {
+    const serializer = config.querySerializer;
+    // CJS and ESM copies of the pinned client have distinct function identities.
+    const isStandardFn = serializer === undefined
+      || serializer === _defaultQuerySerializer
+      || (typeof serializer === "function" && Function.prototype.toString.call(serializer) === _standardQuerySerializerSource);
+    const isOptionsObject = typeof serializer === "object" && serializer !== null;
+    if (isStandardFn || isOptionsObject) {
+      const baseSerializer: (query: Record<string, unknown>) => string = isOptionsObject
+        ? (query) => {
+          const built = _buildUrl({ url: "/", query, querySerializer: serializer });
+          return built.startsWith("/?") ? built.slice(2) : "";
+        }
+        : (typeof serializer === "function" ? serializer : _defaultQuerySerializer);
+      result.querySerializer = (query: Record<string, unknown>) => {
+        if (!query || typeof query !== "object") return baseSerializer(query);
+        const encoded: Record<string, unknown> = Object.create(null);
+        for (const key of Object.keys(query)) {
+          const value = query[key];
+          if (value === undefined || value === null) continue;
+          encoded[encodeURIComponent(key)] = value;
+        }
+        return baseSerializer(encoded);
+      };
+    }
+  }
   if (result.path) {
     const isScalarPathValue = (candidate: unknown): boolean =>
       isLosslessNumber(candidate)
@@ -1128,7 +1157,8 @@ interface Dispatch {
   traverse(hooks: ResponseHook[]): void;
   defer(hooks: ResponseHook[]): void;
   owns(response: Response): boolean;
-  track(response: Response): void;
+  track(response: Response): Response;
+  observePipes(response: Response): ((replacement?: Response) => void) | undefined;
   select(response: Response): void;
   fail(): void;
   release(): void;
@@ -1215,22 +1245,26 @@ function trackingHook(hook: ResponseHook): ResponseHook {
   return function (this: unknown, response, request, options) {
     const dispatch = dispatchFor(response, request, options);
     if (!dispatch) return hook.call(this, response, request, options);
-    dispatch.track(response);
+    const input = dispatch.track(response);
+    const stop = dispatch.observePipes(response);
     const track = (replacement: Response) => {
+      stop?.(replacement);
+      // A pass-through hook should preserve the original response identity.
+      if (replacement === input) replacement = response;
       if (replacement) dispatch.track(replacement);
       return replacement;
     };
     const onError = (error: unknown) => {
+      stop?.();
       dispatch.fail();
       throw error;
     };
-    let result: Response | Promise<Response>;
     try {
-      result = hook.call(this, response, request, options);
+      const result = hook.call(this, input, request, options);
+      return result && "then" in result ? result.then(track, onError) : track(result);
     } catch (error) {
       return onError(error);
     }
-    return result && "then" in result ? result.then(track, onError) : track(result);
   };
 }
 
@@ -1653,6 +1687,152 @@ function acquireDispatcher(interceptors: ResponseInterceptors, getConfig?: Funct
   return state;
 }
 
+// Node exposes neither a pending close through writer.closed nor the buffered
+// backlog through a reader. Only recognize state owned by this stream.
+function nodeStreamState(stream: ReadableStream<any> | WritableStream<any>) {
+  const key = Object.getOwnPropertySymbols(stream).find(symbol => symbol.description === "kState");
+  if (!key) return;
+  const state = Object.getOwnPropertyDescriptor(stream, key)?.value;
+  const controller = state?.controller?.[key];
+  if (controller?.stream === stream) return { state, controller };
+}
+
+function destinationClosing(stream: WritableStream<any>) {
+  const native = nodeStreamState(stream)?.state;
+  return native?.closeQueuedOrInFlight === true || native?.closeRequest?.promise !== undefined ||
+    native?.inFlightCloseRequest?.promise !== undefined;
+}
+
+function readableNodeState(stream: ReadableStream<any>) {
+  const node = nodeStreamState(stream);
+  if (!node) return;
+  const bytes = typeof ReadableByteStreamController !== "undefined" &&
+    node.state.controller instanceof ReadableByteStreamController;
+  if (bytes || (typeof ReadableStreamDefaultController !== "undefined" &&
+      node.state.controller instanceof ReadableStreamDefaultController)) return { ...node, bytes };
+}
+
+// Node can create both tee branches without calling any method on the
+// original stream. Observe the native pipe only while such an interceptor
+// runs. Keep one wrapper across overlapping calls and leave native validation,
+// option getters, locking and backpressure to the original method.
+type NativePipeObserver = (input: ReadableStream) => ((output: ReadableStream) => void) | undefined;
+const nativePipeObservers = new Set<NativePipeObserver>();
+let restoreNativePipe: (() => void) | undefined;
+function observeNativePipes(observer: NativePipeObserver) {
+  if (!nativePipeObservers.size) {
+    const prototype = ReadableStream.prototype;
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, "pipeThrough");
+    if (!descriptor?.writable || typeof descriptor.value !== "function") return;
+    const wrapped = new Proxy(descriptor.value, {
+      apply(method, input, args) {
+        const pair = args[0];
+        let readable: ReadableStream, writable: WritableStream;
+        try {
+          readable = Reflect.get(TransformStream.prototype, "readable", pair);
+          writable = Reflect.get(TransformStream.prototype, "writable", pair);
+        } catch { return Reflect.apply(method, input, args); }
+        if (Reflect.get(WritableStream.prototype, "locked", writable)) return Reflect.apply(method, input, args);
+        // A byte pipe may pull synchronously, before pipeThrough returns.
+        const links = Array.from(nativePipeObservers, observe => {
+          // A foreign receiver must still get the native pipeThrough error.
+          try { return observe(input); } catch { return undefined; }
+        });
+        const output = Reflect.apply(method, input, args) as ReadableStream;
+        if (output === readable && Reflect.get(WritableStream.prototype, "locked", writable)) {
+          for (const link of links) link?.(output);
+        }
+        return output;
+      },
+    });
+    if (!Reflect.defineProperty(prototype, "pipeThrough", { ...descriptor, value: wrapped })) return;
+    restoreNativePipe = () => {
+      if (Object.getOwnPropertyDescriptor(prototype, "pipeThrough")?.value === wrapped) {
+        Reflect.defineProperty(prototype, "pipeThrough", descriptor);
+      }
+    };
+  }
+  nativePipeObservers.add(observer);
+  return () => {
+    if (nativePipeObservers.delete(observer) && !nativePipeObservers.size) {
+      restoreNativePipe?.();
+      restoreNativePipe = undefined;
+    }
+  };
+}
+
+// Register the read reaction before invoking a synchronous Node pull.
+// Otherwise a microtask scheduled by pull() can erase the rest of its
+// batch before the first fulfilled read reaches the pump.
+function readWithPendingPull(stream: ReadableStream<any>, reader: ReadableStreamDefaultReader<any>) {
+  const node = readableNodeState(stream);
+  if (!node) return reader.read();
+  const { controller, state } = node;
+  const pull = controller.pullAlgorithm;
+  if (controller.pulling || typeof pull !== "function") return reader.read();
+  const deferred = (...args: unknown[]) => Promise.resolve().then(() => {
+    if (state.state === "readable" && !controller.closeRequested) return pull.apply(controller, args);
+  });
+  controller.pullAlgorithm = deferred;
+  try {
+    return reader.read();
+  } finally {
+    if (controller.pullAlgorithm === deferred) controller.pullAlgorithm = pull;
+  }
+}
+
+// A default reader dequeues buffered chunks synchronously, but its promise
+// exposes the value only in a later microtask. A same-turn controller.error()
+// can discard the rest of the queue in between. On Node, recognize its array
+// and ring-buffer queues so we can submit each already-buffered value to the
+// writer in the same turn. Only reader.read() ever advances the queue.
+function createBufferedDrain(
+  stream: ReadableStream<any>, reader: ReadableStreamDefaultReader<any>,
+  sourceFailed: (reason: unknown) => void,
+) {
+  const node = readableNodeState(stream);
+  if (!node) return;
+  const { state, controller, bytes } = node;
+  return (write: (chunk: any, moreBuffered: boolean) => boolean) => {
+    const queue = controller.queue;
+    if (state.state !== "readable" || !queue?.length) return;
+    // Byte controllers store buffer slices, not default-controller pairs.
+    const peekBytes = () => {
+      const entry = Array.isArray(queue) ? queue[0] : queue.peek();
+      return new Uint8Array(entry.buffer, entry.byteOffset, entry.byteLength);
+    };
+    const peek = bytes ? (Array.isArray(queue) || typeof queue.peek === "function" ? peekBytes : undefined)
+      : Array.isArray(queue) && Object.hasOwn(queue[0], "value")
+      ? () => queue[0].value
+      : typeof queue.peekPairValue === "function" ? () => queue.peekPairValue() : undefined;
+    if (!peek) return;
+    // Let Node recheck demand after the batch using its normal pull reaction.
+    // A read must free capacity before size()/write(), but a synchronous pull
+    // could otherwise error the source and discard the rest of the queue.
+    const pull = controller.pullAlgorithm;
+    const deferPull = () => {
+      controller.pullAgain = true;
+      return Promise.resolve();
+    };
+    if (!controller.closeRequested && !controller.pulling && controller.highWaterMark > 0 &&
+        typeof pull === "function") controller.pullAlgorithm = deferPull;
+    try {
+      // Snapshot each batch, including a backlog supplied by a later pull.
+      // Only chunks added during the drain are synchronous refills.
+      let backlog = queue.length;
+      while (state.state === "readable" && controller.queue === queue && queue.length) {
+        const chunk = peek();
+        void reader.read().catch(sourceFailed);
+        if (!write(chunk, --backlog > 0)) break;
+      }
+    } finally {
+      // Closing or erroring the stream clears its algorithms.
+      if (controller.pullAlgorithm === deferPull) controller.pullAlgorithm = pull;
+    }
+    return true;
+  };
+}
+
 export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   client: C, call: (client: C, transport: TransportOptions) => RequestResult<T, unknown, false>,
   operation: ExactOperation, hooks: Record<string, any>, fetcher: Fetcher, operationKey: string,
@@ -1671,9 +1851,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   let selectedResponse: Response | undefined;
   const observedResponses = new Set<Response>();
   const fetchedResponses = new Set<Response>();
-  const cloneSources = new WeakMap<ReadableStream<Uint8Array>, Response>();
-  const initialBodies = new WeakMap<Response, ReadableStream<Uint8Array> | null>();
-  const unhookableResponses = new WeakSet<Response>();
+  const cloneSources = new WeakMap<ReadableStream<unknown>, Response>();
+  const nativeLinks = new WeakMap<ReadableStream, { body: ReadableStream; confirmed: boolean; selected: boolean }>();
+  const nativeCloneBodies = new WeakMap<Response, ReadableStream<Uint8Array>>();
   const hookedResponses = new WeakSet<Response>();
   const installedAdapters = new Map<Response, ReturnType<typeof installErrorAdapter>>();
   const decodedByAdapter = new WeakSet<Response>();
@@ -1693,42 +1873,649 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     installedAdapters.set(response, adapter);
     return adapter.response;
   };
+  const origGetReaders = new WeakMap<ReadableStream<any>, () => ReadableStreamDefaultReader<any>>();
+  const nativeBodies = new WeakMap<ReadableStream<any>, ReadableStream<any>>();
+  const isStreamTerminated = (s: ReadableStream<any>): boolean => {
+    if (s.locked) {
+      // Node's native body consumers can keep their reader locked even after
+      // EOF (e.g. JSON parsing failed). A live reader still owns its branch.
+      const state = nodeStreamState(nativeBodies.get(s) ?? s)?.state.state;
+      return state === "closed" || state === "errored";
+    }
+    const getReader = origGetReaders.get(s) ?? s.getReader.bind(s);
+    let reader: ReadableStreamDefaultReader<any>;
+    try {
+      reader = getReader();
+    } catch {
+      return false;
+    }
+    // Per WHATWG Streams ReadableStreamReaderGenericRelease, releaseLock() rejects the
+    // existing closed promise in place when the stream is still "readable", and replaces it
+    // with a new promise when the stream is already "closed" or "errored".
+    const prevClosed = reader.closed;
+    prevClosed?.catch?.(() => {});
+    try { reader.releaseLock(); } catch {}
+    const nextClosed = reader.closed;
+    nextClosed?.catch?.(() => {});
+    return Boolean(prevClosed && nextClosed !== prevClosed);
+  };
+  // A locked tee sibling must be retried on unlock even when there is no
+  // replacement wrapper whose completion would trigger deferred cleanup.
+  const pendingDiscarded = new Set<Response>();
+  const watchedReaders = new WeakSet<ReadableStreamReader<Uint8Array>>();
   const cancelDiscardedBody = (response: Response) => {
     const body = response.body;
-    if (body && !body.locked) {
-      // A cloned response can defer cancellation until its other branch finishes.
+    if (body?.locked) {
+      pendingDiscarded.add(response);
+      // A frozen native clone can swap in a branch and lock it before we
+      // see it. Node rejects the active reader's closed promise on release.
+      const reader = nativeCloneBodies.has(response) && readableNodeState(body)?.state.reader;
+      if (reader && !watchedReaders.has(reader)) {
+        watchedReaders.add(reader);
+        void reader.closed.catch(() => {
+          if (pendingDiscarded.has(response)) cancelDiscardedBody(response);
+        });
+      }
+      return;
+    }
+    pendingDiscarded.delete(response);
+    if (body) {
+      // A tee's cancellation can wait for its other branch.
       void body.cancel().catch(() => {});
     }
   };
-  let deferredCancelAttached = false;
+  const cancelPendingDiscarded = () => {
+    for (const response of pendingDiscarded) cancelDiscardedBody(response);
+  };
+  const canHook = (target: object, key: PropertyKey) =>
+    Object.isExtensible(target) && Object.getOwnPropertyDescriptor(target, key)?.configurable !== false;
+  const streamMethods = ["getReader", "cancel", "tee", "pipeTo", "pipeThrough", "values", Symbol.asyncIterator];
+  const canHookStream = (stream: ReadableStream<any>) => streamMethods.every(key => canHook(stream, key));
+  const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
+    if (!canHook(target, key)) return;
+    Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
+  };
+  const isDictionary = (value: unknown) =>
+    value == null || typeof value === "object" || typeof value === "function";
+  const pipeOptions = (opts?: StreamPipeOptions) => {
+    const { preventAbort, preventCancel, preventClose, signal } = opts ?? {};
+    return { preventAbort, preventCancel, preventClose, signal };
+  };
+  // Node accepts signals from outside this realm. Let native streams report
+  // malformed options without bypassing tracking based on prototype identity.
+  const invalidPipeSignal = (signal?: AbortSignal) => signal !== undefined &&
+    (signal === null || typeof signal !== "object" || !("aborted" in signal) ||
+      (typeof signal.addEventListener !== "function" && !signal.aborted));
+  // The native locked getters check internal slots across realms without
+  // acquiring a lock. Leave malformed pairs to native pipeThrough validation.
+  const streamLocked = (prototype: object, stream: unknown): boolean | undefined => {
+    try { return Reflect.get(prototype, "locked", stream); }
+    catch { return undefined; }
+  };
+  // A pipe pair may supply an unrelated readable that lazily consumes the
+  // original response. Only propagate clone ancestry through a matched pair.
+  const isTransformPair = (pair: ReadableWritablePair, readable: ReadableStream, writable: WritableStream) => {
+    if (typeof TransformStream === "undefined") return false;
+    try {
+      return Reflect.get(TransformStream.prototype, "readable", pair) === readable &&
+        Reflect.get(TransformStream.prototype, "writable", pair) === writable;
+    } catch { return false; }
+  };
+  // Use the same pipe promise for pipeTo and pipeThrough. The returned readable
+  // can be entirely independent of the writable and says nothing about its completion.
+  const hookPipes = (stream: ReadableStream<any>, pipeTo: ReadableStream["pipeTo"]) => {
+    const origPipeThrough = stream.pipeThrough.bind(stream);
+    defineSafe(stream, "pipeTo", pipeTo);
+    defineSafe(stream, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
+      const [transform, opts] = args;
+      if (transform == null || !isDictionary(transform) || !isDictionary(opts)) return origPipeThrough(...args);
+      const { readable } = transform;
+      if (streamLocked(ReadableStream.prototype, readable) === undefined) {
+        // Native validation stops here, before consulting transform.writable.
+        return origPipeThrough({ readable, get writable() { return transform.writable; } }, opts);
+      }
+      const { writable } = transform;
+      if (streamLocked(WritableStream.prototype, writable) === undefined) {
+        return origPipeThrough({ readable, writable }, opts);
+      }
+      // Option getters can acquire either lock. Validate after conversion and
+      // pass only the snapshot to native pipeThrough for synchronous errors.
+      const options = pipeOptions(opts);
+      if (stream.locked || streamLocked(WritableStream.prototype, writable) || invalidPipeSignal(options.signal)) {
+        return origPipeThrough({ readable, writable }, options);
+      }
+      void pipeTo(writable, options).catch(() => {});
+      const source = cloneSources.get(stream);
+      const link = nativeLinks.get(stream);
+      if ((source || link) && isTransformPair(transform, readable, writable)) {
+        if (source) cloneSources.set(readable, source);
+        if (link) nativeLinks.set(readable, link);
+        hookWatchedStream(readable);
+      }
+      return readable;
+    });
+  };
+  const watchBodyUnlock = (branch: ReadableStream<unknown>) => {
+    if (origGetReaders.has(branch)) return;
+    const notifyUnlock = () => {
+      if (!branch.locked) cancelPendingDiscarded();
+    };
+    // An interceptor may start piping before it returns a replacement.
+    const origPipeTo = branch.pipeTo.bind(branch);
+    hookPipes(branch, (...args) => {
+      const promise = origPipeTo(...args);
+      void promise.then(notifyUnlock, notifyUnlock);
+      return promise;
+    });
+    const origGetReader = branch.getReader.bind(branch);
+    origGetReaders.set(branch, origGetReader);
+    defineSafe(branch, "getReader", (...args: any[]) => {
+      const reader = (origGetReader as any)(...args);
+      const release = reader.releaseLock.bind(reader);
+      reader.releaseLock = () => {
+        const result = release();
+        notifyUnlock();
+        return result;
+      };
+      return reader;
+    });
+    const b = branch as any;
+    const origAsyncIter = typeof b[Symbol.asyncIterator] === "function" ? b[Symbol.asyncIterator].bind(branch) : undefined;
+    const origValues = typeof b.values === "function" ? b.values.bind(branch) : undefined;
+    const wrapWatchedIter = (iter: any) => {
+      for (const method of ["next", "return", "throw"]) {
+        if (typeof iter[method] !== "function") continue;
+        const original = iter[method].bind(iter);
+        iter[method] = (...args: any[]) => {
+          const promise = original(...args);
+          void Promise.resolve(promise).then(notifyUnlock, notifyUnlock);
+          return promise;
+        };
+      }
+      return iter;
+    };
+    if (origValues) defineSafe(branch, "values", (...args: any[]) => wrapWatchedIter(origValues(...args)));
+    if (origAsyncIter) defineSafe(branch, Symbol.asyncIterator, (...args: any[]) => wrapWatchedIter(origAsyncIter(...args)));
+  };
+  const hookedWatchedStreams = new WeakSet<ReadableStream<unknown>>();
+  const hookWatchedStream = (branch: ReadableStream<unknown>) => {
+    if (hookedWatchedStreams.has(branch)) return;
+    hookedWatchedStreams.add(branch);
+    watchBodyUnlock(branch);
+    const origTee = branch.tee.bind(branch);
+    defineSafe(branch, "tee", () => {
+      const [a, b] = origTee();
+      const source = cloneSources.get(branch);
+      if (source) {
+        cloneSources.set(a, source);
+        cloneSources.set(b, source);
+      }
+      hookWatchedStream(a);
+      hookWatchedStream(b);
+      return [a, b];
+    });
+  };
+  // Install hooks on a separate object when a method cannot be replaced. All
+  // native methods and accessors still run on their original receiver, so a
+  // BYOB reader, its closed promise and the Response share the same queue.
+  const trackingView = <T extends object>(original: T): T => {
+    const methods = new WeakMap<Function, Function>();
+    return new Proxy(Object.create(original) as T, {
+      get(view, key) {
+        if (Object.hasOwn(view, key)) return Reflect.get(view, key);
+        const value = Reflect.get(original, key, original);
+        if (typeof value !== "function" || key === "constructor") return value;
+        let bound = methods.get(value);
+        if (!bound) {
+          bound = value.bind(original) as Function;
+          methods.set(value, bound);
+        }
+        return bound;
+      },
+    });
+  };
+  const interceptorViews = new WeakMap<Response, Response>();
+  const interceptorResponse = (response: Response) => interceptorViews.get(response) ?? response;
+  // Private hooks go directly on the view. Interceptor writes must also
+  // reach the original, which is returned when a hook passes its input on.
+  const viewDescriptor = (view: Response, response: Response, key: PropertyKey) => {
+    const descriptor = Reflect.getOwnPropertyDescriptor(response, key);
+    // A frozen data property pins the proxy's get result to its mirrored value.
+    // Mirror the tracked clone so the native method runs on the real Response.
+    if (key === "clone" && descriptor && descriptor.value === Response.prototype.clone) {
+      descriptor.value = view.clone;
+    }
+    return descriptor;
+  };
+  const mirrorLockedResponse = (target: Response, view: Response, response: Response) => {
+    for (const key of Reflect.ownKeys(response)) {
+      if (!Reflect.defineProperty(target, key, viewDescriptor(view, response, key)!)) return false;
+    }
+    return Reflect.preventExtensions(target);
+  };
+  const forwardMutations = (view: Response, response: Response) => new Proxy(Object.create(view) as Response, {
+    // Keep the private body and clone hooks inherited. A locked target must
+    // have exactly the own keys reported by ownKeys, including symbols.
+    preventExtensions(target) {
+      return Reflect.preventExtensions(response) && mirrorLockedResponse(target, view, response);
+    },
+    isExtensible(target) {
+      if (!Reflect.isExtensible(response) && Reflect.isExtensible(target)) mirrorLockedResponse(target, view, response);
+      return Reflect.isExtensible(target);
+    },
+    get(target, key) {
+      // Read mirrored sealed fields on their original receiver. A writable
+      // value can change through either reference after it was mirrored.
+      const local = Reflect.getOwnPropertyDescriptor(target, key);
+      if (local && key === "clone") {
+        const descriptor = viewDescriptor(view, response, key);
+        if (descriptor && "value" in descriptor) return descriptor.value;
+      }
+      return Reflect.get(local ? response : view, key);
+    },
+    has(target, key) {
+      if (!Object.hasOwn(response, key)) Reflect.deleteProperty(target, key);
+      return Reflect.has(response, key);
+    },
+    ownKeys(target) {
+      // A configurable field may have been deleted via the original reference.
+      for (const key of Reflect.ownKeys(target)) {
+        if (!Object.hasOwn(response, key)) Reflect.deleteProperty(target, key);
+      }
+      return Reflect.ownKeys(response);
+    },
+    getOwnPropertyDescriptor(target, key) {
+      const descriptor = viewDescriptor(view, response, key);
+      if (!descriptor) {
+        Reflect.deleteProperty(target, key);
+        return;
+      }
+      if (!descriptor.configurable || Object.hasOwn(target, key)) Reflect.defineProperty(target, key, descriptor);
+      return descriptor;
+    },
+    set(_target, key, value) {
+      return Reflect.set(response, key, value);
+    },
+    defineProperty(target, key, descriptor) {
+      if (!Reflect.defineProperty(response, key, descriptor)) return false;
+      const actual = viewDescriptor(view, response, key)!;
+      return (actual.configurable && !Object.hasOwn(target, key)) || Reflect.defineProperty(target, key, actual);
+    },
+    deleteProperty(target, key) {
+      return Reflect.deleteProperty(response, key) && Reflect.deleteProperty(target, key);
+    },
+  });
+  const trackingResponse = (response: Response, body: ReadableStream<Uint8Array>) => {
+    const stream = trackingView(body);
+    nativeBodies.set(stream, body);
+    const replacement = trackingView(response);
+    // clone() replaces the native body. Expose its new branch for tracking.
+    Object.defineProperty(replacement, "body", {
+      configurable: true, get: () => response.body === body ? stream : response.body,
+    });
+    return replacement;
+  };
   const attachDeferredCancel = (selected: Response, stream: ReadableStream<Uint8Array>, discarded: Response[]) => {
     let remaining = 1;
     let done = false;
+    for (const response of discarded) {
+      const body = interceptorResponse(response).body;
+      if (body) hookWatchedStream(body);
+    }
+    const retryCancelPending = () => {
+      if (!done || pendingDiscarded.size === 0) return;
+      cancelPendingDiscarded();
+      if (pendingDiscarded.size > 0) {
+        queueMicrotask(() => { if (done && pendingDiscarded.size > 0) cancelPendingDiscarded(); });
+      }
+    };
     const finishOne = () => {
       if (done) return;
       if (--remaining > 0) return;
       done = true;
-      for (const response of discarded) cancelDiscardedBody(response);
-    };
-    const defineSafe = (target: object, key: PropertyKey, value: unknown) => {
-      if (!Object.isExtensible(target)) return;
-      const desc = Object.getOwnPropertyDescriptor(target, key);
-      if (desc && !desc.configurable) return;
-      Reflect.defineProperty(target, key, { configurable: true, writable: true, value });
+      for (const response of discarded) pendingDiscarded.add(response);
+      retryCancelPending();
     };
     const hookBranch = (res: Response | undefined, target: ReadableStream<any> | null) => {
       let branchDone = false;
-      const finish = () => {
-        if (branchDone) return;
-        branchDone = true;
-        finishOne();
+      let currentStream = target;
+      const finish = (settlePromise?: Promise<unknown>) => {
+        if (!branchDone) {
+          branchDone = true;
+          finishOne();
+        } else if (done && pendingDiscarded.size > 0) {
+          cancelPendingDiscarded();
+        }
+        if (settlePromise) {
+          void Promise.resolve(settlePromise).then(retryCancelPending, retryCancelPending);
+        }
+      };
+      const hookStream = (s: ReadableStream<any>, onFinish: (settlePromise?: Promise<unknown>) => void) => {
+        const origCancel = s.cancel.bind(s);
+        const origGetReader = s.getReader.bind(s);
+        const origPipeTo = s.pipeTo.bind(s);
+        const origTee = s.tee.bind(s);
+        origGetReaders.set(s, origGetReader);
+        const t = s as any;
+        const origAsyncIter = typeof t[Symbol.asyncIterator] === "function" ? t[Symbol.asyncIterator].bind(s) : undefined;
+        const origValues = typeof t.values === "function" ? t.values.bind(s) : undefined;
+        const wrapIter = (iter: any, preventCancel = false) => {
+          const next = iter.next.bind(iter);
+          const ret = iter.return?.bind(iter);
+          const thr = iter.throw?.bind(iter);
+          let iterDone = false;
+          let pendingNext = 0;
+          let cancelPending = false;
+          let cancelSettlePromise: Promise<unknown> | undefined;
+          const finishFromCancel = () => {
+            if (!cancelPending) return;
+            cancelPending = false;
+            onFinish(cancelSettlePromise);
+          };
+          iter.next = (...args: any[]) => {
+            if (iterDone) return next(...args);
+            pendingNext++;
+            return next(...args).then(
+              (res: any) => {
+                pendingNext--;
+                if (res?.done) {
+                  iterDone = true;
+                  cancelPending = false;
+                  onFinish();
+                } else if (cancelPending && pendingNext === 0) {
+                  finishFromCancel();
+                }
+                return res;
+              },
+              (err: any) => {
+                pendingNext--;
+                iterDone = true;
+                if (cancelPending && pendingNext === 0) {
+                  finishFromCancel();
+                } else if (isStreamTerminated(s)) {
+                  onFinish();
+                }
+                throw err;
+              },
+            );
+          };
+          const handleTerminate = (fn: (...a: any[]) => any, args: any[]) => {
+            if (iterDone || preventCancel) {
+              iterDone = true;
+              const promise = fn(...args);
+              if (preventCancel) {
+                void Promise.resolve(promise).then(
+                  () => { if (isStreamTerminated(s)) onFinish(); },
+                  () => { if (isStreamTerminated(s)) onFinish(); },
+                );
+              }
+              return promise;
+            }
+            iterDone = true;
+            const promise = fn(...args);
+            if (pendingNext === 0) {
+              onFinish(promise);
+            } else {
+              cancelPending = true;
+              cancelSettlePromise = promise;
+              void Promise.resolve(promise).then(
+                () => { if (cancelPending) finishFromCancel(); },
+                () => { if (cancelPending) finishFromCancel(); },
+              );
+            }
+            return promise;
+          };
+          if (ret) iter.return = (...args: any[]) => handleTerminate(ret, args);
+          if (thr) iter.throw = (...args: any[]) => handleTerminate(thr, args);
+          return iter;
+        };
+        defineSafe(s, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => {
+          const wasLocked = s.locked;
+          const promise = origCancel(...args);
+          // Cancel synchronously closes an unlocked stream; trigger deferred cleanup immediately
+          // so wrappers forwarding cancel() to a cloned sibling do not deadlock waiting on it,
+          // and retry once the cancel promise settles in case a reader releases asynchronously.
+          if (!wasLocked) onFinish(promise);
+          return promise;
+        });
+        const getTrackedReader = (...args: any[]) => {
+          const reader: any = (origGetReader as any)(...args);
+          const origReaderCancel = reader.cancel.bind(reader);
+          const origReleaseLock = typeof reader.releaseLock === "function" ? reader.releaseLock.bind(reader) : undefined;
+          let released = false;
+          if (origReleaseLock) {
+            reader.releaseLock = () => {
+              const prevClosed = reader.closed;
+              released = true;
+              const ret = origReleaseLock();
+              if (prevClosed && reader.closed !== prevClosed) onFinish();
+              return ret;
+            };
+          }
+          // Native readers already signal completion through closed. Keep
+          // their read promise intact so the pump resumes before a queued
+          // controller.error() can discard the rest of the batch.
+          if (reader.closed && typeof reader.closed.then === "function") {
+            reader.closed.then(
+              () => { if (!released) onFinish(); },
+              () => { if (!released) onFinish(); },
+            );
+          } else {
+            const origRead = reader.read.bind(reader);
+            reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
+              (res: any) => { if (res?.done) onFinish(); return res; },
+              (err: any) => { if (!released) onFinish(); throw err; },
+            );
+          }
+          reader.cancel = (...cArgs: any[]) => {
+            const wasReleased = released;
+            const promise = origReaderCancel(...cArgs);
+            if (!wasReleased) onFinish(promise);
+            return promise;
+          };
+          return reader;
+        };
+        defineSafe(s, "getReader", getTrackedReader);
+        hookPipes(s, async (dest, opts) => {
+          if (streamLocked(WritableStream.prototype, dest) === undefined || !isDictionary(opts)) {
+            return origPipeTo(dest, opts);
+          }
+          const options = pipeOptions(opts);
+          if (s.locked) return origPipeTo(dest, options);
+          if (streamLocked(WritableStream.prototype, dest) !== false || invalidPipeSignal(options.signal)) {
+            // Leave invalid or locked destinations to the native pipe.
+            try {
+              await origPipeTo(dest, options);
+            } finally {
+              if (isStreamTerminated(s)) onFinish();
+            }
+            return;
+          }
+          if (isStreamTerminated(s)) {
+            // Let native pipeTo decide which error wins when both sides have
+            // finished. It can release both locks before returning the promise.
+            const pipe = origPipeTo(dest, options);
+            onFinish(pipe);
+            return pipe;
+          }
+
+          // Disturb the real body without consuming a chunk, even if backpressure
+          // or an aborted signal prevents the first pull. Zero capacity prevents
+          // reads, and the queued close with preventCancel releases the lock
+          // synchronously. Ignore only this private pipe's expected rejection.
+          const marker = new WritableStream({}, { highWaterMark: 0 });
+          void marker.close();
+          const body = nativeBodies.get(s) ?? s;
+          void ReadableStream.prototype.pipeTo.call(body, marker, { preventCancel: true }).catch(() => {});
+
+          let reader: ReadableStreamDefaultReader<any> = getTrackedReader();
+          const writer = WritableStream.prototype.getWriter.call(dest);
+          const { signal, preventAbort, preventCancel, preventClose } = options;
+          type End = { kind: "close" | "source" | "destination" | "abort"; reason?: unknown };
+          let stopped = false;
+          let reading = false;
+          let lastWrite: Promise<void> | undefined;
+          let stop!: (end: End) => void;
+          const finished = new Promise<End>(resolve => {
+            stop = end => {
+              if (stopped) return;
+              stopped = true;
+              resolve(end);
+            };
+          });
+          const sourceFailed = (reason: unknown) => stop({ kind: "source", reason });
+          const destinationFailed = (reason: unknown) => stop({ kind: "destination", reason });
+          void reader.closed.then(() => stop({ kind: "close" }), sourceFailed);
+          const destinationClosed = () => destinationFailed(new TypeError("Destination WritableStream is closed"));
+          void writer.closed.then(destinationClosed, destinationFailed);
+          const abort = () => {
+            if (stopped) return;
+            stop({ kind: "abort", reason: signal!.reason });
+            if (reading) {
+              // Withdraw only a pending read. A fulfilled read must still be
+              // written before shutdown. Hold both locks throughout cleanup.
+              reader.releaseLock();
+              reader = getTrackedReader();
+            }
+          };
+          let watched = signal;
+          try {
+            // A queued close rejects all writes but can leave desiredSize
+            // positive and writer.closed pending until the source cancels.
+            if (signal?.aborted) abort();
+            else if (destinationClosing(dest)) destinationClosed();
+            else if (signal) {
+              // A dependent signal also observes abort when another listener
+              // stops propagation on the caller's signal.
+              try { watched = AbortSignal.any([signal]); }
+              catch { /* Older runtimes and native-compatible foreign signals. */ }
+              watched!.addEventListener("abort", abort, { once: true });
+            }
+            const pump = async () => {
+              const drainBuffered = createBufferedDrain(body, reader, sourceFailed);
+              // Both size() and write() can refill indefinitely, even with
+              // positive sizes. Finish a buffered batch while capacity lasts,
+              // but only a task boundary can renew the allowance.
+              const refillLimit = 64;
+              let budget = refillLimit;
+              const controller = readableNodeState(body)?.controller;
+              let previousDepth = controller?.queue?.length ?? 0;
+              const write = (chunk: any, moreBuffered = false) => {
+                // A shrinking queue is already buffered work. Only charge
+                // replenished demand, including refills across writer.ready.
+                const depth = controller?.queue?.length ?? 0;
+                if (depth >= previousDepth && !controller?.closeRequested) budget--;
+                previousDepth = depth;
+                lastWrite = writer.write(chunk);
+                void lastWrite.catch(destinationFailed);
+                const remaining = writer.desiredSize;
+                return (moreBuffered || budget > 0) && !stopped && (remaining ?? 0) > 0;
+              };
+              while (!stopped) {
+                if (budget <= 0) {
+                  // Only a task boundary gives timer-based aborts a chance to run.
+                  await new Promise<void>(resolve => setTimeout(resolve, 0));
+                  budget = refillLimit;
+                  continue;
+                }
+                // desiredSize is in strategy units. Only the real write can
+                // tell us whether there is room for another read.
+                if ((writer.desiredSize ?? 0) <= 0) {
+                  await writer.ready;
+                  if (stopped || (writer.desiredSize ?? 0) <= 0) return;
+                }
+                if (drainBuffered?.(write)) {
+                  if (budget > 0) await Promise.resolve();
+                  continue;
+                }
+                let step;
+                reading = true;
+                try {
+                  step = await readWithPendingPull(body, reader);
+                } catch (reason) {
+                  sourceFailed(reason);
+                  return;
+                } finally {
+                  reading = false;
+                }
+                if (step.done) return;
+                // A pending read owns the first chunk of this pull. Submit
+                // the rest before a task yield can let a source error erase it.
+                const buffered = (controller?.queue?.length ?? 0) > 0;
+                if (write(step.value, buffered) && buffered) drainBuffered?.(write);
+              }
+            };
+            const pumping = pump().catch(destinationFailed);
+            const { kind, reason } = await finished;
+            // A close/error can precede delivery of the final fulfilled read.
+            // Destination failure instead cancels or releases a pending read.
+            if (reading && kind !== "destination") await pumping;
+            // An abort only cancels a still-readable source. Cancelling an
+            // errored reader would replace the abort reason with its error.
+            const cancelSource = () => {
+              if (preventCancel) return;
+              if (kind === "abort" && nodeStreamState(body)?.state.state === "errored") return;
+              return reader.cancel(reason);
+            };
+            // Cancel promptly on an abort even if a sink write is stalled
+            // waiting for that cancellation. Let accepted writes finish
+            // before aborting the writer.
+            if (kind === "abort" && lastWrite) {
+              const cancel = cancelSource();
+              const shutdown = lastWrite.then(() => preventAbort ? undefined : writer.abort(reason));
+              // Keep the writer locked even if cancellation fails first.
+              try {
+                await Promise.all([cancel, shutdown]);
+              } finally {
+                await shutdown.catch(() => {});
+              }
+              throw reason;
+            }
+            if (kind !== "destination" && lastWrite) await lastWrite;
+            if (kind === "close") {
+              if (!preventClose) await writer.close();
+              return;
+            }
+            const actions = [];
+            if (kind !== "destination" && !preventAbort) actions.push(writer.abort(reason));
+            if (kind !== "source") actions.push(cancelSource());
+            await Promise.all(actions);
+            throw reason;
+          } finally {
+            stopped = true;
+            watched?.removeEventListener?.("abort", abort);
+            reader.releaseLock();
+            writer.releaseLock();
+          }
+        });
+        defineSafe(s, "tee", () => {
+          const [a, b] = origTee();
+          remaining += 2;
+          hookBranch(undefined, a);
+          hookBranch(undefined, b);
+          onFinish();
+          return [a, b];
+        });
+        const trackedIterator = (create: (...args: any[]) => any) => (opts?: { preventCancel?: boolean }) => {
+          if (!isDictionary(opts)) return create(opts);
+          const preventCancel = Boolean(opts?.preventCancel);
+          return wrapIter(create({ preventCancel }), preventCancel);
+        };
+        if (origValues) defineSafe(s, "values", trackedIterator(origValues));
+        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, trackedIterator(origAsyncIter));
       };
       if (res) {
         const r = res as any;
         for (const method of ["text", "json", "arrayBuffer", "bytes", "blob", "formData"] as const) {
           if (typeof r[method] === "function") {
             const orig = r[method].bind(res);
-            defineSafe(res, method, (...args: any[]) => Promise.resolve(orig(...args)).finally(finish));
+            defineSafe(res, method, (...args: any[]) => Promise.resolve(orig(...args)).then(
+              (value) => { finish(); return value; },
+              (err) => {
+                if (!currentStream || isStreamTerminated(currentStream)) finish();
+                throw err;
+              },
+            ));
           }
         }
         if (typeof res.clone === "function") {
@@ -1737,76 +2524,108 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
             const cloned = origClone();
             remaining++;
             hookBranch(cloned, cloned.body);
+            if (res.body && res.body !== currentStream) {
+              currentStream = res.body;
+              hookStream(res.body, finish);
+            }
             return cloned;
           });
         }
       }
-      const hookStream = (s: ReadableStream<any>) => {
-        const origCancel = s.cancel.bind(s);
-        const origGetReader = s.getReader.bind(s);
-        const origPipeTo = s.pipeTo.bind(s);
-        const origPipeThrough = s.pipeThrough.bind(s);
-        const origTee = s.tee.bind(s);
-        const t = s as any;
-        const origAsyncIter = typeof t[Symbol.asyncIterator] === "function" ? t[Symbol.asyncIterator].bind(s) : undefined;
-        const origValues = typeof t.values === "function" ? t.values.bind(s) : undefined;
-        const wrapIter = (iter: any, preventCancel = false) => {
-          const next = iter.next.bind(iter);
-          const ret = iter.return?.bind(iter);
-          const thr = iter.throw?.bind(iter);
-          iter.next = (...args: any[]) => next(...args).then(
-            (res: any) => { if (res?.done) finish(); return res; },
-            (err: any) => { finish(); throw err; },
-          );
-          if (ret) iter.return = (...args: any[]) => preventCancel ? ret(...args) : ret(...args).finally(finish);
-          if (thr) iter.throw = (...args: any[]) => preventCancel ? thr(...args) : thr(...args).finally(finish);
-          return iter;
-        };
-        defineSafe(s, "cancel", (...args: Parameters<ReadableStream["cancel"]>) => origCancel(...args).finally(finish));
-        defineSafe(s, "getReader", (...args: any[]) => {
-          const reader: any = (origGetReader as any)(...args);
-          const origRead = reader.read.bind(reader);
-          const origReaderCancel = reader.cancel.bind(reader);
-          reader.read = (...rArgs: any[]) => origRead(...rArgs).then(
-            (res: any) => { if (res?.done) finish(); return res; },
-            (err: any) => { finish(); throw err; },
-          );
-          reader.cancel = (...cArgs: any[]) => origReaderCancel(...cArgs).finally(finish);
-          return reader;
-        });
-        defineSafe(s, "pipeTo", (...args: Parameters<ReadableStream["pipeTo"]>) => origPipeTo(...args).finally(finish));
-        defineSafe(s, "pipeThrough", (...args: Parameters<ReadableStream["pipeThrough"]>) => {
-          const next = origPipeThrough(...args);
-          hookStream(next);
-          return next;
-        });
-        defineSafe(s, "tee", () => {
-          const [a, b] = origTee();
-          remaining += 2;
-          hookBranch(undefined, a);
-          hookBranch(undefined, b);
-          finish();
-          return [a, b];
-        });
-        if (origValues) defineSafe(s, "values", (...args: any[]) => wrapIter(origValues(...args), Boolean(args[0]?.preventCancel)));
-        if (origAsyncIter) defineSafe(s, Symbol.asyncIterator, (...args: any[]) => wrapIter(origAsyncIter(...args)));
-      };
-      if (target) hookStream(target);
+      if (target) hookStream(target, finish);
       else finish();
     };
     hookBranch(selected, stream);
   };
+  // Newer Node versions bypass the public tee() method in Response.clone().
+  // Default tee branches share a pull algorithm. Byte branches have separate
+  // pulls, so wait for the selected branch to read the locked source itself.
+  // A body swap alone is insufficient: a lazy wrapper can still need it.
+  const nativeSibling = (response: Response, body: ReadableStream<Uint8Array>,
+    selected: ReadableStream, onRead?: () => void) => {
+    const original = nativeCloneBodies.get(response);
+    if (!original || original === body || !original.locked) return false;
+    const left = readableNodeState(body);
+    const right = readableNodeState(selected);
+    if (!left || !right || left.bytes !== right.bytes) return false;
+    const pull = right.controller.pullAlgorithm;
+    if (typeof pull !== "function") return false;
+    if (!left.bytes) return left.controller.pullAlgorithm === pull;
+    const source = readableNodeState(original);
+    // Sampling a byte clone disturbs it permanently. Its next pull can
+    // still prove that it reads from the same locked source.
+    if (onRead && source) {
+      right.controller.pullAlgorithm = (...args: unknown[]) => {
+        right.controller.pullAlgorithm = pull;
+        // Either branch may have already disturbed the source. Detect
+        // a dequeue or new demand on that source directly.
+        const { disturbed } = source.state;
+        const { queueTotalSize, pulling, pullAgain } = source.controller;
+        const result = pull.apply(right.controller, args);
+        const readSource = (!disturbed && source.state.disturbed) ||
+          source.controller.queueTotalSize < queueTotalSize ||
+          (!pulling && source.controller.pulling) || (!pullAgain && source.controller.pullAgain);
+        // A lazy wrapper can pull through the original branch instead.
+        // Only discard a sibling that did not itself request the bytes.
+        if (readSource && !left.controller.pulling && response.body === body) onRead();
+        return result;
+      };
+    }
+    return false;
+  };
+  const observePipes = (response: Response) => {
+    const original = nativeCloneBodies.get(response);
+    if (!original || !readableNodeState(original)) return;
+    const getBody = Object.getOwnPropertyDescriptor(Response.prototype, "body")?.get;
+    if (!getBody) return;
+    const linkFor = (input: ReadableStream) => {
+      const previous = nativeLinks.get(input);
+      if (previous) return previous;
+      const body = getBody.call(response);
+      if (!body || body === original || body === input) return;
+      // Only probe Node's second byte tee branch. Its cancel algorithm
+      // stays intact even when another interceptor is watching the pull.
+      // A matching source read confirms the sibling.
+      const node = readableNodeState(input);
+      if (!node || (node.bytes && node.controller.cancelAlgorithm?.name !== "cancel2Algorithm")) return;
+      const link = { body, confirmed: false, selected: false };
+      link.confirmed = nativeSibling(response, body, input, () => {
+        link.confirmed = true;
+        if (link.selected) cancelDiscardedBody(response);
+      });
+      if (link.confirmed || node.bytes) return link;
+    };
+    const stop = observeNativePipes(input => {
+      const link = linkFor(input);
+      if (link) return output => nativeLinks.set(output, link);
+    });
+    return (replacement?: Response) => {
+      stop?.();
+      // A later interceptor may pipe this branch through its own stream
+      // hooks, after the native pipe observer has been removed.
+      if (!replacement || replacement === response) return;
+      const input = replacement.body;
+      if (!input || nativeLinks.has(input)) return;
+      const link = linkFor(input);
+      if (link) nativeLinks.set(input, link);
+    };
+  };
   const cancelDiscardedResponses = (selected?: Response, final = false) => {
     const selectedBody = selected?.body;
     const cloneSource = selectedBody && cloneSources.get(selectedBody);
+    const link = selectedBody && nativeLinks.get(selectedBody);
+    if (final && link) link.selected = true;
     const discarded: Response[] = [];
     for (const response of observedResponses) {
       const body = response.body;
       if (response === selected || body === selectedBody) continue;
-      // A tee's cancellation waits for its sibling, even across Response wrappers or unhookable clones.
-      const clonedWithoutHook = unhookableResponses.has(response) && initialBodies.has(response) && body !== initialBodies.get(response);
-      if ((cloneSource && body && cloneSources.get(body) === cloneSource) || clonedWithoutHook) cancelDiscardedBody(response);
-      else discarded.push(response);
+      // Only a known sibling can be cancelled immediately. An unhookable
+      // clone changes the source body even when a lazy wrapper still needs it.
+      if (body && selectedBody && ((cloneSource && cloneSources.get(body) === cloneSource) ||
+          (link?.body === body ? link.confirmed :
+            nativeSibling(response, body, selectedBody, final ? () => cancelDiscardedBody(response) : undefined)))) {
+        cancelDiscardedBody(response);
+      } else discarded.push(response);
     }
     if (!discarded.length) return;
     // When a replacement Response was not produced by fetch and has a live unread body, an
@@ -1814,37 +2633,77 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
     // ReadableStream.from(tap(res.body))). Defer cancelling unlocked sources until the selected
     // body finishes, cancels, or errors.
     if (selected && !fetchedResponses.has(cloneSource ?? selected) && selectedBody != null && !selected.bodyUsed) {
-      if (final && !deferredCancelAttached) {
-        deferredCancelAttached = true;
-        attachDeferredCancel(selected, selectedBody, discarded);
+      if (final) {
+        // Response.clone() can replace both branches without calling the
+        // public body.tee(), so the response itself needs a clone hook too.
+        const needsView = !canHook(selected, "clone") || !canHookStream(selectedBody);
+        const target = needsView && operation.streamStatuses?.includes(selected.status)
+          ? trackingResponse(selected, selectedBody) : selected;
+        attachDeferredCancel(target, target.body!, discarded);
+        return target;
       }
       return;
     }
     for (const response of discarded) cancelDiscardedBody(response);
   };
   const hookClone = (res: Response) => {
-    if (!initialBodies.has(res)) initialBodies.set(res, res.body);
     if (hookedResponses.has(res)) return;
-    const desc = Object.getOwnPropertyDescriptor(res, "clone");
-    if (typeof res.clone !== "function" || !Object.isExtensible(res) || (desc && !desc.configurable)) {
-      unhookableResponses.add(res);
+    const ownClone = Reflect.getOwnPropertyDescriptor(res, "clone");
+    // A frozen native method must retain both its exact descriptor and its
+    // branded receiver. Track the tee on the stream instead of proxying it.
+    if (ownClone && !ownClone.configurable && !ownClone.writable && ownClone.value === Response.prototype.clone) {
+      if (operation.streamStatuses?.length && res.body) {
+        const body = res.body;
+        nativeCloneBodies.set(res, body);
+        if (!cloneSources.has(body)) cloneSources.set(body, res);
+        hookWatchedStream(body);
+        hookedResponses.add(res);
+        // A clone swaps in a fresh tee branch. Watch it before an interceptor
+        // can lock it, without replacing a custom body accessor.
+        const getBody = Object.getOwnPropertyDescriptor(Response.prototype, "body")?.get;
+        if (getBody && Object.isExtensible(res) && !Object.hasOwn(res, "body") && Object.getPrototypeOf(res) === Response.prototype) {
+          Object.defineProperty(res, "body", { configurable: true, get() {
+            const branch = getBody.call(this);
+            if (branch) watchBodyUnlock(branch);
+            return branch;
+          } });
+        }
+      }
       return;
     }
-    hookedResponses.add(res);
+    const protectedClone = !canHook(res, "clone");
+    let target = res;
+    // Interceptors can lock a body before selection and release it well
+    // after the replacement's cancellation has settled.
+    if (operation.streamStatuses?.length && res.body) {
+      if (!canHookStream(res.body)) target = trackingResponse(res, res.body);
+      else if (protectedClone) target = trackingView(res);
+      watchBodyUnlock(target.body!);
+    }
+    if (target !== res) interceptorViews.set(res, forwardMutations(target, res));
+    const cloneTarget = protectedClone ? target : res;
+    if (typeof res.clone !== "function" || !canHook(cloneTarget, "clone")) return;
     const origClone = res.clone.bind(res);
-    Reflect.defineProperty(res, "clone", {
+    const installed = Reflect.defineProperty(cloneTarget, "clone", {
       configurable: true,
       writable: true,
       value: () => {
         const source = (res.body && cloneSources.get(res.body)) ?? res;
         const cloned = origClone();
         // clone() replaces the original body with the other branch of the tee.
-        if (res.body) cloneSources.set(res.body, source);
-        if (cloned.body) cloneSources.set(cloned.body, source);
+        if (res.body) {
+          cloneSources.set(res.body, source);
+          hookWatchedStream(res.body);
+        }
+        if (cloned.body) {
+          cloneSources.set(cloned.body, source);
+          hookWatchedStream(cloned.body);
+        }
         hookClone(cloned);
         return cloned;
       },
     });
+    if (installed) hookedResponses.add(res);
   };
   const dispatchSignal = (signal: AbortSignal): AbortSignal => {
     if (!invocationSignal || signal === invocationSignal) return signal;
@@ -1946,7 +2805,9 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           trackedResponses.add(response);
           responseDispatches.set(response, this);
         }
+        return interceptorResponse(response);
       },
+      observePipes,
       select: cancelDiscardedResponses,
       fail() { hookFailed = true; },
       release,
@@ -2011,6 +2872,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
   const invocationSignal: AbortSignal | undefined = transport.signal ?? hooks.signal ?? undefined;
   let effectiveSignal = invocationSignal;
   return (async () => {
+    let finalized = false;
     try {
       const result = await call(client, transport);
       clientDone = true;
@@ -2029,7 +2891,15 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       }
       if (!result.response.ok && throwOnError) throw result.error;
       for (const adapter of installedAdapters.values()) adapter.restore();
-      return await decodeExactResponse(result, operation, liveOptions, operationKey, effectiveSignal);
+      const decoded = await decodeExactResponse(result, operation, liveOptions, operationKey, effectiveSignal);
+      if (decoded.response.ok && operation.streamStatuses?.includes(decoded.response.status)) {
+        const target = cancelDiscardedResponses(decoded.response, true);
+        finalized = true;
+        if (target && target !== decoded.response) {
+          return { ...decoded, response: target, data: target.body };
+        }
+      }
+      return decoded;
     } catch (error) {
       selectedResponse = undefined;
       if (!clientDone && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {
@@ -2043,7 +2913,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
       protectTransport.delete(fetch);
       releaseRequestTransport?.();
       for (const adapter of installedAdapters.values()) adapter.restore();
-      cancelDiscardedResponses(selectedResponse, true);
+      if (!finalized) cancelDiscardedResponses(selectedResponse, true);
       for (const release of releases) release();
     }
   })() as RequestResult<T, unknown, ThrowOnError>;

@@ -25,6 +25,7 @@
     "build": "node scripts/build.mjs",
     "prepack": "node scripts/prepack.mjs",
     "pack:verified": "node scripts/pack-verified.mjs",
+    "test": "node --test tests/package-smoke.mjs",
     "test:package": "node --test tests/package-smoke.mjs",
     "bench": "npm run build && node --expose-gc bench/hot-paths.mjs"
   },

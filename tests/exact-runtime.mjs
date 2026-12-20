@@ -45,10 +45,10 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
     assert.equal(data.config_version, "9007199254740993");
   });
 
-  test("ViewPage rows preserve lossless numeric tokens above 2^53 and decimal spellings", async () => {
+  test("ViewPage rows and as_of preserve lossless numeric tokens above 2^53 and decimal spellings", async () => {
     const client = createClient(createConfig({
       baseUrl: "https://admin.example",
-      fetch: async () => new Response('{"fields":[{}],"rows":[[9007199254740993,1.0]],"next_cursor":null,"as_of":1}', {
+      fetch: async () => new Response('{"fields":[{}],"rows":[[9007199254740993,1.0]],"next_cursor":null,"as_of":9007199254740993}', {
         headers: { "Content-Type": "application/json" },
       }),
     }));
@@ -57,11 +57,42 @@ export function registerExactTests(sdk, { createClient, createConfig }) {
       path: { kind: "k", id: "i", view: "v" },
       throwOnError: true,
     });
+    assert.equal(data.as_of, "9007199254740993");
     assert.equal(data.rows[0][0].isLosslessNumber, true);
     assert.equal(data.rows[0][0].value, "9007199254740993");
     assert.equal(data.rows[0][1].isLosslessNumber, true);
     assert.equal(data.rows[0][1].value, "1.0");
     assert.equal(sdk.stringifyExactJson(data.rows), "[[9007199254740993,1.0]]");
+
+    const maxClient = createClient(createConfig({
+      baseUrl: "https://admin.example",
+      fetch: async () => new Response('{"fields":[],"rows":[],"next_cursor":null,"as_of":18446744073709551615}', {
+        headers: { "Content-Type": "application/json" },
+      }),
+    }));
+    const maxPage = await sdk.getApiV1AdminKindsByKindInstancesByIdViewsByView({
+      client: maxClient,
+      path: { kind: "k", id: "i", view: "v" },
+      throwOnError: true,
+    });
+    assert.equal(maxPage.data.as_of, "18446744073709551615");
+
+    for (const badAsOf of ["-1", "1.5", "18446744073709551616", '"9007199254740993"']) {
+      const badClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(`{"fields":[],"rows":[],"next_cursor":null,"as_of":${badAsOf}}`, {
+          headers: { "Content-Type": "application/json" },
+        }),
+      }));
+      await assert.rejects(
+        sdk.getApiV1AdminKindsByKindInstancesByIdViewsByView({
+          client: badClient,
+          path: { kind: "k", id: "i", view: "v" },
+          throwOnError: true,
+        }),
+        /integer|negative|exceeds u64|numeric token/,
+      );
+    }
   });
 
   test("exact JSON rejects mutated lossless number tokens", () => {
@@ -2755,5 +2786,2766 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     const throwQuery = {};
     Object.defineProperty(throwQuery, "wait", { get() { throw new Error("boom"); } });
     await assert.rejects(() => sdk.getApiV1AdminRecords({ client: cloneClient, query: throwQuery }), /boom/);
+  });
+
+  test("dynamic records query parameter names are percent-encoded once by default and stay raw for custom serializers", async () => {
+    const query = {
+      from_ms: "9007199254740993",
+      "attr.a+b": "v+1",
+      "attr.x&y=z": "v&2=3",
+      "attr.p%20q": "v%204",
+      "attr.plain": "ok",
+    };
+
+    for (const [label, call, makeResponse] of [
+      [
+        "getApiV1AdminRecords",
+        (client, extra = {}) => sdk.getApiV1AdminRecords({ client, query, throwOnError: true, ...extra }),
+        () => new Response('{"items":[],"next_cursor":"0","complete":true}', {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ],
+      [
+        "getApiV1AdminRecordsStream",
+        (client, extra = {}) => sdk.getApiV1AdminRecordsStream({ client, query, throwOnError: true, ...extra }),
+        () => new Response(new ReadableStream({ start(c) { c.close(); } }), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      ],
+    ]) {
+      // Default serializer encodes reserved characters in dynamic parameter names exactly once.
+      const seenUrls = [];
+      const defaultClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async (request) => {
+          seenUrls.push(request.url);
+          return makeResponse();
+        },
+      }));
+      const res = await call(defaultClient);
+      if (label === "getApiV1AdminRecordsStream") await res.data.cancel();
+      assert.equal(seenUrls.length, 1);
+      const parsed = new URL(seenUrls[0]);
+      assert.equal(
+        parsed.search,
+        "?from_ms=9007199254740993&attr.a%2Bb=v%2B1&attr.x%26y%3Dz=v%262%3D3&attr.p%2520q=v%25204&attr.plain=ok",
+        `${label} must encode dynamic query names exactly once`,
+      );
+      assert.equal(parsed.searchParams.get("from_ms"), "9007199254740993");
+      assert.equal(parsed.searchParams.get("attr.a+b"), "v+1");
+      assert.equal(parsed.searchParams.get("attr.x&y=z"), "v&2=3");
+      assert.equal(parsed.searchParams.get("attr.p%20q"), "v%204");
+      assert.equal(parsed.searchParams.get("attr.plain"), "ok");
+
+      // Object-form querySerializer options (client-level and per-call) still percent-encode keys once.
+      for (const [optLabel, makeCall] of [
+        [
+          "client-level options",
+          () => {
+            const optClient = createClient(createConfig({
+              baseUrl: "https://admin.example",
+              querySerializer: { allowReserved: false },
+              fetch: async (request) => {
+                seenUrls.push(request.url);
+                return makeResponse();
+              },
+            }));
+            return call(optClient);
+          },
+        ],
+        [
+          "per-call options",
+          () => call(defaultClient, { querySerializer: { allowReserved: false } }),
+        ],
+      ]) {
+        const before = seenUrls.length;
+        const optRes = await makeCall();
+        if (label === "getApiV1AdminRecordsStream") await optRes.data.cancel();
+        assert.equal(seenUrls.length, before + 1);
+        const optParsed = new URL(seenUrls[before]);
+        assert.equal(
+          optParsed.search,
+          "?from_ms=9007199254740993&attr.a%2Bb=v%2B1&attr.x%26y%3Dz=v%262%3D3&attr.p%2520q=v%25204&attr.plain=ok",
+          `${label} (${optLabel}) must encode dynamic query names once`,
+        );
+        assert.equal(optParsed.searchParams.get("attr.a+b"), "v+1");
+        assert.equal(optParsed.searchParams.get("attr.x&y=z"), "v&2=3");
+        assert.equal(optParsed.searchParams.get("attr.p%20q"), "v%204");
+      }
+
+      // Object-form querySerializer honors options such as allowReserved: true on values while still encoding names.
+      const reservedBefore = seenUrls.length;
+      const reservedRes = await call(defaultClient, { querySerializer: { allowReserved: true } });
+      if (label === "getApiV1AdminRecordsStream") await reservedRes.data.cancel();
+      assert.equal(seenUrls.length, reservedBefore + 1);
+      const reservedUrl = new URL(seenUrls[reservedBefore]);
+      assert.ok(
+        reservedUrl.search.includes("attr.a%2Bb=v+1") && reservedUrl.search.includes("attr.x%26y%3Dz=v&2=3"),
+        `${label} with allowReserved:true must still encode parameter names while honoring allowReserved on values: ${reservedUrl.search}`,
+      );
+
+      // Custom client-level querySerializer receives raw unencoded keys.
+      let clientCustomKeys;
+      const customClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        querySerializer(params) {
+          clientCustomKeys = { ...params };
+          return new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+        },
+        fetch: async (request) => {
+          seenUrls.push(request.url);
+          return makeResponse();
+        },
+      }));
+      const customRes = await call(customClient);
+      if (label === "getApiV1AdminRecordsStream") await customRes.data.cancel();
+      assert.deepEqual(clientCustomKeys, query, `${label} client custom querySerializer must receive raw keys`);
+
+      // Custom per-call querySerializer receives raw unencoded keys.
+      let callCustomKeys;
+      const perCallRes = await call(defaultClient, {
+        querySerializer(params) {
+          callCustomKeys = { ...params };
+          return new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+        },
+      });
+      if (label === "getApiV1AdminRecordsStream") await perCallRes.data.cancel();
+      assert.deepEqual(callCustomKeys, query, `${label} per-call custom querySerializer must receive raw keys`);
+    }
+  });
+
+  for (const restriction of ["ordinary", "fixed clone", "non-extensible", "frozen fixed clone"]) {
+    test(`a discarded clone sibling is cancelled when its interceptor reader releases (${restriction})`, async () => {
+      let reader;
+      let cancelled = false;
+      const fetched = new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      }));
+      if (restriction === "fixed clone" || restriction === "frozen fixed clone") {
+        Object.defineProperty(fetched, "clone", { value: fetched.clone });
+        if (restriction === "frozen fixed clone") Object.freeze(fetched);
+      }
+      if (restriction === "non-extensible") Object.preventExtensions(fetched);
+      const client = clientFor(async () => fetched);
+      client.interceptors.response.use(res => {
+        const selected = res.clone();
+        reader = res.body.getReader();
+        return selected;
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const pending = data.cancel();
+      assert.equal(cancelled, false);
+      reader.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+      await pending;
+    });
+  }
+
+  for (const [restriction, type, split] of [
+    ["non-extensible", undefined], ["frozen fixed-clone", undefined], ["frozen fixed-clone byte", "bytes"],
+    ["frozen fixed-clone", undefined, true], ["frozen fixed-clone byte", "bytes", true],
+  ]) {
+    const hooks = split ? " across interceptors" : "";
+    test(`a transformed clone immediately discards the ${restriction} SSE original${hooks}`, async () => {
+      let cancelled = false;
+      let value = 0;
+      const fetched = new Response(new ReadableStream({
+        type,
+        pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+        cancel() { cancelled = true; },
+      }), { headers: { "content-type": "text/event-stream" } });
+      if (restriction === "non-extensible") Object.preventExtensions(fetched);
+      else {
+        Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+        Object.freeze(fetched);
+      }
+      const client = clientFor(async () => fetched);
+      if (split) client.interceptors.response.use(res => res.clone());
+      client.interceptors.response.use(res => {
+        const copy = split ? res : res.clone();
+        return new Response(copy.body.pipeThrough(new TransformStream({
+          transform(chunk, controller) { controller.enqueue(Uint8Array.of(chunk[0] + 10)); },
+        })), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.getReader();
+      try {
+        assert.equal(fetched.bodyUsed, true, "the unread tee branch must be cancelled at selection");
+        assert.deepEqual((await reader.read()).value, Uint8Array.of(11));
+        assert.deepEqual((await reader.read()).value, Uint8Array.of(12));
+        assert.equal(cancelled, false);
+      } finally {
+        await reader.cancel();
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+    });
+  }
+
+  test("overlapping frozen SSE interceptors preserve unrelated transforms and restore pipeThrough", async () => {
+    const before = Object.getOwnPropertyDescriptor(ReadableStream.prototype, "pipeThrough");
+    const started = deferred();
+    const resume = deferred();
+    const fetched = new Response(new ReadableStream({
+      type: "bytes",
+      start(controller) { controller.enqueue(Uint8Array.of(42)); },
+    }));
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(async res => {
+      const copy = res.clone();
+      started.resolve();
+      await resume.promise;
+      return new Response(copy.body.pipeThrough(new TransformStream()).pipeThrough(new TransformStream()), res);
+    });
+    const pending = sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await started.promise;
+    try {
+      const other = new Response("independent");
+      Object.defineProperty(other, "clone", { value: Response.prototype.clone });
+      Object.freeze(other);
+      const second = clientFor(async () => other);
+      const failure = new Error("interceptor failed");
+      second.interceptors.response.use(async () => { throw failure; });
+      await assert.rejects(sdk.getApiV1AdminAuditStream({ client: second, throwOnError: true }), failure);
+      const unrelated = new Response("unrelated").body.pipeThrough(new TransformStream());
+      assert.equal(await new Response(unrelated).text(), "unrelated");
+      assert.equal(fetched.bodyUsed, false);
+    } finally {
+      resume.resolve();
+    }
+    const { data } = await pending;
+    try {
+      assert.deepEqual(Object.getOwnPropertyDescriptor(ReadableStream.prototype, "pipeThrough"), before);
+      assert.equal(fetched.bodyUsed, true);
+    } finally {
+      await data.cancel();
+    }
+  });
+
+  test("a clone piped to an independent writable preserves a lazy original readable", async () => {
+    const event = "data: original\n\n";
+    const fetched = Object.preventExtensions(new Response(event, { headers: { "content-type": "text/event-stream" } }));
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      const readable = new ReadableStream({
+        async pull(controller) {
+          for await (const chunk of res.body) controller.enqueue(chunk);
+          controller.close();
+        },
+      }, { highWaterMark: 0 });
+      return new Response(res.clone().body.pipeThrough({ readable, writable: new WritableStream() }), res);
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(await response.text(), event);
+  });
+
+  for (const split of [false, true]) {
+    const hooks = split ? "across interceptors" : "in one interceptor";
+    test(`transforming a sampled byte clone discards the frozen SSE original ${hooks}`, async () => {
+      let value = 0;
+      let cancelled = false;
+      const fetched = new Response(new ReadableStream({
+        type: "bytes",
+        pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+        cancel() { cancelled = true; },
+      }), { headers: { "content-type": "text/event-stream" } });
+      Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+      Object.freeze(fetched);
+      const client = clientFor(async () => fetched);
+      const transform = copy => new Response(copy.body.pipeThrough(new TransformStream()), copy);
+      client.interceptors.response.use(async res => {
+        const copy = res.clone();
+        const sample = copy.body.getReader();
+        try {
+          assert.deepEqual(await sample.read(), { value: Uint8Array.of(1), done: false });
+        } finally {
+          sample.releaseLock();
+        }
+        return split ? copy : transform(copy);
+      });
+      if (split) client.interceptors.response.use(transform);
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.getReader();
+      try {
+        assert.deepEqual(await reader.read(), { value: Uint8Array.of(2), done: false });
+        assert.equal(fetched.bodyUsed, true, "the original must be cancelled while the clone is live");
+        assert.deepEqual(await reader.read(), { value: Uint8Array.of(3), done: false });
+        assert.equal(cancelled, false);
+      } finally {
+        await reader.cancel();
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+    });
+  }
+
+  test("a frozen byte clone stops buffering the original after an interceptor samples it", async () => {
+    let value = 0;
+    let cancelled = false;
+    const fetched = new Response(new ReadableStream({
+      type: "bytes",
+      pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+      cancel() { cancelled = true; },
+    }), { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(async res => {
+      const selected = res.clone();
+      const sample = res.body.getReader();
+      try {
+        assert.deepEqual(await sample.read(), { value: Uint8Array.of(1), done: false });
+      } finally {
+        sample.releaseLock();
+      }
+      return selected;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const selected = data.getReader();
+    try {
+      for (const n of [1, 2, 3]) {
+        assert.deepEqual(await selected.read(), { value: Uint8Array.of(n), done: false });
+      }
+      assert.equal(cancelled, false);
+      const discarded = fetched.body.getReader();
+      try {
+        assert.equal((await discarded.read()).done, true);
+      } finally {
+        discarded.releaseLock();
+      }
+    } finally {
+      await Promise.all([selected.cancel(), fetched.body.cancel()]);
+    }
+    assert.equal(cancelled, true);
+  });
+
+  test("a frozen byte clone discards the original when its reader releases after the first pull", async () => {
+    let original;
+    let cancelled = false;
+    let value = 0;
+    const fetched = new Response(new ReadableStream({
+      type: "bytes",
+      pull(controller) { controller.enqueue(Uint8Array.of(++value)); },
+      cancel() { cancelled = true; },
+    }), { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      const selected = res.clone();
+      original = res.body.getReader();
+      return selected;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const selected = data.getReader();
+    try {
+      assert.deepEqual(await selected.read(), { value: Uint8Array.of(1), done: false });
+      assert.equal(fetched.bodyUsed, false);
+      original.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(fetched.bodyUsed, true);
+      assert.deepEqual(await selected.read(), { value: Uint8Array.of(2), done: false });
+      assert.equal(cancelled, false);
+    } finally {
+      original.releaseLock();
+      await Promise.all([selected.cancel(), fetched.body.cancel()]);
+    }
+    assert.equal(cancelled, true);
+  });
+
+  for (const [type, frozen] of [[undefined, false], ["bytes", false], [undefined, true], ["bytes", true]]) {
+    const label = `${type ?? "default"}, frozen=${frozen}`;
+    test(`returning a fixed native clone cancels the unread original during live SSE (${label})`, async () => {
+      let cancelled = false;
+      const fetched = new Response(new ReadableStream({
+        type,
+        start(controller) { controller.enqueue(Uint8Array.of(42)); },
+        cancel() { cancelled = true; },
+      }), { headers: { "content-type": "text/event-stream" } });
+      Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+      if (frozen) Object.freeze(fetched);
+      const client = clientFor(async () => fetched);
+      client.interceptors.response.use(res => res.clone());
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.getReader();
+      try {
+        assert.deepEqual(await reader.read(), { value: Uint8Array.of(42), done: false });
+        assert.equal(fetched.bodyUsed, true);
+        assert.equal(cancelled, false);
+      } finally {
+        await reader.cancel();
+      }
+      assert.equal(cancelled, true);
+    });
+  }
+
+  for (const restriction of ["non-extensible", "fixed native clone", "fixed native SSE clone"]) {
+    test(`a lazy wrapper can read the original branch after cloning (${restriction})`, async () => {
+      const event = "data: still here\n\n";
+      const fetched = new Response(event, restriction === "fixed native SSE clone"
+        ? { headers: { "content-type": "text/event-stream; charset=utf-8" } } : {});
+      if (restriction === "non-extensible") Object.preventExtensions(fetched);
+      else Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+      const client = clientFor(async () => fetched);
+      let independent;
+      client.interceptors.response.use(res => {
+        independent = res.clone();
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            for await (const chunk of res.body) controller.enqueue(chunk);
+            controller.close();
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(await independent.text(), event);
+      assert.equal(await response.text(), event);
+    });
+  }
+
+  for (const lock of [Object.preventExtensions, Object.freeze]) {
+    test(`interceptor can apply ${lock.name} to a tracked response`, async () => {
+      const fetched = new Response(Object.preventExtensions(new ReadableStream()));
+      fetched.label = "original";
+      const client = clientFor(async () => fetched);
+      client.interceptors.response.use(res => {
+        lock(res);
+        assert.deepEqual(Reflect.ownKeys(res), Reflect.ownKeys(fetched));
+        assert.equal(Object.isExtensible(res), false);
+        assert.equal(Object.isExtensible(fetched), false);
+        assert.equal(res.label, "original");
+        return res;
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+    });
+  }
+
+  test("an interceptor can assign a writable property on a sealed response", async () => {
+    const fetched = new Response("original");
+    Object.defineProperty(fetched, "label", { value: "before", writable: true, configurable: true });
+    Object.seal(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      res.label = "after";
+      assert.equal(res.label, "after");
+      return res;
+    });
+    const { response, data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+    assert.equal(response, fetched);
+    assert.deepEqual(Object.getOwnPropertyDescriptor(response, "label"),
+      { value: "after", writable: true, enumerable: false, configurable: false });
+  });
+
+  test("interceptors see own string and symbol descriptors on a sealed response", async () => {
+    const fetched = new Response("original");
+    const tag = Symbol("tag");
+    fetched.label = "before";
+    Object.defineProperty(fetched, tag, { value: 42 });
+    Object.seal(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      for (const key of ["label", tag]) {
+        assert.ok(key in res);
+        assert.ok(Object.hasOwn(res, key));
+        assert.deepEqual(Object.getOwnPropertyDescriptor(res, key), Object.getOwnPropertyDescriptor(fetched, key));
+        assert.ok(Reflect.ownKeys(res).includes(key));
+      }
+      res.label = "after";
+      assert.equal(Object.getOwnPropertyDescriptor(res, "label").value, "after");
+      assert.equal(res.label, "after");
+      assert.deepEqual(Object.keys(res), Object.keys(fetched));
+      return res;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+  });
+
+  test("pass-through interceptors preserve mutations on a Response with a non-extensible body", async () => {
+    const fetched = new Response(Object.preventExtensions(new ReadableStream()));
+    fetched.obsolete = true;
+    const tag = Symbol("tag");
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      res.label = "first";
+      Object.defineProperty(res, tag, { value: 42 });
+      delete res.obsolete;
+      return res;
+    });
+    client.interceptors.response.use(async res => {
+      res.label += " second";
+      return res;
+    });
+    const { response, data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+    assert.equal(response, fetched);
+    assert.equal(response.label, "first second");
+    assert.deepEqual(Object.getOwnPropertyDescriptor(response, tag),
+      { value: 42, writable: false, enumerable: false, configurable: false });
+    assert.equal("obsolete" in response, false);
+  });
+
+  for (const source of ["fetched", "intermediate"]) {
+    test(`a non-extensible ${source} body is cancelled when the interceptor releases its reader`, async () => {
+      let reader;
+      let cancelled = 0;
+      const body = Object.preventExtensions(new ReadableStream({
+        cancel() { cancelled++; },
+      }));
+      const client = clientFor(async () => new Response(source === "fetched" ? body : "original"));
+      if (source === "intermediate") client.interceptors.response.use(() => new Response(body));
+      client.interceptors.response.use(res => {
+        reader = res.body.getReader();
+        return new Response("replacement");
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(body.locked, true);
+      assert.equal(cancelled, 0);
+      reader.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(body.locked, false);
+      assert.equal(cancelled, 1);
+    });
+  }
+
+  for (const method of ["values", Symbol.asyncIterator]) {
+    test(`a discarded source with non-configurable ${String(method)} is cancelled on iterator release`, async () => {
+      let iterator;
+      let cancelled = 0;
+      const body = new ReadableStream({
+        start(controller) { controller.enqueue(Uint8Array.of(1)); },
+        cancel() { cancelled++; },
+      });
+      Object.defineProperty(body, method, { value: body[method] });
+      const client = clientFor(async () => new Response(body));
+      client.interceptors.response.use(async res => {
+        iterator = res.body[method]({ preventCancel: true });
+        await iterator.next();
+        return new Response("replacement");
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await data.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, 0);
+      await iterator.return();
+      assert.equal(body.locked, false);
+      assert.equal(cancelled, 1);
+    });
+  }
+
+  test("an eager values iterator releases its source after wrapper cancellation settles", async () => {
+    let iterator;
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(res => {
+      iterator = res.body.values({ preventCancel: true });
+      return new Response(new ReadableStream({}, { highWaterMark: 0 }), res);
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, false);
+    await iterator.return();
+    assert.equal(cancelled, true);
+  });
+
+  for (const method of ["pipeTo", "pipeThrough"]) {
+    for (const fixed of [false, true]) {
+      test(`an eager ${method} releases its source after replacement cancellation settles (fixed=${fixed})`, async () => {
+        const ac = new AbortController();
+        const reason = new Error("stop");
+        let source, rejected;
+        let cancelled = 0;
+        const body = new ReadableStream({
+          cancel() { cancelled++; },
+        });
+        if (fixed) Object.defineProperty(body, method, { value: body[method] });
+        const client = clientFor(async () => new Response(body));
+        client.interceptors.response.use(res => {
+          source = res.body;
+          const options = { preventCancel: true, signal: ac.signal };
+          if (method === "pipeTo") {
+            rejected = assert.rejects(source.pipeTo(new WritableStream(), options), err => err === reason);
+          } else {
+            const output = source.pipeThrough(new TransformStream(), options);
+            rejected = assert.rejects(output.getReader().closed, err => err === reason);
+          }
+          return new Response("replacement");
+        });
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        await data.cancel();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(source.locked, true);
+        assert.equal(cancelled, 0);
+        ac.abort(reason);
+        await rejected;
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(source.locked, false);
+        assert.equal(cancelled, 1);
+      });
+    }
+  }
+
+  for (const method of ["values", Symbol.asyncIterator]) {
+    test(`${String(method)} reads preventCancel once before locking the replacement`, async () => {
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const failure = new Error("getter failed");
+      assert.throws(() => data[method]({ get preventCancel() { throw failure; } }), err => err === failure);
+      assert.equal(data.locked, false);
+      let reads = 0;
+      const iterator = data[method]({
+        get preventCancel() {
+          if (++reads > 1) throw failure;
+          return true;
+        },
+      });
+      await iterator.return();
+      assert.equal(reads, 1);
+      assert.equal(data.locked, false);
+      assert.equal(await response.text(), "replacement");
+    });
+  }
+
+  test("pipeThrough accepts callable options and cleans up after drain", async () => {
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("replacement"));
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    let reads = 0;
+    const options = Object.defineProperty(() => {}, "preventCancel", {
+      get() { reads++; return true; },
+    });
+    const output = data.pipeThrough(new TransformStream(), options);
+    assert.equal(await new Response(output).text(), "replacement");
+    assert.equal(reads, 1);
+    assert.equal(cancelled, true);
+    assert.equal(response.bodyUsed, true);
+  });
+
+  for (const lock of ["source", "destination"]) {
+    test(`pipeThrough checks the ${lock} lock after reading options`, async () => {
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const transform = new TransformStream();
+      let held, reads = 0;
+      const options = {
+        get preventClose() {
+          reads++;
+          held = lock === "source" ? data.getReader() : transform.writable.getWriter();
+          return false;
+        },
+      };
+      assert.throws(() => data.pipeThrough(transform, options), TypeError);
+      assert.equal(reads, 1);
+      held.releaseLock();
+      assert.equal(response.bodyUsed, false);
+      assert.equal(await response.text(), "replacement");
+    });
+  }
+
+  for (const mode of ["drain", "aborted signal", "errored destination"]) {
+    test(`pipeTo immediately disturbs a live replacement with ${mode}`, async () => {
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reason = new Error(mode);
+      // Keep the failed sink backpressured so the pipe cannot take a chunk
+      // before the destination error is observed.
+      const dest = new WritableStream({
+        start(controller) { if (mode === "errored destination") controller.error(reason); },
+      }, { highWaterMark: mode === "errored destination" ? 0 : 1 });
+      const signal = mode === "aborted signal" ? AbortSignal.abort(reason) : undefined;
+      const pipe = data.pipeTo(dest, { signal, preventCancel: true });
+      const settled = mode === "drain" ? pipe : assert.rejects(pipe, err => err === reason);
+      assert.equal(response.bodyUsed, true);
+      await settled;
+      assert.equal(data.locked, false);
+      assert.equal(response.bodyUsed, true);
+      await assert.rejects(response.text(), TypeError);
+      if (mode !== "drain") {
+        assert.equal(cancelled, false);
+        const reader = data.getReader();
+        assert.equal(new TextDecoder().decode((await reader.read()).value), "replacement");
+        await reader.cancel();
+      }
+      assert.equal(cancelled, true);
+    });
+  }
+
+  for (const mode of ["close", "abort", "preventClose", "preventAbort and preventCancel"]) {
+    test(`replacement pipeTo honors ${mode} and locks both streams during shutdown`, async () => {
+      const reason = new Error(mode);
+      const calls = [];
+      const drain = mode === "close" || mode === "preventClose";
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) { if (drain) controller.close(); },
+        cancel(error) { calls.push(["cancel", data.locked, dest.locked, error]); },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        close() { calls.push(["close", data.locked, dest.locked]); },
+        abort(error) { calls.push(["abort", data.locked, dest.locked, error]); },
+      });
+      if (drain) {
+        await data.pipeTo(dest, { preventClose: mode === "preventClose" });
+        assert.deepEqual(calls, mode === "close" ? [["close", true, true]] : []);
+      } else {
+        const prevent = mode !== "abort";
+        const pipe = data.pipeTo(dest, { signal: AbortSignal.abort(reason), preventAbort: prevent, preventCancel: prevent });
+        await assert.rejects(pipe, err => err === reason);
+        assert.deepEqual(calls, prevent ? [] : [["abort", true, true, reason], ["cancel", true, true, reason]]);
+      }
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+      if (!drain && mode !== "abort") await data.cancel();
+      if (mode.startsWith("prevent")) await dest.close();
+    });
+  }
+
+  for (const preventCancel of [false, true]) {
+    test(`pipeTo into a closed destination respects preventCancel=${preventCancel} on a live replacement`, async () => {
+      const cancellations = [];
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancellations.push("original"); },
+      })));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        cancel(reason) { cancellations.push(reason); },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream();
+      await dest.close();
+      let rejection;
+      await assert.rejects(data.pipeTo(dest, { preventCancel }), error => {
+        rejection = error;
+        return error instanceof TypeError;
+      });
+      assert.equal(data.locked, false);
+      if (preventCancel) {
+        assert.deepEqual(cancellations, []);
+        await data.cancel();
+      } else {
+        assert.equal(cancellations[0], rejection);
+      }
+      assert.equal(cancellations.length, 2);
+      assert.equal(cancellations[1], "original");
+    });
+  }
+
+  test("pipeTo cancels an idle replacement while destination close waits for cancellation", async () => {
+    const cancelled = deferred();
+    let cancellation;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      cancel(reason) { cancellation = reason; cancelled.resolve(); },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const closing = deferred();
+    const dest = new WritableStream({
+      close() { closing.resolve(); return cancelled.promise; },
+    });
+    const closed = dest.close();
+    await closing.promise;
+    const rejected = assert.rejects(data.pipeTo(dest), err => err instanceof TypeError && err === cancellation);
+    await new Promise(resolve => setImmediate(resolve));
+    const cancelledBeforeClose = cancellation;
+    cancelled.resolve(); // Unblock close even if the pipe waited for it.
+    await Promise.all([closed, rejected]);
+    assert.ok(cancelledBeforeClose instanceof TypeError);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  for (const buffered of [false, true]) {
+    test(`pipeTo preserves the entire ${buffered ? "buffered" : "pull"} source during pending close with preventCancel`, async () => {
+      const bytes = Array.from({ length: 10 }, (_, i) => i);
+      let next = 0, cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) {
+          if (!buffered) return;
+          for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+          controller.close();
+        },
+        pull(controller) {
+          controller.enqueue(Uint8Array.of(next++));
+          if (next === bytes.length) controller.close();
+        },
+      }, { highWaterMark: 0 })));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const release = deferred();
+      const dest = new WritableStream({ close: () => release.promise });
+      const closed = dest.close();
+      const rejected = assert.rejects(data.pipeTo(dest, { preventCancel: true }), TypeError);
+      await new Promise(resolve => setImmediate(resolve));
+      const locks = [data.locked, dest.locked];
+      release.resolve();
+      await Promise.all([closed, rejected]);
+      assert.deepEqual(locks, [false, false]);
+      assert.equal(response.bodyUsed, true);
+      assert.equal(cancelled, false);
+      assert.equal(next, 0);
+      const remaining = [];
+      for await (const chunk of data) remaining.push(...chunk);
+      assert.deepEqual(remaining, bytes);
+      assert.equal(cancelled, true);
+    });
+  }
+
+  for (const state of ["closed", "errored"]) {
+    test(`pipeTo preserves native rejection and cleans up when the replacement is ${state} and the destination errored`, async () => {
+      const sourceError = new Error("source");
+      const destError = new Error("destination");
+      const source = () => new ReadableStream({
+        start(controller) {
+          if (state === "closed") controller.close();
+          else controller.error(sourceError);
+        },
+      });
+      const dest = new WritableStream();
+      await dest.abort(destError);
+      // When both sides have failed, use this runtime's native error precedence.
+      const expected = await source().pipeTo(dest).catch(error => error);
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(() => new Response(source()));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      await assert.rejects(data.pipeTo(dest), error => error === expected);
+      assert.equal(cancelled, 1);
+    });
+  }
+
+  test("pipeTo keeps both locks continuously until destination close completes", async () => {
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response("last chunk"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const finishClose = deferred();
+    let closing = false;
+    const dest = new WritableStream({
+      close() { closing = true; return finishClose.promise; },
+    });
+    const pipe = data.pipeTo(dest);
+    // Check between promise reactions, including the turn just before close().
+    for (let i = 0; i < 100 && !closing && data.locked && dest.locked; i++) await Promise.resolve();
+    const locks = [data.locked, dest.locked];
+    const closeStarted = closing;
+    finishClose.resolve();
+    await pipe;
+    assert.deepEqual(locks, [true, true]);
+    assert.equal(closeStarted, true);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo preserves the final replacement chunk's write error", async () => {
+    const failure = new Error("last write failed");
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("last chunk"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({ write() { throw failure; } });
+    await assert.rejects(data.pipeTo(dest), error => error === failure);
+    assert.equal(cancelled, true);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo writes a replacement chunk before propagating an immediate source error", async () => {
+    const failure = new Error("source failed after enqueue");
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) {
+        controller.enqueue(Uint8Array.of(42));
+        controller.error(failure);
+      },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await assert.rejects(data.pipeTo(new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    })), err => err === failure);
+    assert.deepEqual(events, [42, failure]);
+  });
+
+  test("pipeTo accepts a synchronous push followed by an error before the first microtask", async () => {
+    const failure = new Error("push failed");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    });
+    const pipe = data.pipeTo(dest);
+    source.enqueue(Uint8Array.of(42));
+    source.error(failure);
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(events, [42, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  for (const [type, prefix] of [["bytes", 0], [undefined, 63]]) {
+    test(`pipeTo drains a ${type ?? "default"} pull batch starting at write ${prefix + 1}`, async () => {
+      const failure = new Error("after batch");
+      const events = [];
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        type,
+        start(controller) {
+          for (let i = 0; i < prefix; i++) controller.enqueue(Uint8Array.of(0));
+        },
+        pull(controller) {
+          controller.enqueue(Uint8Array.of(1));
+          controller.enqueue(Uint8Array.of(0, 2, 3).subarray(1));
+          queueMicrotask(() => controller.error(failure));
+        },
+      }, { highWaterMark: 0 })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        write(chunk) { events.push(...chunk); },
+        abort(reason) { events.push(reason); },
+      }, { highWaterMark: 100 });
+      await assert.rejects(data.pipeTo(dest), err => err === failure);
+      assert.deepEqual(events, [...Array(prefix).fill(0), 1, 2, 3, failure]);
+    });
+  }
+
+  test("pipeTo consumes a ready backlog without timer delays", async t => {
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < 256; i++) controller.enqueue(Uint8Array.of(i));
+        controller.close();
+      },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const timer = t.mock.method(globalThis, "setTimeout");
+    await data.pipeTo(new WritableStream());
+    assert.equal(timer.mock.callCount(), 0);
+  });
+
+  test("inspecting a frozen response preserves its own native clone method", async () => {
+    const fetched = new Response("original");
+    fetched.clone = Response.prototype.clone;
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    let copy;
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isExtensible(res), false);
+      assert.equal(Object.isFrozen(res), true);
+      assert.equal(Object.getOwnPropertyDescriptor(res, "clone").value, res.clone);
+      copy = res.clone();
+      return res;
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.deepEqual(await Promise.all([copy.text(), response.text()]), ["original", "original"]);
+  });
+
+  test("an SSE interceptor can reapply the frozen native clone descriptor", async () => {
+    const fetched = new Response("data: original\n\n", { headers: { "content-type": "text/event-stream" } });
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isFrozen(res), true);
+      const descriptor = Object.getOwnPropertyDescriptor(fetched, "clone");
+      assert.equal(Reflect.defineProperty(res, "clone", descriptor), true);
+      assert.equal(Object.defineProperty(res, "clone", { value: fetched.clone }), res);
+      assert.equal(Reflect.defineProperty(res, "clone", { value: () => {} }), false);
+      assert.equal(Object.getOwnPropertyDescriptor(res, "clone").value, res.clone);
+      return res.clone();
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(await response.text(), "data: original\n\n");
+  });
+
+  test("redefining a frozen native clone with its original value is a no-op", async () => {
+    const fetched = new Response("original");
+    Object.defineProperty(fetched, "clone", { value: Response.prototype.clone });
+    Object.freeze(fetched);
+    const client = clientFor(async () => fetched);
+    let copy;
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isFrozen(res), true);
+      const descriptor = Object.getOwnPropertyDescriptor(fetched, "clone");
+      assert.equal(Reflect.defineProperty(res, "clone", descriptor), true);
+      assert.equal(Object.defineProperty(res, "clone", { value: fetched.clone }), res);
+      assert.equal(Reflect.defineProperty(res, "clone", { value: () => {} }), false);
+      copy = res.clone();
+      return res;
+    });
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.deepEqual(await Promise.all([copy.text(), response.text()]), ["original", "original"]);
+  });
+
+  test("an interceptor sees an already frozen response as frozen", async () => {
+    const fetched = Object.freeze(new Response("original"));
+    const client = clientFor(async () => fetched);
+    client.interceptors.response.use(res => {
+      assert.equal(Object.isExtensible(res), false);
+      assert.equal(Object.isFrozen(res), true);
+      return res;
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    await data.cancel();
+  });
+
+  test("pipeTo drains a pull batch before a queued microtask error", async () => {
+    const failure = new Error("after pull");
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) {
+        for (const byte of [1, 2, 3]) controller.enqueue(Uint8Array.of(byte));
+        queueMicrotask(() => controller.error(failure));
+      },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 3 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, 3, failure]);
+  });
+
+  test("pipeTo drains the queue behind a pending read before a microtask errors the source", async () => {
+    const failure = new Error("push failed in a microtask");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 2 });
+    const pipe = data.pipeTo(dest);
+    source.enqueue(Uint8Array.of(1));
+    source.enqueue(Uint8Array.of(2));
+    queueMicrotask(() => source.error(failure));
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(events, [1, 2, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  for (const [capacity, sealed] of [[2, false], [65, false], [2, true]]) {
+    test(`pipeTo drains ${capacity} buffered chunks before a synchronous error (sealed=${sealed})`, async () => {
+      const failure = new Error("buffered source failed");
+      const events = [];
+      const bytes = Array.from({ length: capacity }, (_, i) => i);
+      let source;
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => {
+        const body = new ReadableStream({
+          start(controller) {
+            source = controller;
+            for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+          },
+        });
+        return new Response(sealed ? Object.preventExtensions(body) : body);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        write(chunk) { events.push(...chunk); },
+        abort(reason) { events.push(reason); },
+      }, { highWaterMark: capacity });
+      const pipe = data.pipeTo(dest);
+      source.error(failure);
+      await assert.rejects(pipe, err => err === failure);
+      assert.deepEqual(events, [...bytes, failure]);
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+    });
+  }
+
+  test("pipeTo drains the buffered batch before a refill pull errors the source", async () => {
+    const failure = new Error("refill failed");
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1));
+        controller.enqueue(Uint8Array.of(2));
+      },
+      pull(controller) { controller.error(failure); },
+    }, { highWaterMark: 2 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 2 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, failure]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  for (const size of [0, 1]) {
+    for (const callback of ["size", "write"]) {
+      test(`pipeTo yields to abort when a sink of size ${size} refills the source from ${callback}()`, async () => {
+        const ac = new AbortController();
+        const reason = new Error("stop refilling");
+        let source, cancelled;
+        let refills = 0;
+        const client = clientFor(async () => new Response("original"));
+        client.interceptors.response.use(() => new Response(new ReadableStream({
+          start(controller) {
+            source = controller;
+            controller.enqueue(Uint8Array.of(1));
+          },
+          cancel(error) { cancelled = error; },
+        })));
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        const refill = chunk => {
+          // Stop a broken implementation deterministically instead of hanging the test process.
+          if (++refills === 4096) source.close();
+          else source.enqueue(chunk);
+        };
+        const dest = new WritableStream({
+          write(chunk) { if (callback === "write") refill(chunk); },
+        }, {
+          size(chunk) {
+            if (callback === "size") refill(chunk);
+            return size;
+          },
+        });
+        const timer = setTimeout(() => ac.abort(reason), 0);
+        try {
+          const pipe = data.pipeTo(dest, { signal: ac.signal });
+          assert.ok(refills < 4096, "pipeTo must return before exhausting the refill guard");
+          await assert.rejects(pipe, error => error === reason);
+          assert.ok(refills > 0 && refills < 4096);
+          assert.equal(cancelled, reason);
+          assert.equal(data.locked, false);
+          assert.equal(dest.locked, false);
+        } finally {
+          clearTimeout(timer);
+        }
+      });
+    }
+  }
+
+  test("pipeTo drains a synchronous sink refill before the next pull errors the source", async () => {
+    const failure = new Error("pull after write failed");
+    const events = [];
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        source = controller;
+        controller.enqueue(Uint8Array.of(1));
+        controller.enqueue(Uint8Array.of(2));
+      },
+      pull(controller) { controller.error(failure); },
+    }, { highWaterMark: 2 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) {
+        events.push(...chunk);
+        if (chunk[0] === 1) source.enqueue(Uint8Array.of(3));
+      },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 3 });
+    await Promise.resolve(); // Start the sink before the first write.
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, 3, failure]);
+  });
+
+  for (const callback of ["size", "write"]) {
+    test(`pipeTo exposes dequeued capacity to a live sink ${callback}() callback`, async () => {
+      const bytes = [];
+      let source, capacity;
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) {
+          source = controller;
+          controller.enqueue(Uint8Array.of(1));
+        },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const refill = () => {
+        capacity = source.desiredSize;
+        if (capacity > 0) source.enqueue(Uint8Array.of(2));
+        source.close();
+      };
+      const dest = new WritableStream({
+        write(chunk) {
+          bytes.push(...chunk);
+          if (callback === "write" && chunk[0] === 1) refill();
+        },
+      }, {
+        size(chunk) {
+          if (callback === "size" && chunk[0] === 1) refill();
+          return 1;
+        },
+      });
+      await Promise.resolve();
+      await data.pipeTo(dest);
+      assert.equal(capacity, 1);
+      assert.deepEqual(bytes, [1, 2]);
+    });
+  }
+
+  test("pipeTo drains a refilled queue before the next pull errors the source", async () => {
+    const failure = new Error("second pull failed");
+    const events = [];
+    let pulls = 0;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1));
+        controller.enqueue(Uint8Array.of(2));
+      },
+      pull(controller) {
+        if (++pulls > 1) return controller.error(failure);
+        controller.enqueue(Uint8Array.of(3));
+        controller.enqueue(Uint8Array.of(4));
+      },
+    }, { highWaterMark: 2 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 4 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [1, 2, 3, 4, failure]);
+  });
+
+  test("pipeTo drains a large mid-turn refill before the next pull errors the source", async () => {
+    const failure = new Error("second pull failed");
+    const events = [];
+    let pulls = 0;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        for (let i = 0; i < 70; i++) controller.enqueue(Uint8Array.of(i));
+      },
+      pull(controller) {
+        if (++pulls > 1) return controller.error(failure);
+        for (let i = 70; i < 170; i++) controller.enqueue(Uint8Array.of(i));
+      },
+    }, { highWaterMark: 70 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(reason) { events.push(reason); },
+    }, { highWaterMark: 1000 });
+    await assert.rejects(data.pipeTo(dest), err => err === failure);
+    assert.deepEqual(events, [...Array.from({ length: 170 }, (_, i) => i), failure]);
+  });
+
+  for (const callback of ["size", "write"]) {
+    test(`pipeTo closes before the final buffered chunk reaches sink ${callback}()`, async () => {
+      const failure = new Error("too late to error the source");
+      const events = [];
+      let source;
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) {
+          source = controller;
+          controller.enqueue(Uint8Array.of(42));
+          controller.close();
+        },
+      })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        write(chunk) {
+          if (callback === "write") source.error(failure);
+          events.push(...chunk);
+        },
+        close() { events.push("closed"); },
+        abort(reason) { events.push(reason); },
+      }, {
+        size() {
+          if (callback === "size") source.error(failure);
+          return 1;
+        },
+      });
+      await Promise.resolve(); // Let the sink start so write() can run synchronously.
+      await data.pipeTo(dest);
+      assert.deepEqual(events, [42, "closed"]);
+    });
+  }
+
+  test("pipeTo preserves unread bytes after a failed write with preventCancel", async () => {
+    const failure = new Error("write failed");
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(Uint8Array.of(1, 2));
+        controller.enqueue(Uint8Array.of(3, 4));
+        controller.close();
+      },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write() { throw failure; },
+    }, new ByteLengthQueuingStrategy({ highWaterMark: 2 }));
+    await assert.rejects(data.pipeTo(dest, { preventCancel: true }), err => err === failure);
+    assert.equal(cancelled, false);
+    const reader = data.getReader();
+    assert.deepEqual(await reader.read(), { done: false, value: Uint8Array.of(3, 4) });
+    await reader.closed;
+    reader.releaseLock();
+    assert.equal(cancelled, true);
+  });
+
+  test("pipeTo stops reading at a custom strategy's high water mark on abort", async () => {
+    const ac = new AbortController();
+    const failure = new Error("abort during write");
+    const started = deferred();
+    const release = deferred();
+    const writes = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) {
+        for (const byte of [1, 2, 3]) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) {
+        writes.push(...chunk);
+        started.resolve();
+        return release.promise;
+      },
+    }, { highWaterMark: 4, size: () => 4 });
+    const pipe = data.pipeTo(dest, { preventCancel: true, signal: ac.signal });
+    await started.promise;
+    ac.abort(failure);
+    release.resolve();
+    await assert.rejects(pipe, err => err === failure);
+    assert.deepEqual(writes, [1]);
+    const remaining = [];
+    for await (const chunk of data) remaining.push(...chunk);
+    assert.deepEqual(remaining, [2, 3]);
+  });
+
+  for (const byob of [false, true]) {
+    test(`non-extensible replacement closes its reader on the last chunk (BYOB=${byob})`, async () => {
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(() => new Response(Object.preventExtensions(new ReadableStream({
+        type: byob ? "bytes" : undefined,
+        start(controller) {
+          controller.enqueue(Uint8Array.of(42));
+          controller.close();
+        },
+      }))));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(data, response.body);
+      const reader = byob ? data.getReader({ mode: "byob" }) : data.getReader();
+      const result = byob ? await reader.read(new Uint8Array(4)) : await reader.read();
+      assert.deepEqual(result, { done: false, value: Uint8Array.of(42) });
+      const closed = await Promise.race([
+        reader.closed.then(() => true),
+        new Promise(resolve => setImmediate(() => resolve(false))),
+      ]);
+      assert.equal(closed, true);
+      assert.equal(cancelled, 1);
+      assert.equal(response.bodyUsed, true);
+      reader.releaseLock();
+    });
+  }
+
+  test("pipeTo preserves a source error before an abort in the next microtask", async () => {
+    const ac = new AbortController();
+    const failure = new Error("source failed first");
+    let source, aborted;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({ abort(reason) { aborted = reason; } });
+    const pipe = data.pipeTo(dest, { signal: ac.signal });
+    source.error(failure);
+    queueMicrotask(() => ac.abort(new Error("later abort")));
+    await assert.rejects(pipe, err => err === failure);
+    assert.equal(aborted, failure);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  for (const buffered of [false, true]) {
+    test(`pipeTo preserves abort before a synchronous source error (buffered=${buffered})`, async () => {
+      const ac = new AbortController();
+      const reason = new Error("abort first");
+      let source, aborted;
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        start(controller) {
+          source = controller;
+          if (buffered) controller.enqueue(Uint8Array.of(1));
+        },
+      }, { highWaterMark: 0 })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({ abort(error) { aborted = error; } });
+      const pipe = data.pipeTo(dest, { signal: ac.signal });
+      ac.abort(reason);
+      source.error(new Error("source failed later"));
+      await assert.rejects(pipe, err => err === reason);
+      assert.equal(aborted, reason);
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+    });
+  }
+
+  test("pipeTo writes a fulfilled read before aborting and cancelling by default", async () => {
+    const ac = new AbortController();
+    const reason = new Error("abort after enqueue");
+    const events = [];
+    let cancelled;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) {
+        controller.enqueue(Uint8Array.of(42));
+        ac.abort(reason);
+      },
+      cancel(error) { cancelled = error; },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      write(chunk) { events.push(...chunk); },
+      abort(error) { events.push(error); },
+    });
+    await assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === reason);
+    assert.deepEqual(events, [42, reason]);
+    assert.equal(cancelled, reason);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeTo still aborts after an outstanding write when source cancellation rejects", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop writing");
+    const failure = new Error("cancellation failed");
+    const started = deferred();
+    const release = deferred();
+    const events = [];
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(1)); },
+      cancel(error) { events.push(["cancel", error]); throw failure; },
+    })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({
+      async write() { started.resolve(); await release.promise; events.push("written"); },
+      abort(error) { events.push(["abort", error, data.locked, dest.locked]); },
+    });
+    const rejected = assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === failure);
+    await started.promise;
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    const duringWrite = [data.locked, dest.locked, ...events];
+    release.resolve();
+    await rejected;
+    assert.deepEqual(duringWrite, [true, true, ["cancel", reason]]);
+    assert.deepEqual(events, [["cancel", reason], "written", ["abort", reason, true, true]]);
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("preventCancel releases a stalled pipe even when an earlier listener stops abort propagation", async () => {
+    const ac = new AbortController();
+    ac.signal.addEventListener("abort", event => event.stopImmediatePropagation());
+    const reason = new Error("stop stalled read");
+    const pulling = deferred();
+    let source;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { source = controller; },
+      pull() { pulling.resolve(); },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream();
+    const rejected = assert.rejects(data.pipeTo(dest, { signal: ac.signal, preventCancel: true }), err => err === reason);
+    await pulling.promise;
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+    await rejected;
+    source.enqueue(Uint8Array.of(42));
+    source.close();
+    const reader = data.getReader();
+    assert.deepEqual(await reader.read(), { done: false, value: Uint8Array.of(42) });
+    assert.equal((await reader.read()).done, true);
+    reader.releaseLock();
+  });
+
+  test("pipeTo leaves a backpressured replacement unread until the destination is ready", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop before first read");
+    let pulls = 0;
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      pull(controller) { pulls++; controller.enqueue(Uint8Array.of(42)); },
+    }, { highWaterMark: 0 })));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({}, { highWaterMark: 0 });
+    const pipe = data.pipeTo(dest, { signal: ac.signal, preventCancel: true });
+    await new Promise(resolve => setImmediate(resolve));
+    ac.abort(reason);
+    await assert.rejects(pipe, err => err === reason);
+    assert.equal(pulls, 0);
+    await data.cancel();
+  });
+
+  for (const abortFirst of [false, true]) {
+    test(`preventCancel keeps a chunk enqueued ${abortFirst ? "after" : "before"} an in-flight abort`, async () => {
+      const ac = new AbortController();
+      const reason = new Error("stop");
+      const written = [];
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response(new ReadableStream({
+        pull(controller) {
+          if (abortFirst) ac.abort(reason);
+          controller.enqueue(Uint8Array.of(42));
+          if (!abortFirst) ac.abort(reason);
+          controller.enqueue(Uint8Array.of(43));
+          controller.close();
+        },
+      }, { highWaterMark: 0 })));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({ write(chunk) { written.push(...chunk); } });
+      await assert.rejects(data.pipeTo(dest, { preventCancel: true, signal: ac.signal }), err => err === reason);
+      assert.equal(cancelled, false);
+      assert.deepEqual(written, abortFirst ? [] : [42]);
+      const remaining = [];
+      for await (const chunk of data) remaining.push(...chunk);
+      assert.deepEqual([...written, ...remaining], [42, 43]);
+      assert.equal(cancelled, true);
+    });
+  }
+
+  // Keep the native signal's slots and methods but give it a distinct prototype,
+  // as with a signal from a different realm.
+  function foreignSignal(ac) {
+    const proto = Object.create(EventTarget.prototype, Object.getOwnPropertyDescriptors(AbortSignal.prototype));
+    return Object.setPrototypeOf(ac.signal, proto);
+  }
+
+  function foreignStream(stream) {
+    const proto = Object.getPrototypeOf(stream);
+    return Object.setPrototypeOf(stream, Object.create(Object.getPrototypeOf(proto), Object.getOwnPropertyDescriptors(proto)));
+  }
+
+  for (const side of ["readable", "writable"]) {
+    test(`pipeThrough tracks drain with a foreign ${side}`, async () => {
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const transform = new TransformStream();
+      const stream = foreignStream(transform[side]);
+      assert.equal(stream instanceof (side === "readable" ? ReadableStream : WritableStream), false);
+      const output = data.pipeThrough(transform);
+      assert.equal(output, transform.readable);
+      const reader = output.getReader();
+      assert.equal(new TextDecoder().decode((await reader.read()).value), "replacement");
+      assert.equal((await reader.read()).done, true);
+      reader.releaseLock();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+    });
+  }
+
+  test("pipeTo releases a discarded sibling while a foreign destination awaits its cancellation", async () => {
+    const ac = new AbortController();
+    const reason = new Error("stop");
+    let sibling, cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(res => {
+      sibling = res.clone();
+      return new Response(new ReadableStream({}, { highWaterMark: 0 }));
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = foreignStream(new WritableStream({ abort() { return sibling.body.cancel(); } }));
+    assert.equal(dest instanceof WritableStream, false);
+    const rejected = assert.rejects(data.pipeTo(dest, { signal: ac.signal }), err => err === reason);
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+    await rejected;
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("pipeThrough tracks drain with a foreign signal", async () => {
+    const signal = foreignSignal(new AbortController());
+    assert.equal(signal instanceof AbortSignal, false);
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("replacement"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const output = data.pipeThrough(new TransformStream(), { signal });
+    assert.equal(await new Response(output).text(), "replacement");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+  });
+
+  test("pipeTo with a foreign signal releases the original while abort awaits a sibling", async () => {
+    const ac = new AbortController();
+    const signal = foreignSignal(ac);
+    const reason = new Error("stop");
+    let sibling, cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(res => {
+      sibling = res.clone();
+      return new Response(new ReadableStream({}, { highWaterMark: 0 }));
+    });
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream({ abort() { return sibling.body.cancel(); } });
+    const rejected = assert.rejects(data.pipeTo(dest, { signal }), err => err === reason);
+    ac.abort(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, true);
+    await rejected;
+    assert.equal(data.locked, false);
+    assert.equal(dest.locked, false);
+  });
+
+  test("a non-extensible replacement can cancel through a live clone without waiting on its sibling", async () => {
+    const reason = new Error("stop");
+    let cancelled;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel(reasons) { cancelled = reasons; },
+    })));
+    client.interceptors.response.use(res => {
+      const clone = res.clone();
+      const body = new ReadableStream({
+        cancel(error) { return clone.body.cancel(error); },
+      }, { highWaterMark: 0 });
+      return new Response(Object.preventExtensions(body), res);
+    });
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(data, response.body);
+    assert.equal(response.bodyUsed, false);
+    assert.equal(cancelled, undefined);
+    const pending = data.cancel(reason);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(cancelled, [undefined, reason]);
+    await pending;
+    assert.equal(response.bodyUsed, true);
+  });
+
+  for (const method of ["pipeTo", "pipeThrough", "values", Symbol.asyncIterator]) {
+    test(`consuming a replacement with non-configurable ${String(method)} cancels its discarded source`, async () => {
+      let cancelled = 0;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled++; },
+      })));
+      client.interceptors.response.use(res => {
+        const body = new ReadableStream({
+          start(controller) {
+            controller.enqueue(Uint8Array.of(1));
+            controller.close();
+          },
+        });
+        Object.defineProperty(body, method, { value: body[method] });
+        return new Response(body, res);
+      });
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(data, response.body);
+      assert.equal(cancelled, 0);
+      const bytes = [];
+      const dest = new WritableStream({ write(chunk) { bytes.push(...chunk); } });
+      if (method === "pipeTo") await data.pipeTo(dest);
+      else if (method === "pipeThrough") await data.pipeThrough(new TransformStream()).pipeTo(dest);
+      else for await (const chunk of data[method]()) bytes.push(...chunk);
+      assert.deepEqual(bytes, [1]);
+      assert.equal(cancelled, 1);
+    });
+  }
+
+  for (const method of ["clone", "cancel", "tee"]) {
+    test(`an extensible replacement with non-configurable ${method} tracks cancellation`, async () => {
+      let cancelled;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel(reasons) { cancelled = reasons; },
+      })));
+      client.interceptors.response.use(res => {
+        const upstream = res.clone();
+        const body = new ReadableStream({
+          cancel(reason) { return upstream.body.cancel(reason); },
+        }, { highWaterMark: 0 });
+        const replacement = new Response(body, res);
+        const owner = method === "clone" ? replacement : body;
+        Object.defineProperty(owner, method, { value: owner[method] });
+        assert.equal(Object.isExtensible(owner), true);
+        return replacement;
+      });
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      assert.equal(data, response.body);
+      const clone = method === "clone" ? response.clone() : undefined;
+      const [left, right] = method === "tee" ? data.tee() : [response.body, clone?.body];
+      const first = left.cancel("first");
+      if (right) {
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(cancelled, undefined);
+      }
+      const second = right?.cancel("second");
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(cancelled, [undefined, right ? ["first", "second"] : "first"]);
+      await Promise.all([first, second]);
+    });
+  }
+
+  test("invalid JSON on a non-extensible replacement cancels the discarded upstream", async () => {
+    let cancelled = 0;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled++; },
+    })));
+    client.interceptors.response.use(() => Object.preventExtensions(new Response("{")));
+    const { response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(cancelled, 0);
+    await assert.rejects(response.json(), SyntaxError);
+    assert.equal(response.bodyUsed, true);
+    assert.equal(cancelled, 1);
+  });
+
+  test("a rejected JSON read on a locked replacement leaves its active reader in control", async () => {
+    let cancelled = 0;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled++; },
+    })));
+    client.interceptors.response.use(() => Object.preventExtensions(new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.of(1)); },
+    }))));
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const reader = data.getReader();
+    await reader.read();
+    await assert.rejects(response.json(), TypeError);
+    assert.equal(cancelled, 0);
+    await reader.cancel();
+    reader.releaseLock();
+    assert.equal(cancelled, 1);
+  });
+
+  test("a non-extensible replacement Response tracks cancellation of both cloned branches", async () => {
+    let cancelled;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel(reasons) { cancelled = reasons; },
+    })));
+    client.interceptors.response.use(res => {
+      const upstream = res.clone();
+      const body = new ReadableStream({
+        cancel(reason) { return upstream.body.cancel(reason); },
+      }, { highWaterMark: 0 });
+      return Object.preventExtensions(new Response(body, res));
+    });
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(data, response.body);
+    const clone = response.clone();
+    const first = response.body.cancel("first");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(cancelled, undefined);
+    const second = clone.body.cancel("second");
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(cancelled, [undefined, ["first", "second"]]);
+    await Promise.all([first, second]);
+  });
+
+  for (const method of ["pipeThrough", "pipeTo"]) {
+    test(`${method} validates the first invalid stream before reading later getters`, async () => {
+      const client = clientFor(async () => new Response("original"));
+      client.interceptors.response.use(() => new Response("replacement"));
+      const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reads = [];
+      if (method === "pipeThrough") {
+        assert.throws(() => data.pipeThrough({
+          get readable() { reads.push("readable"); return {}; },
+          get writable() { reads.push("writable"); throw new Error("unexpected writable"); },
+        }), TypeError);
+        assert.deepEqual(reads, ["readable"]);
+      } else {
+        await assert.rejects(data.pipeTo({}, {
+          get preventAbort() { reads.push("preventAbort"); throw new Error("unexpected options"); },
+        }), TypeError);
+        assert.deepEqual(reads, []);
+      }
+      assert.equal(data.locked, false);
+      assert.equal(response.bodyUsed, false);
+      assert.equal(await response.text(), "replacement");
+    });
+  }
+
+  test("pipeTo rejects throwing option getters without locking or disturbing the replacement", async () => {
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response("replacement"));
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const dest = new WritableStream();
+    for (const key of ["signal", "preventCancel", "preventAbort", "preventClose"]) {
+      const failure = new Error(key);
+      const options = { get [key]() { throw failure; } };
+      await assert.rejects(data.pipeTo(dest, options), err => err === failure);
+      assert.equal(data.locked, false);
+      assert.equal(dest.locked, false);
+      assert.equal(response.bodyUsed, false);
+    }
+    assert.equal(await response.text(), "replacement");
+  });
+
+  test("piping an already-closed replacement disturbs the response body", async () => {
+    const client = clientFor(async () => new Response("original"));
+    client.interceptors.response.use(() => new Response(new ReadableStream({
+      start(controller) { controller.close(); },
+    })));
+    const { data, response } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    assert.equal(response.bodyUsed, false);
+    const pipe = data.pipeTo(new WritableStream());
+    assert.equal(response.bodyUsed, true);
+    await pipe;
+    await assert.rejects(response.text(), TypeError);
+  });
+
+  test("pipeTo reads a callable options object's signal once and cleans up on drain", async () => {
+    let reads = 0;
+    let cancelled = false;
+    const client = clientFor(async () => new Response(new ReadableStream({
+      cancel() { cancelled = true; },
+    })));
+    client.interceptors.response.use(() => new Response("replacement"));
+    const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+    const options = Object.defineProperty(() => {}, "signal", {
+      get() {
+        reads++;
+        return new AbortController().signal;
+      },
+    });
+    await data.pipeTo(new WritableStream(), options);
+    assert.equal(reads, 1);
+    assert.equal(cancelled, true);
+  });
+
+  for (const preventCancel of [false, true]) {
+    test(`pipeTo source error cleans up before destination abort awaits a clone (preventCancel=${preventCancel})`, async () => {
+      const failure = new Error("source failed");
+      let sibling;
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(res => {
+        sibling = res.clone();
+        return new Response(new ReadableStream({
+          pull(controller) { controller.error(failure); },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const dest = new WritableStream({
+        async abort(reason) {
+          assert.equal(reason, failure);
+          await sibling.body.cancel();
+        },
+      });
+      const rejected = assert.rejects(data.pipeTo(dest, { preventCancel }), err => err === failure);
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+      await rejected;
+      assert.equal(data.locked, false);
+    });
+  }
+
+  for (const method of ["pipeTo", "pipeThrough"]) {
+    test(`cancelling an independent clone during a healthy ${method} preserves lazy input`, async () => {
+      const pulling = deferred();
+      const resume = deferred();
+      let independent;
+      const client = clientFor(async () => new Response("data: still here\n\n"));
+      client.interceptors.response.use(res => {
+        independent = res.clone();
+        let reader;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            pulling.resolve();
+            await resume.promise;
+            reader ??= res.body.getReader();
+            const { done, value } = await reader.read();
+            if (done) controller.close();
+            else controller.enqueue(value);
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const chunks = [];
+      const sink = new WritableStream({ write(chunk) { chunks.push(chunk); } });
+      const pipe = method === "pipeTo" ? data.pipeTo(sink) : data.pipeThrough(new TransformStream()).pipeTo(sink);
+      await pulling.promise;
+      const cancelled = independent.body.cancel();
+      resume.resolve();
+      await Promise.all([pipe, cancelled]);
+      assert.equal(Buffer.concat(chunks).toString(), "data: still here\n\n");
+    });
+
+    test(`a cloned ${method} cancels its source while destination abort awaits it`, async () => {
+      const cancelled = deferred();
+      const aborted = deferred();
+      const client = clientFor(async () => new Response(new ReadableStream({
+        cancel(reason) { cancelled.resolve(reason); },
+      })));
+      client.interceptors.response.use(res => res.clone());
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const ac = new AbortController();
+      const reason = new Error("stop piping");
+      const writable = new WritableStream({
+        async abort() {
+          await cancelled.promise;
+          aborted.resolve();
+        },
+      });
+      const options = { signal: ac.signal };
+      let pipe;
+      if (method === "pipeTo") pipe = assert.rejects(data.pipeTo(writable, options), err => err === reason);
+      else data.pipeThrough({ writable, readable: new ReadableStream() }, options);
+      const timeout = setTimeout(() => cancelled.resolve("timed out"), 1000);
+      try {
+        ac.abort(reason);
+        await Promise.all([pipe, aborted.promise]);
+        assert.deepEqual(await cancelled.promise, [undefined, reason]);
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(data.locked, false);
+      } finally {
+        clearTimeout(timeout);
+      }
+    });
+  }
+
+  test("pipeThrough with null options releases the lazy clone and its discarded sibling", async () => {
+    for (const innerPipe of [false, true]) {
+      let cancelled = false;
+      const client = clientFor(async () => new Response(new ReadableStream({
+        start(controller) { controller.enqueue(new Uint8Array([1])); },
+        cancel() { cancelled = true; },
+      })));
+      client.interceptors.response.use(res => {
+        const clone = res.clone();
+        const body = innerPipe ? clone.body.pipeThrough(new TransformStream(), null) : clone.body;
+        let reader;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            reader ??= body.getReader();
+            const step = await reader.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) { return reader.cancel(reason); },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const reader = data.pipeThrough(new TransformStream(), null).getReader();
+      assert.deepEqual((await reader.read()).value, new Uint8Array([1]));
+      await reader.cancel();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(cancelled, true);
+      assert.equal(data.locked, false);
+    }
+  });
+
+  test("deferred cancellation preserves lazy-wrapped original stream across nonterminal pipeTo/cancel/reader failures", async () => {
+    const decoder = new TextDecoder();
+    const makeLazyStreamCall = async ({ failSource = false, closeSource = false } = {}) => {
+      let origCancelled = false;
+      const origSource = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("first\n"));
+          controller.enqueue(new TextEncoder().encode("second\n"));
+          if (closeSource) controller.close();
+        },
+        cancel() { origCancelled = true; },
+      });
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(origSource, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      }));
+      client.interceptors.response.use(res => {
+        let inner;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            if (failSource) {
+              controller.error(new Error("source boom"));
+              return;
+            }
+            inner ??= res.body.getReader();
+            const step = await inner.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) {
+            return inner ? inner.cancel(reason) : res.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const result = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      return { stream: result.data, isOrigCancelled: () => origCancelled };
+    };
+
+    // 1. pipeTo with preventCancel: true rejected by aborted signal leaves stream readable and preserves original response.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall({ closeSource: true });
+      const abort = new AbortController();
+      abort.abort(new Error("pipe aborted"));
+      const dest = new WritableStream({ write() {} });
+      await assert.rejects(stream.pipeTo(dest, { preventCancel: true, signal: abort.signal }), /pipe aborted/);
+      assert.equal(isOrigCancelled(), false, "aborted pipeTo with preventCancel:true must not cancel original stream");
+      const reader = stream.getReader();
+      const chunks = [];
+      for (;;) {
+        const step = await reader.read();
+        if (step.done) break;
+        chunks.push(decoder.decode(step.value));
+      }
+      assert.deepEqual(chunks, ["first\n", "second\n"]);
+    }
+
+    // 2. pipeTo with preventCancel: true rejected by destination error leaves stream readable and preserves original response.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      let writes = 0;
+      const failingDest = new WritableStream({
+        write() {
+          writes++;
+          throw new Error("dest write fail");
+        },
+      });
+      await assert.rejects(stream.pipeTo(failingDest, { preventCancel: true }), /dest write fail/);
+      assert.equal(writes, 1);
+      assert.equal(isOrigCancelled(), false, "failed pipeTo with preventCancel:true must not cancel original stream");
+      const reader = stream.getReader();
+      const next = await reader.read();
+      assert.equal(next.done, false);
+      assert.equal(decoder.decode(next.value), "second\n");
+      await reader.cancel();
+      assert.equal(isOrigCancelled(), true, "original stream cancels once remaining branch cancels");
+    }
+
+    // 3. pipeTo with preventCancel: true rejected because selected stream itself errored DOES cancel discarded original.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall({ failSource: true });
+      const okDest = new WritableStream({ write() {} });
+      await assert.rejects(stream.pipeTo(okDest, { preventCancel: true }), /source boom/);
+      assert.equal(isOrigCancelled(), true, "errored selected stream must still cancel discarded original response");
+    }
+
+    // 4. pipeTo with default preventCancel: false rejected by destination error DOES cancel discarded original.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const failingDest = new WritableStream({ write() { throw new Error("dest fail"); } });
+      await assert.rejects(stream.pipeTo(failingDest), /dest fail/);
+      assert.equal(isOrigCancelled(), true, "pipeTo without preventCancel cancels discarded original on failure");
+    }
+
+    // 5. pipeTo into a locked destination does not cancel original stream.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const dest = new WritableStream({ write() {} });
+      const writer = dest.getWriter();
+      await assert.rejects(stream.pipeTo(dest), TypeError);
+      writer.releaseLock();
+      assert.equal(isOrigCancelled(), false, "pipeTo into locked destination must not cancel original stream");
+      await stream.cancel();
+      assert.equal(isOrigCancelled(), true);
+    }
+
+    // 6. cancel() on a locked stream rejects without cancelling the original response; reader still reads all chunks.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const reader = stream.getReader();
+      await assert.rejects(stream.cancel(), TypeError);
+      assert.equal(isOrigCancelled(), false, "rejected cancel() on locked stream must not cancel original stream");
+      const first = await reader.read();
+      assert.equal(first.done, false);
+      assert.equal(decoder.decode(first.value), "first\n");
+      const second = await reader.read();
+      assert.equal(second.done, false);
+      assert.equal(decoder.decode(second.value), "second\n");
+      await reader.cancel();
+      assert.equal(isOrigCancelled(), true);
+    }
+
+    // 7. releaseLock() followed by rejected reader.cancel() / reader.read() preserves original stream.
+    {
+      const { stream, isOrigCancelled } = await makeLazyStreamCall();
+      const reader = stream.getReader();
+      reader.releaseLock();
+      await assert.rejects(reader.cancel(), TypeError);
+      await assert.rejects(reader.read(), TypeError);
+      assert.equal(isOrigCancelled(), false, "rejected operations on released reader must not cancel original stream");
+      const reader2 = stream.getReader();
+      const first = await reader2.read();
+      assert.equal(first.done, false);
+      assert.equal(decoder.decode(first.value), "first\n");
+      await reader2.cancel();
+      assert.equal(isOrigCancelled(), true);
+    }
+
+    const waitFor = async (predicate, timeoutMs = 500) => {
+      const deadline = Date.now() + timeoutMs;
+      while (!predicate() && Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      return predicate();
+    };
+
+    // 8. Cancelling a lazy wrapper that forwards cancel() to a cloned response does not deadlock,
+    // regardless of whether the wrapper reads the clone via getReader(), ReadableStream.from(),
+    // an async generator tap, async iterator pull, values(), pipeThrough(), pipeTo(), or tee().
+    const cloneWrappers = [
+      ["getReader", (cloned) => {
+        let inner;
+        return new ReadableStream({
+          async pull(controller) {
+            inner ??= cloned.body.getReader();
+            const step = await inner.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) {
+            return inner ? inner.cancel(reason) : cloned.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 });
+      }],
+      ["ReadableStream.from", (cloned) => ReadableStream.from(cloned.body)],
+      ["async-generator-tap", (cloned) => {
+        async function* tap(body) {
+          for await (const chunk of body) yield chunk;
+        }
+        return ReadableStream.from(tap(cloned.body));
+      }],
+      ["async-iterator-return", (cloned) => {
+        let iter;
+        return new ReadableStream({
+          async pull(controller) {
+            iter ??= cloned.body[Symbol.asyncIterator]();
+            const step = await iter.next();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel() {
+            return iter ? iter.return() : cloned.body.cancel();
+          },
+        }, { highWaterMark: 0 });
+      }],
+      ["values-return", (cloned) => {
+        let iter;
+        return new ReadableStream({
+          async pull(controller) {
+            iter ??= cloned.body.values();
+            const step = await iter.next();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel() {
+            return iter ? iter.return() : cloned.body.cancel();
+          },
+        }, { highWaterMark: 0 });
+      }],
+      ["pipeThrough", (cloned) => cloned.body.pipeThrough(new TransformStream())],
+      ["pipeTo-await-cancel", (cloned) => {
+        const ts = new TransformStream();
+        const pipe = cloned.body.pipeTo(ts.writable);
+        const reader = ts.readable.getReader();
+        return new ReadableStream({
+          async pull(controller) {
+            const step = await reader.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          async cancel(reason) {
+            await reader.cancel(reason);
+            await pipe.catch(() => {});
+          },
+        }, { highWaterMark: 0 });
+      }],
+      ["tee-wrapper", (cloned) => {
+        const [a, b] = cloned.body.tee();
+        void b.cancel().catch(() => {});
+        return ReadableStream.from(a);
+      }],
+    ];
+    for (const [wrapperName, wrapClone] of cloneWrappers) {
+      const modes = wrapperName === "getReader"
+        ? ["stream.cancel", "reader.cancel", "for-await-break", "pipeThrough.cancel", "pipeTo-dest-error", "pipeTo-signal-abort", "tee-branches-cancel"]
+        : ["pipeTo-dest-error", "pipeThrough.cancel", "for-await-break", "stream.cancel"];
+      for (const mode of modes) {
+        let origController;
+        let origCancelled = false;
+        const origSource = new ReadableStream({
+          start(controller) {
+            origController = controller;
+            controller.enqueue(new TextEncoder().encode("event-1\n"));
+          },
+          cancel() { origCancelled = true; },
+        });
+        const cloneWrapClient = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(origSource, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+        }));
+        cloneWrapClient.interceptors.response.use(res => {
+          const cloned = res.clone();
+          return new Response(wrapClone(cloned), cloned);
+        });
+        const { data } = await sdk.getApiV1AdminAuditStream({ client: cloneWrapClient, throwOnError: true });
+        const deadline = setTimeout(() => {
+          try { origController.close(); } catch {}
+        }, 1500);
+        let raceTimer;
+        try {
+          const raced = Promise.race([
+            (async () => {
+              if (mode === "stream.cancel") {
+                if (wrapperName === "async-generator-tap") {
+                  // An async generator only enters `for await (const c of cloned.body)` on first pull.
+                  const r = data.getReader();
+                  await r.read();
+                  r.releaseLock();
+                }
+                await data.cancel();
+              } else if (mode === "reader.cancel") {
+                const reader = data.getReader();
+                await reader.cancel();
+              } else if (mode === "for-await-break") {
+                for await (const _chunk of data) break;
+              } else if (mode === "pipeThrough.cancel") {
+                const piped = data.pipeThrough(new TransformStream());
+                await piped.cancel();
+                await waitFor(() => origCancelled);
+              } else if (mode === "pipeTo-dest-error") {
+                const failing = new WritableStream({ write() { throw new Error("dest boom"); } });
+                await assert.rejects(data.pipeTo(failing), /dest boom/);
+                await waitFor(() => origCancelled);
+              } else if (mode === "pipeTo-signal-abort") {
+                const ac = new AbortController();
+                ac.abort(new Error("aborted pipe"));
+                const okDest = new WritableStream({ write() {} });
+                await assert.rejects(data.pipeTo(okDest, { signal: ac.signal }), /aborted pipe/);
+              } else if (mode === "tee-branches-cancel") {
+                const [a, b] = data.tee();
+                const cancelA = a.cancel();
+                await Promise.resolve();
+                assert.equal(origCancelled, false, "cancelling one tee branch must not cancel original before sibling finishes");
+                await Promise.all([cancelA, b.cancel()]);
+              }
+              return "completed";
+            })(),
+            new Promise((_, reject) => {
+              raceTimer = setTimeout(() => reject(new Error(`deadlocked on ${wrapperName}/${mode}`)), 1000);
+            }),
+          ]);
+          assert.equal(await raced, "completed");
+          assert.equal(await waitFor(() => origCancelled), true, `${wrapperName}/${mode} must cancel original stream without deadlocking`);
+        } finally {
+          clearTimeout(deadline);
+          clearTimeout(raceTimer);
+        }
+      }
+    }
+
+    // 8b. Multiple discarded sibling clones do not recursively cancel each other on pipe failure.
+    for (const wrapperKind of ["getReader", "ReadableStream.from"]) {
+      let origController;
+      let origCancelled = false;
+      const origSource = new ReadableStream({
+        start(controller) {
+          origController = controller;
+          controller.enqueue(new TextEncoder().encode("event-1\n"));
+        },
+        cancel() { origCancelled = true; },
+      });
+      const multiCloneClient = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(origSource, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      }));
+      // Interceptor 1 returns a clone (leaves original + clone1 both observed),
+      // Interceptor 2 clones again (leaves original + clone1 + clone2 all observed),
+      // Interceptor 3 wraps clone3 lazily so original, clone1, and clone2 are all discarded siblings.
+      multiCloneClient.interceptors.response.use(res => res.clone());
+      multiCloneClient.interceptors.response.use(res => res.clone());
+      multiCloneClient.interceptors.response.use(res => {
+        const cloned = res.clone();
+        if (wrapperKind === "ReadableStream.from") {
+          return new Response(ReadableStream.from(cloned.body), cloned);
+        }
+        let inner;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            inner ??= cloned.body.getReader();
+            const step = await inner.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) {
+            return inner ? inner.cancel(reason) : cloned.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 }), cloned);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client: multiCloneClient, throwOnError: true });
+      const deadline = setTimeout(() => { try { origController.close(); } catch {} }, 1500);
+      try {
+        const failing = new WritableStream({ write() { throw new Error("dest boom multi-clone"); } });
+        await assert.rejects(data.pipeTo(failing), (err) => {
+          assert.equal(err?.message, "dest boom multi-clone", `expected destination error, got ${err}`);
+          return true;
+        });
+        assert.equal(await waitFor(() => origCancelled), true, `${wrapperKind} multi-clone must cancel original cleanly`);
+      } finally {
+        clearTimeout(deadline);
+      }
+    }
+
+    // 9. Releasing a reader immediately after a completed read (or on an already-closed/errored replacement stream)
+    // still cancels the discarded live original response, while releasing on a live readable stream keeps it open.
+    {
+      const makeClosedReplacementCall = async (makeReplacementBody) => {
+        let origCancelled = false;
+        const origSource = new ReadableStream({
+          cancel() { origCancelled = true; },
+        });
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(origSource, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+        }));
+        client.interceptors.response.use(() => new Response(makeReplacementBody(), {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }));
+        const result = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        return { stream: result.data, isOrigCancelled: () => origCancelled };
+      };
+
+      // 9a. Immediate releaseLock() right after starting read() on already-closed stream.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({ start(c) { c.close(); } }),
+        );
+        const reader = stream.getReader();
+        const readPromise = reader.read();
+        reader.releaseLock();
+        const step = await readPromise;
+        assert.equal(step.done, true);
+        assert.equal(isOrigCancelled(), true, "immediate releaseLock after closed read must cancel original");
+      }
+
+      // 9b. releaseLock() without read() on already-closed stream.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({ start(c) { c.close(); } }),
+        );
+        const reader = stream.getReader();
+        reader.releaseLock();
+        assert.equal(isOrigCancelled(), true, "releaseLock on already-closed stream must cancel original");
+      }
+
+      // 9c. releaseLock() immediately after draining the final queued chunk of a closed stream.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({
+            start(c) {
+              c.enqueue(new TextEncoder().encode("only\n"));
+              c.close();
+            },
+          }),
+        );
+        const reader = stream.getReader();
+        const step = await reader.read();
+        assert.equal(step.done, false);
+        assert.equal(decoder.decode(step.value), "only\n");
+        reader.releaseLock();
+        assert.equal(isOrigCancelled(), true, "releaseLock after final chunk of closed stream must cancel original");
+      }
+
+      // 9d. releaseLock() on already-errored stream cancels original.
+      {
+        const { stream, isOrigCancelled } = await makeClosedReplacementCall(
+          () => new ReadableStream({ start(c) { c.error(new Error("already failed")); } }),
+        );
+        const reader = stream.getReader();
+        reader.closed.catch(() => {});
+        reader.releaseLock();
+        assert.equal(isOrigCancelled(), true, "releaseLock on already-errored stream must cancel original");
+      }
+
+      // 9e. Synchronous releaseLock() -> getReader() on a live readable stream neither locks nor cancels original.
+      {
+        const { stream, isOrigCancelled } = await makeLazyStreamCall();
+        const r1 = stream.getReader();
+        r1.releaseLock();
+        const r2 = stream.getReader();
+        assert.equal(isOrigCancelled(), false, "releasing reader on live stream must not cancel original");
+        const first = await r2.read();
+        assert.equal(first.done, false);
+        assert.equal(decoder.decode(first.value), "first\n");
+        await r2.cancel();
+        assert.equal(isOrigCancelled(), true);
+      }
+    }
+
+    // 10. pipeThrough(ts, { preventCancel: true }) cancels discarded original once the internal pipe settles on drain,
+    // preserves original on early cancel of output, and cancels original if source errors.
+    {
+      // 10a. Drain via getReader() and via Response.text().
+      for (const drainMode of ["getReader", "responseText"]) {
+        let origCancelled = false;
+        const origSource = new ReadableStream({
+          cancel() { origCancelled = true; },
+        });
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(origSource, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+        }));
+        client.interceptors.response.use(() => new Response("data: ok\n\n", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }));
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        const piped = data.pipeThrough(new TransformStream(), { preventCancel: true });
+        if (drainMode === "getReader") {
+          const reader = piped.getReader();
+          const chunks = [];
+          for (;;) {
+            const step = await reader.read();
+            if (step.done) break;
+            chunks.push(decoder.decode(step.value));
+          }
+          assert.equal(chunks.join(""), "data: ok\n\n");
+        } else {
+          assert.equal(await new Response(piped).text(), "data: ok\n\n");
+        }
+        assert.equal(await waitFor(() => origCancelled), true, `draining pipeThrough({ preventCancel: true }) via ${drainMode} must cancel original`);
+      }
+
+      // 10b. Early cancel of pipeThrough({ preventCancel: true }) preserves unread source and original.
+      {
+        const { stream, isOrigCancelled } = await makeLazyStreamCall();
+        const piped = stream.pipeThrough(
+          new TransformStream(undefined, { highWaterMark: 1 }, { highWaterMark: 0 }),
+          { preventCancel: true },
+        );
+        const pipedReader = piped.getReader();
+        const first = await pipedReader.read();
+        assert.equal(first.done, false);
+        assert.equal(decoder.decode(first.value), "first\n");
+        await pipedReader.cancel();
+        await new Promise(resolve => setTimeout(resolve, 10));
+        assert.equal(isOrigCancelled(), false, "cancelling pipeThrough({ preventCancel: true }) output must preserve original");
+        assert.equal(stream.locked, false);
+        const reader = stream.getReader();
+        const step = await reader.read();
+        assert.equal(step.done, false);
+        assert.equal(decoder.decode(step.value), "second\n");
+        await reader.cancel();
+        assert.equal(isOrigCancelled(), true);
+      }
+
+      // 10c. Source error during pipeThrough({ preventCancel: true }) cancels discarded original.
+      {
+        const { stream, isOrigCancelled } = await makeLazyStreamCall({ failSource: true });
+        const piped = stream.pipeThrough(new TransformStream(), { preventCancel: true });
+        await assert.rejects(piped.getReader().read(), /source boom/);
+        assert.equal(await waitFor(() => isOrigCancelled()), true, "errored source in pipeThrough({ preventCancel: true }) must cancel original");
+      }
+    }
+
+    // 11. Calling iterator.return() while iterator.next() is pending does not prematurely cancel
+    // the lazy source and preserves the pending chunk(s).
+    {
+      let origCancelled = false;
+      const origSource = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode("pending-1\n"));
+          c.enqueue(new TextEncoder().encode("pending-2\n"));
+        },
+        cancel() { origCancelled = true; },
+      });
+      const gates = [];
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(origSource, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      }));
+      client.interceptors.response.use(res => {
+        let reader;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            await new Promise(resolve => gates.push(resolve));
+            reader ??= res.body.getReader();
+            const step = await reader.read();
+            if (step.done) controller.close();
+            else controller.enqueue(step.value);
+          },
+          cancel(reason) {
+            return reader ? reader.cancel(reason) : res.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const iter = data[Symbol.asyncIterator]();
+      const p1 = iter.next();
+      const p2 = iter.next();
+      const pRet = iter.return("stopped");
+      await waitFor(() => gates.length >= 1);
+      assert.equal(origCancelled, false, "iterator.return() while next() is pending must not prematurely cancel original");
+      gates.shift()();
+      const r1 = await p1;
+      assert.equal(r1.done, false);
+      assert.equal(decoder.decode(r1.value), "pending-1\n");
+      await waitFor(() => gates.length >= 1);
+      assert.equal(origCancelled, false, "original must remain open until all queued pending next() calls finish");
+      gates.shift()();
+      const r2 = await p2;
+      assert.equal(r2.done, false);
+      assert.equal(decoder.decode(r2.value), "pending-2\n");
+      const rRet = await pRet;
+      assert.deepEqual(rRet, { value: "stopped", done: true });
+      assert.equal(await waitFor(() => origCancelled), true, "original must cancel once pending next() and return() complete");
+    }
+
+    // 12. Deferred cleanup retries when an original body's reader lock is released asynchronously
+    // during (or after) wrapper cancellation.
+    for (const variant of [
+      "lazy-async-release-on-cancel",
+      "lazy-async-gen-finally-release",
+      "lazy-preventCancel-values-gen",
+      "eager-async-release-on-cancel",
+      "eager-post-cancel-timer-release",
+      "lazy-post-cancel-timer-release",
+    ]) {
+      for (const trigger of (variant === "lazy-async-release-on-cancel"
+        ? ["stream.cancel", "reader.cancel", "for-await-break", "pipeTo-dest-error", "pipeTo-signal-abort", "pipeThrough.cancel"]
+        : ["stream.cancel", "reader.cancel"])) {
+        let origCancelled = false;
+        const origSource = new ReadableStream({
+          start(c) {
+            c.enqueue(new TextEncoder().encode("chunk-1\n"));
+            c.enqueue(new TextEncoder().encode("chunk-2\n"));
+          },
+          cancel() { origCancelled = true; },
+        });
+        const client = createClient(createConfig({
+          baseUrl: "https://admin.example",
+          fetch: async () => new Response(origSource, {
+            status: 200,
+            headers: { "content-type": "text/event-stream" },
+          }),
+        }));
+        client.interceptors.response.use(res => {
+          if (variant === "lazy-async-gen-finally-release") {
+            async function* tap(body) {
+              const r = body.getReader();
+              try {
+                for (;;) {
+                  const step = await r.read();
+                  if (step.done) return;
+                  yield step.value;
+                }
+              } finally {
+                r.releaseLock();
+              }
+            }
+            return new Response(ReadableStream.from(tap(res.body)), res);
+          }
+          if (variant === "lazy-preventCancel-values-gen") {
+            async function* tap(body) {
+              for await (const chunk of body.values({ preventCancel: true })) yield chunk;
+            }
+            return new Response(ReadableStream.from(tap(res.body)), res);
+          }
+          let reader = variant.startsWith("eager-") ? res.body.getReader() : undefined;
+          return new Response(new ReadableStream({
+            async pull(controller) {
+              reader ??= res.body.getReader();
+              const step = await reader.read();
+              if (step.done) controller.close();
+              else controller.enqueue(step.value);
+            },
+            async cancel() {
+              if (variant.endsWith("-post-cancel-timer-release")) {
+                const r = reader;
+                setTimeout(() => r?.releaseLock(), 10);
+                return;
+              }
+              await new Promise(resolve => setTimeout(resolve, 5));
+              reader?.releaseLock();
+            },
+          }, { highWaterMark: 0 }), res);
+        });
+        const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+        if (trigger === "stream.cancel") {
+          const r = data.getReader();
+          const first = await r.read();
+          assert.equal(first.done, false);
+          r.releaseLock();
+          await data.cancel();
+        } else if (trigger === "reader.cancel") {
+          const r = data.getReader();
+          const first = await r.read();
+          assert.equal(first.done, false);
+          await r.cancel();
+        } else if (trigger === "for-await-break") {
+          for await (const _chunk of data) break;
+        } else if (trigger === "pipeTo-dest-error") {
+          const failing = new WritableStream({ write() { throw new Error("dest fail"); } });
+          await assert.rejects(data.pipeTo(failing), /dest fail/);
+        } else if (trigger === "pipeTo-signal-abort") {
+          const ac = new AbortController();
+          const dest = new WritableStream({
+            async write() {
+              ac.abort(new Error("mid-pipe abort"));
+              await new Promise(resolve => setTimeout(resolve, 5));
+            },
+          });
+          await assert.rejects(data.pipeTo(dest, { signal: ac.signal }), /mid-pipe abort/);
+        } else if (trigger === "pipeThrough.cancel") {
+          const piped = data.pipeThrough(new TransformStream());
+          const r = piped.getReader();
+          await r.read();
+          await r.cancel();
+        }
+        assert.equal(
+          await waitFor(() => origCancelled),
+          true,
+          `${variant} (${trigger}) must cancel original once reader lock is released asynchronously`,
+        );
+      }
+    }
+
+    // 13. pipeThrough({ writable, readable }) with an independent already-closed or cancelled readable
+    // does not prematurely cancel the lazy source or drop pending writable input.
+    for (const readableMode of ["already-closed", "early-cancelled"]) {
+      let origClosedOrCancelled = false;
+      const origSource = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode("part-1\n"));
+          c.enqueue(new TextEncoder().encode("part-2\n"));
+          c.close();
+        },
+        cancel() { origClosedOrCancelled = true; },
+      });
+      const client = createClient(createConfig({
+        baseUrl: "https://admin.example",
+        fetch: async () => new Response(origSource, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        }),
+      }));
+      const pullGates = [];
+      client.interceptors.response.use(res => {
+        let reader;
+        return new Response(new ReadableStream({
+          async pull(controller) {
+            await new Promise(resolve => pullGates.push(resolve));
+            reader ??= res.body.getReader();
+            const step = await reader.read();
+            if (step.done) {
+              origClosedOrCancelled = true;
+              controller.close();
+            } else {
+              controller.enqueue(step.value);
+            }
+          },
+          cancel(reason) {
+            return reader ? reader.cancel(reason) : res.body.cancel(reason);
+          },
+        }, { highWaterMark: 0 }), res);
+      });
+      const { data } = await sdk.getApiV1AdminAuditStream({ client, throwOnError: true });
+      const received = [];
+      let writableClosed = false;
+      const writable = new WritableStream({
+        write(chunk) { received.push(decoder.decode(chunk)); },
+        close() { writableClosed = true; },
+      });
+      const readable = readableMode === "already-closed"
+        ? new ReadableStream({ start(c) { c.close(); } })
+        : new ReadableStream({ start(c) { c.enqueue("independent"); } });
+
+      const out = data.pipeThrough({ writable, readable });
+      if (readableMode === "already-closed") {
+        const step = await out.getReader().read();
+        assert.equal(step.done, true);
+      } else {
+        await out.cancel();
+      }
+      // Give the pipe a turn; the lazy source must NOT have been cancelled by out finishing.
+      await new Promise(resolve => setTimeout(resolve, 10));
+      assert.equal(origClosedOrCancelled, false, `${readableMode} independent readable must not prematurely cancel lazy source`);
+
+      // Release all pulls and verify every chunk reaches writable intact.
+      for (let i = 0; i < 3; i++) {
+        await waitFor(() => pullGates.length >= 1);
+        pullGates.shift()();
+      }
+      assert.equal(await waitFor(() => writableClosed), true, `${readableMode} writable must finish receiving all chunks`);
+      assert.deepEqual(received, ["part-1\n", "part-2\n"]);
+    }
   });
 }

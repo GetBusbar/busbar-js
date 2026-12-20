@@ -5454,7 +5454,7 @@ export type ViewPage = {
     /**
      * Unix milliseconds
      */
-    as_of: number;
+    as_of: string;
     fields: Array<{
         [key: string]: unknown;
     }>;
