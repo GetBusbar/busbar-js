@@ -2015,37 +2015,69 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
           if (!isDictionary(opts)) return origPipeTo(dest, opts);
           const options = pipeOptions(opts);
           if (s.locked) return origPipeTo(dest, options);
-          const { preventAbort, preventCancel, preventClose, signal } = options;
-          // Pipe the actual source so it is disturbed immediately, even when
-          // the destination never pulls. Defer propagation until we can notify
-          // siblings before awaiting a cancel, abort or close that depends on them.
-          const pipe = origPipeTo(dest, { preventAbort: true, preventCancel: true, preventClose: true, signal });
-          if (!s.locked) return pipe; // Native validation failed without starting a pipe.
-          const propagate = async (failed: boolean, reason?: unknown) => {
-            const terminated = !failed || isStreamTerminated(s);
-            // Hold both locks during shutdown. The tracked reader also catches
-            // a source closing or erroring while a destination abort is pending.
-            const reader = getTrackedReader();
-            let writer: WritableStreamDefaultWriter | undefined;
+          if (!(dest instanceof WritableStream) || dest.locked ||
+              (options.signal !== undefined && !(options.signal instanceof AbortSignal))) {
+            // Leave validation (including cross-realm objects) to the native pipe.
             try {
-              writer = dest.getWriter();
-              if (terminated) onFinish();
-              if (!failed) {
-                if (!preventClose) await writer.close();
-                return;
-              }
-              // An abort signal can stop both sides. Otherwise a live source
-              // means the destination failed and only cancellation applies.
-              const abort = !preventAbort && (terminated || signal?.aborted) ? writer.abort(reason) : undefined;
-              const cancel = !preventCancel && !terminated ? reader.cancel(reason) : undefined;
-              await Promise.all([abort, cancel]);
-              throw reason;
+              await origPipeTo(dest, options);
             } finally {
-              writer?.releaseLock();
-              reader.releaseLock();
+              if (isStreamTerminated(s)) onFinish();
             }
-          };
-          return pipe.then(() => propagate(false), err => propagate(true, err));
+            return;
+          }
+          if (isStreamTerminated(s)) {
+            // Let native pipeTo decide which error wins when both sides have
+            // finished. It can release both locks before returning the promise.
+            const pipe = origPipeTo(dest, options);
+            onFinish(pipe);
+            return pipe;
+          }
+
+          // Disturb the real body without consuming a chunk, even if backpressure
+          // or an aborted signal prevents the first pull. Zero capacity prevents
+          // reads, and the queued close with preventCancel releases the lock
+          // synchronously. Ignore only this private pipe's expected rejection.
+          const marker = new WritableStream({}, { highWaterMark: 0 });
+          void marker.close();
+          void ReadableStream.prototype.pipeTo.call(s, marker, { preventCancel: true }).catch(() => {});
+
+          // Keep the source reader for the entire native pipe. Its closed and
+          // cancel notifications release discarded siblings before shutdown can
+          // block on them. Only the native pipe owns the destination writer.
+          const reader: ReadableStreamDefaultReader<any> = getTrackedReader();
+          let reading = false;
+          let closed = false;
+          let stopped = false;
+          const input = new ReadableStream({
+            start(controller) {
+              void reader.closed.then(
+                () => {
+                  closed = true;
+                  if (!stopped && !reading) controller.close();
+                },
+                err => { if (!stopped) controller.error(err); },
+              );
+            },
+            async pull(controller) {
+              reading = true;
+              const step = await reader.read();
+              if (stopped) return;
+              if (!step.done) controller.enqueue(step.value);
+              // reader.closed can settle before the final read delivers its chunk.
+              if (closed || step.done) controller.close();
+              reading = false;
+            },
+            cancel(reason) {
+              stopped = true;
+              return reader.cancel(reason);
+            },
+          }, { highWaterMark: 0 });
+          try {
+            await input.pipeTo(dest, options);
+          } finally {
+            stopped = true;
+            reader.releaseLock();
+          }
         });
         defineSafe(s, "tee", () => {
           const [a, b] = origTee();
