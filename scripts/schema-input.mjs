@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { browserExactSchemas, exactUrlParameterSchema, withExactConfigCounters } from "./exact.mjs";
 
 const FORM_EXTENSION = "x-busbar-config-schemas";
+const HOOK_PATH = "/api/v1/admin/hooks/{name}";
+const HOOK_ATTACHMENT_PATH = `${HOOK_PATH}/attachments/{target}`;
 
 /** The pinned bundler resolves every $ref against the OpenAPI root, even inside extensions.
  * Config forms are a separate JSON Schema document with its own local $defs scope.
@@ -50,6 +52,7 @@ export function clientGeneratorInput(specification) {
     }
   }
   stripRetiredAuth(input);
+  declareAttachmentPreconditions(input.paths);
   for (const item of Object.values(input.paths ?? {})) {
     for (const method of ["get", "put", "post", "patch", "delete", "head", "options", "trace"]) {
       const operation = item[method];
@@ -85,4 +88,21 @@ export function clientGeneratorInput(specification) {
     }
   }
   return input;
+}
+
+/** The pinned engine enforces If-Match on hook attachment writes and describes its 400 and 409
+ * failures, but its schema omits the header parameter there. Reuse the hook's own definition;
+ * a schema that already declares the parameter is left unchanged.
+ */
+function declareAttachmentPreconditions(paths) {
+  const isIfMatch = parameter => parameter.in === "header" && parameter.name === "If-Match";
+  for (const method of ["put", "delete"]) {
+    const operation = paths?.[HOOK_ATTACHMENT_PATH]?.[method];
+    if (!operation || operation.parameters?.some(isIfMatch)) continue;
+    const standard = paths[HOOK_PATH]?.[method]?.parameters?.find(isIfMatch);
+    assert(standard, `missing If-Match definition on ${method.toUpperCase()} ${HOOK_PATH}`);
+    const parameters = operation.parameters ??= [];
+    const firstHeader = parameters.findIndex(parameter => parameter.in === "header");
+    parameters.splice(firstHeader < 0 ? parameters.length : firstHeader, 0, structuredClone(standard));
+  }
 }

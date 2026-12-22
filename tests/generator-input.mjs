@@ -123,3 +123,31 @@ test("generator widens repeatable string query parameters to accept string or st
   const types = readFileSync(new URL("../src/types.gen.ts", import.meta.url), "utf8");
   assert.match(types, /filter\?:\s*(?:string\s*\|\s*Array<string>|Array<string>\s*\|\s*string);/);
 });
+
+test("generator input declares If-Match on every operation whose errors describe it", () => {
+  const derived = clientGeneratorInput(JSON.parse(readFileSync(canonicalPath)));
+  const describing = [];
+  const missing = [];
+  for (const [path, item] of Object.entries(derived.paths)) {
+    for (const [method, operation] of Object.entries(item)) {
+      if (!operation?.responses) continue;
+      if (!["400", "409"].some(status => /\bIf-Match\b/.test(operation.responses[status]?.description ?? ""))) continue;
+      describing.push(`${method} ${path}`);
+      const declared = [...(item.parameters ?? []), ...(operation.parameters ?? [])]
+        .filter(parameter => parameter.in === "header" && parameter.name === "If-Match");
+      if (declared.length !== 1) missing.push(`${method} ${path}`);
+    }
+  }
+  assert(describing.includes("delete /api/v1/admin/hooks/{name}"), "expected operations that describe If-Match");
+  assert.deepEqual(missing, []);
+});
+
+test("hook attachment writes take the same optional If-Match parameter as the hook itself", () => {
+  const derived = clientGeneratorInput(JSON.parse(readFileSync(canonicalPath)));
+  const ifMatch = operation => operation.parameters.filter(parameter => parameter.name === "If-Match");
+  for (const method of ["put", "delete"]) {
+    const [standard] = ifMatch(derived.paths["/api/v1/admin/hooks/{name}"][method]);
+    assert.equal(standard.required, false);
+    assert.deepEqual(ifMatch(derived.paths["/api/v1/admin/hooks/{name}/attachments/{target}"][method]), [standard]);
+  }
+});

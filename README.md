@@ -123,7 +123,8 @@ The committed client under [`src/`](./src) is generated from `openapi.json`, the
 - **Exact numbers:** the schema's required exact-number profile (`x-busbar-exact-numbers`) drives `scripts/exact.mjs`, `runtime/exact.ts` and the Count validator in `runtime/counts.ts`.
 - **Config schemas:** the pinned `@hey-api/openapi-ts` 0.64.15 bundler resolves local references inside extensions against the OpenAPI root. The `x-busbar-config-schemas` extension, however, is a standalone JSON Schema with its own `$defs`. To handle this, `scripts/schema-input.mjs`:
   - builds an isolated generator input without the extension, after checking that no retained OpenAPI reference depends on it;
-  - filters out the retired admin-token scheme and its security requirements.
+  - filters out the retired admin-token scheme and its security requirements;
+  - declares the optional `If-Match` header on hook attachment `PUT` and `DELETE`. The engine enforces it there, but the pinned schema omits the parameter.
 - **What the package keeps:**
   - The `openapi.json` shipped in the package keeps the complete extension byte-for-byte.
   - The generator input still contains every operation, schema and piece of exact-number metadata.
