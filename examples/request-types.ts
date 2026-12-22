@@ -9,7 +9,17 @@ import {
   patchApiV1AdminHooksByNameSettings,
   postApiV1AdminKeys,
   patchApiV1AdminKeysById,
+  putApiV1AdminHooksByNameAttachmentsByTarget,
+  deleteApiV1AdminHooksByNameAttachmentsByTarget,
 } from "../src";
+import type {
+  DeleteApiV1AdminHooksByNameAttachmentsByTargetData,
+  PutApiV1AdminHooksByNameAttachmentsByTargetData,
+} from "../src";
+
+// Hook attachment writes accept the If-Match precondition that their 400 and 409 errors describe.
+export const attachHeaders: NonNullable<PutApiV1AdminHooksByNameAttachmentsByTargetData["headers"]> = { "If-Match": '"etag"' };
+export const detachHeaders: NonNullable<DeleteApiV1AdminHooksByNameAttachmentsByTargetData["headers"]> = { "If-Match": '"etag"' };
 
 // Compile-only contract regressions for request bodies accepted by the server.
 export async function requestTypes(): Promise<void> {
@@ -23,6 +33,10 @@ export async function requestTypes(): Promise<void> {
   await postApiV1AdminHooks({ body: { name: "example", config: { kind: "tap", module: "example" } } });
   await putApiV1AdminHooksByName({ path: { name: "example" }, body: { config: { kind: "tap", module: "example" } } });
   await patchApiV1AdminHooksByNameSettings({ path: { name: "example" }, body: { settings: {} } });
+  await putApiV1AdminHooksByNameAttachmentsByTarget({
+    path: { name: "example", target: "pools" }, body: { position: "last" }, headers: attachHeaders,
+  });
+  await deleteApiV1AdminHooksByNameAttachmentsByTarget({ path: { name: "example", target: "pools" }, headers: detachHeaders });
   await postApiV1AdminKeys({ body: { name: "example", group: null, allowed_model: ["*"], allowed_widget: null } });
   await patchApiV1AdminKeysById({ path: { id: "example" }, body: { enabled: false, group: null, allowed_model: [], allowed_widget: null } });
 
