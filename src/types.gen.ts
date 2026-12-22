@@ -7797,6 +7797,10 @@ export type DeleteApiV1AdminHooksByNameAttachmentsByTargetData = {
     body?: never;
     headers?: {
         /**
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         */
+        'If-Match'?: string;
+        /**
          * Optional replay identity: 1..128 ASCII letters, digits, dot, underscore, colon or hyphen; a malformed value is 400 `invalid_request`, never ignored. The authenticated principal and key bind the exact method, path, query and body bytes in the Store before the write runs. An identical retry answers the original outcome with `idempotent-replayed` and changes nothing, even when its If-Match is stale by then; other bytes are 409 `idempotency_mismatch`; a request still running is 409 `idempotency_in_flight` with Retry-After. No Store: 503, nothing done. A failed response does not prove no effect: retry with the same key and bytes, never a new key.
          */
         'Idempotency-Key'?: string;
@@ -7862,6 +7866,10 @@ export type DeleteApiV1AdminHooksByNameAttachmentsByTargetResponse = DeleteApiV1
 export type PutApiV1AdminHooksByNameAttachmentsByTargetData = {
     body: HookAttachRequest;
     headers?: {
+        /**
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         */
+        'If-Match'?: string;
         /**
          * Optional replay identity: 1..128 ASCII letters, digits, dot, underscore, colon or hyphen; a malformed value is 400 `invalid_request`, never ignored. The authenticated principal and key bind the exact method, path, query and body bytes in the Store before the write runs. An identical retry answers the original outcome with `idempotent-replayed` and changes nothing, even when its If-Match is stale by then; other bytes are 409 `idempotency_mismatch`; a request still running is 409 `idempotency_in_flight` with Retry-After. No Store: 503, nothing done. A failed response does not prove no effect: retry with the same key and bytes, never a new key.
          */
