@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { after, before, test } from "node:test";
+import ts from "typescript";
 import { pollReadiness, retryPortConflicts } from "./live-startup.mjs";
 
 const require = createRequire(import.meta.url);
@@ -181,6 +182,39 @@ if (live) {
       throw new Error("Busbar did not exit after SIGKILL");
     }
     if (host.work) rmSync(host.work, { recursive: true, force: true });
+  });
+
+  test("website example runs against the live engine from an installed npm package", () => {
+    const consumer = join(host.work, "docs-consumer");
+    mkdirSync(consumer);
+    writeFileSync(join(consumer, "package.json"), JSON.stringify({ private: true, type: "module" }));
+    const npmCli = process.env.npm_execpath;
+    const npm = npmCli ? process.execPath : "npm";
+    const npmArgs = npmCli ? [npmCli] : [];
+    const [{ filename }] = JSON.parse(execFileSync(npm, [...npmArgs,
+      "pack", "--ignore-scripts", "--json", "--pack-destination", host.work,
+    ], { cwd: new URL("..", import.meta.url), encoding: "utf8" }));
+    execFileSync(npm, [...npmArgs, "install", "--ignore-scripts", "--no-audit", "--no-fund",
+      join(host.work, filename),
+    ], { cwd: consumer, stdio: "pipe" });
+    // Only the endpoint and token change from the published example.
+    const example = readFileSync(new URL("./docs-info.mts", import.meta.url), "utf8")
+      .replace('"http://localhost:8081"', JSON.stringify(host.endpoint))
+      .replace('"Bearer YOUR_ADMIN_TOKEN"', JSON.stringify(`Bearer ${host.token}`));
+    const source = join(consumer, "docs-info.mts");
+    writeFileSync(source, example);
+    const program = ts.createProgram([source], {
+      strict: true, skipLibCheck: true,
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext,
+    });
+    assert.deepEqual(ts.getPreEmitDiagnostics(program).map(diagnostic =>
+      ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), [], "installed website example must typecheck");
+    assert.equal(program.emit().emitSkipped, false);
+    const output = execFileSync(process.execPath, ["--no-global-search-paths", join(consumer, "docs-info.mjs")], {
+      cwd: consumer, encoding: "utf8", timeout: 45_000,
+      env: { ...process.env, NODE_PATH: "", NODE_OPTIONS: "" },
+    });
+    assert.match(output.trim(), /^busbar version: 1\.6\.\d+/);
   });
 
   test("info reports the running engine", async () => {

@@ -7,8 +7,7 @@ const client = createClient(createConfig({
   headers: { Authorization: "Bearer YOUR_ADMIN_TOKEN" },
 }));
 
-const { data, error } = await getInfo({ client });
-if (error) throw error;
+const { data } = await getInfo({ client, throwOnError: true });
 
 const info: InfoView = data;               // fully typed
 console.log("busbar version:", info.version);   // -> "1.6.0"
