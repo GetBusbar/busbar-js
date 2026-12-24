@@ -184,7 +184,7 @@ if (live) {
   });
 
   test("info reports the running engine", async () => {
-    const { data } = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+    const { data } = await sdk.getInfo({ client, throwOnError: true });
     assert.match(data.version, /^1\.6\.\d+/);
     assert.equal(typeof data.api_revision, "number");
     assert.match(data.config_generation, /^\d+$/);

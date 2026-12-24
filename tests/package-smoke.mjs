@@ -549,6 +549,28 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
     assert.deepEqual(ts.getPreEmitDiagnostics(program).map(diagnostic =>
       ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), [], "README quickstart must typecheck");
 
+    // Copied from website/src/content/docs/docs/sdks.md. Resolve only the shipped
+    // package and its production dependencies, then execute the emitted example.
+    const docsPath = join(installed, "docs-info.mts");
+    copyFileSync(new URL("./docs-info.mts", import.meta.url), docsPath);
+    const docsProgram = ts.createProgram([docsPath], {
+      strict: true, skipLibCheck: true,
+      target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.NodeNext,
+    });
+    assert.deepEqual(ts.getPreEmitDiagnostics(docsProgram).map(diagnostic =>
+      ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")), [], "website SDK example must typecheck against the installed package");
+    assert.equal(docsProgram.emit().emitSkipped, false);
+    const docsOutput = execFileSync(process.execPath, ["--no-global-search-paths", "--input-type=module", "-e", `
+      import assert from "node:assert/strict";
+      globalThis.fetch = async request => {
+        assert.equal(request.url, "http://localhost:8081/api/v1/admin/info");
+        assert.equal(request.headers.get("Authorization"), "Bearer YOUR_ADMIN_TOKEN");
+        return Response.json({ version: "1.6.0" });
+      };
+      await import(${JSON.stringify(pathToFileURL(join(installed, "docs-info.mjs")).href)});
+    `], { cwd: work, encoding: "utf8", env: { ...process.env, NODE_PATH: "", NODE_OPTIONS: "" } });
+    assert.equal(docsOutput.trim(), "busbar version: 1.6.0");
+
     // The generator derives names from the HTTP method and route, including
     // a "By" prefix on path parameters.
     const operations = [...exactOperations(JSON.parse(packed)).keys()].map(key =>
@@ -572,6 +594,7 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
         for (const name of operations) {
           assert.equal(typeof sdk[name], "function", format + " SDK is missing " + name);
         }
+        assert.equal(sdk.getInfo, sdk.getApiV1AdminInfo, format + " must expose the stable getInfo alias");
         let calls = 0;
         const mockedFetch = async request => {
           calls++;
