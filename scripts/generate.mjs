@@ -352,6 +352,6 @@ type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
   ));
 
   const indexPath = join(output, "index.ts");
-  writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport { getApiV1AdminInfo as getInfo } from './sdk.gen';\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { DEFAULT_REQUEST_TIMEOUT_MS, EXACT_RESPONSE_INTERCEPTORS, MAX_RESPONSE_BYTES, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");
+  writeFileSync(indexPath, readFileSync(indexPath, "utf8") + "\nexport { getApiV1AdminInfo as getInfo } from './sdk.gen';\nexport { createClient, createConfig } from '@hey-api/client-fetch';\nexport type { Client, Config } from '@hey-api/client-fetch';\nexport type { Count } from './runtime-counts.gen';\nexport { countFromDecimal } from './runtime-counts.gen';\nexport type { ExactInteger } from './runtime-exact.gen';\nexport { DEFAULT_REQUEST_TIMEOUT_MS, EXACT_RESPONSE_INTERCEPTORS, MAX_RESPONSE_BYTES, ResponseDecodeError, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';\n");
   return operations;
 }

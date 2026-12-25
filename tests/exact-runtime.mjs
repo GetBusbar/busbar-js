@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { inspect } from "node:util";
 import { runInNewContext } from "node:vm";
 import { exactOperations, exactPlan } from "../scripts/exact.mjs";
 const require = createRequire(import.meta.url);
@@ -2018,10 +2019,96 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
 
   test("the OpenAPI document rejects a numeric JSON root", async () => {
     const client = clientFor(async () => Response.json(123));
-    await assert.rejects(sdk.getApiV1AdminOpenapiJson({ client }), {
-      name: "TypeError",
-      message: "GET /api/v1/admin/openapi.json expected a JSON object (HTTP 200)",
+    await assert.rejects(sdk.getApiV1AdminOpenapiJson({ client }), err => {
+      assert.ok(err instanceof sdk.ResponseDecodeError);
+      assert.equal(err.name, "ResponseDecodeError");
+      assert.equal(err.status, 200);
+      assert.equal(err.body, "123");
+      assert.equal(err.message, "GET /api/v1/admin/openapi.json expected a JSON object (HTTP 200)");
+      assert.ok(err.cause instanceof TypeError);
+      return true;
     });
+  });
+
+  test("2xx decode failures throw ResponseDecodeError with status, raw body, and cause", async () => {
+    const malformedBody = '{"id":"vk_1","secret":"bb_live_onetime_secret_s3",';
+    const malformedClient = clientFor(async () => new Response(malformedBody, {
+      status: 201, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(sdk.postApiV1AdminKeys({ client: malformedClient, body: { label: "s3" } }), err => {
+      assert.ok(err instanceof sdk.ResponseDecodeError);
+      assert.equal(err.name, "ResponseDecodeError");
+      assert.equal(err.status, 201);
+      assert.equal(err.body, malformedBody);
+      assert.ok(err.body.includes("bb_live_onetime_secret_s3"));
+      assert.ok(err.cause instanceof SyntaxError);
+      return true;
+    });
+
+    const invalidExactBody = '{"id":"vk_2","secret":"bb_live_onetime_secret_s3_exact","created_at":1.5}';
+    const invalidExactClient = clientFor(async () => new Response(invalidExactBody, {
+      status: 201, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(sdk.postApiV1AdminKeys({ client: invalidExactClient, body: { label: "s3-exact" } }), err => {
+      assert.ok(err instanceof sdk.ResponseDecodeError);
+      assert.equal(err.status, 201);
+      assert.equal(err.body, invalidExactBody);
+      assert.ok(err.body.includes("bb_live_onetime_secret_s3_exact"));
+      assert.ok(err.cause instanceof Error);
+      return true;
+    });
+
+    const emptyClient = clientFor(async () => new Response("  ", {
+      status: 200, headers: { "content-type": "application/json" },
+    }));
+    await assert.rejects(sdk.getApiV1AdminInfo({ client: emptyClient }), err => {
+      assert.ok(err instanceof sdk.ResponseDecodeError);
+      assert.equal(err.status, 200);
+      assert.equal(err.body, "  ");
+      assert.ok(err.cause instanceof SyntaxError);
+      return true;
+    });
+  });
+
+  test("results keep request non-enumerable so inspect, Object.keys, and JSON.stringify do not leak bearer tokens", async () => {
+    const token = "super-secret-admin-token-s4";
+    const makeClient = fetch => createClient(createConfig({
+      baseUrl: "https://admin.example",
+      headers: { Authorization: `Bearer ${token}` },
+      fetch,
+    }));
+
+    const cases = [
+      ["200 JSON", () => sdk.getApiV1AdminInfo({
+        client: makeClient(async () => Response.json({ version: "1.6.0", api_revision: 1 })),
+      })],
+      ["200 plain text", () => sdk.getHealthz({
+        client: makeClient(async () => new Response("ok", { status: 200, headers: { "content-type": "text/plain" } })),
+      })],
+      ["204 bodyless", () => sdk.deleteApiV1AdminKeysById({
+        client: makeClient(async () => new Response(null, { status: 204 })),
+        path: { id: "vk_1" },
+      })],
+      ["200 stream", () => sdk.getApiV1AdminAuditStream({
+        client: makeClient(async () => new Response(new ReadableStream({ start(c) { c.close(); } }), {
+          status: 200, headers: { "content-type": "text/event-stream" },
+        })),
+      })],
+      ["500 error", () => sdk.getApiV1AdminInfo({
+        client: makeClient(async () => Response.json({ error: { code: "internal", message: "boom" } }, { status: 500 })),
+        throwOnError: false,
+      })],
+    ];
+
+    for (const [label, run] of cases) {
+      const result = await run();
+      assert.equal(Object.keys(result).includes("request"), false, `${label}: request must not be enumerable`);
+      assert.equal(Object.prototype.propertyIsEnumerable.call(result, "request"), false, `${label}: propertyIsEnumerable must be false`);
+      assert.equal(inspect(result).includes(token), false, `${label}: util.inspect must not contain bearer token`);
+      assert.equal(JSON.stringify(result).includes(token), false, `${label}: JSON.stringify must not contain bearer token`);
+      assert.ok(result.request instanceof Request, `${label}: result.request must still be directly accessible`);
+      assert.equal(result.request.headers.get("authorization"), `Bearer ${token}`, `${label}: direct result.request retains Authorization header`);
+    }
   });
 
   test("exact JSON limits nesting in the fast parser and the fallback", () => {
@@ -2739,7 +2826,13 @@ export function registerAuditRegressions(sdk, { createClient, createConfig }) {
     // M4: object-typed response rejects null or scalar JSON literals.
     for (const bad of ["null", "false", "123", '"hello"', "[]"]) {
       const badClient = clientFor(async () => new Response(bad, { status: 200, headers: { "content-type": "application/json" } }));
-      await assert.rejects(sdk.getApiV1AdminInfo({ client: badClient, throwOnError: true }), TypeError);
+      await assert.rejects(sdk.getApiV1AdminInfo({ client: badClient, throwOnError: true }), err => {
+        assert.ok(err instanceof sdk.ResponseDecodeError);
+        assert.equal(err.status, 200);
+        assert.equal(err.body, bad);
+        assert.ok(err.cause instanceof TypeError);
+        return true;
+      });
     }
 
     // M5: invalid/out-of-bounds wait uses DEFAULT_REQUEST_TIMEOUT_MS instead of multi-hour delay.
