@@ -585,8 +585,6 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
       import * as esm from ${JSON.stringify(packageName)};
       const require = createRequire(import.meta.url);
       const commonjs = require(${JSON.stringify(packageName)});
-      const packageRequire = createRequire(require.resolve(${JSON.stringify(packageName)}));
-      const { createClient, createConfig } = packageRequire("@hey-api/client-fetch");
       const baseUrl = "https://admin.example";
       const body = '{"api_revision":1,"config_generation":9007199254740993}';
       const operations = ${JSON.stringify(operations)};
@@ -595,6 +593,9 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
           assert.equal(typeof sdk[name], "function", format + " SDK is missing " + name);
         }
         assert.equal(sdk.getInfo, sdk.getApiV1AdminInfo, format + " must expose the stable getInfo alias");
+        assert.equal(typeof sdk.createClient, "function", format + " must re-export createClient");
+        assert.equal(typeof sdk.createConfig, "function", format + " must re-export createConfig");
+        assert.equal(typeof sdk.ResponseDecodeError, "function", format + " must export ResponseDecodeError");
         let calls = 0;
         const mockedFetch = async request => {
           calls++;
@@ -602,10 +603,12 @@ test("packed archive preserves the canonical schema and loads from CommonJS and 
           assert.equal(request.headers.get("Authorization"), "Bearer test-token");
           return new Response(body, { headers: { "content-type": "application/json" } });
         };
-        const client = createClient(createConfig({
+        const client = sdk.createClient(sdk.createConfig({
           baseUrl, headers: { authorization: "Bearer test-token" }, fetch: mockedFetch,
         }));
-        const { data } = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+        const result = await sdk.getApiV1AdminInfo({ client, throwOnError: true });
+        assert.equal(Object.keys(result).includes("request"), false, format + " result.request must be non-enumerable");
+        const { data } = result;
         assert.deepEqual(data, { api_revision: 1, config_generation: "9007199254740993" });
         assert.equal(sdk.stringifyExactJson(data), '{"api_revision":1,"config_generation":"9007199254740993"}');
         assert.equal(calls, 1);

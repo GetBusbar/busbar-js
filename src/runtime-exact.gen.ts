@@ -697,6 +697,30 @@ export function prepareExactRequest(config: Record<string, any>, operation: Exac
   return result;
 }
 
+export class ResponseDecodeError extends Error {
+  readonly status: number;
+  readonly body: string;
+
+  constructor(message: string, status: number, body: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "ResponseDecodeError";
+    this.status = status;
+    this.body = body;
+  }
+}
+
+function hideRequest<T>(result: T): T {
+  if (result && typeof result === "object" && Object.hasOwn(result, "request")) {
+    Object.defineProperty(result, "request", {
+      value: (result as Record<string, unknown>).request,
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    });
+  }
+  return result;
+}
+
 async function decodeExactResponse<T extends { data?: unknown; response: Response }>(
   result: T, operation: ExactOperation, hooks: Record<string, any>, operationKey: string, signal?: AbortSignal,
 ): Promise<T> {
@@ -761,22 +785,32 @@ async function decodeExactResponse<T extends { data?: unknown; response: Respons
   if (!plan) throw new TypeError(`${operationKey} returned unexpected HTTP ${status}`);
   if (result.data === undefined || result.response.headers.get("Content-Length") === "0" ||
       (typeof result.data === "string" && result.data.trim() === "")) {
-    throw new SyntaxError(`${operationKey} returned an empty JSON body (HTTP ${status})`);
+    const rawBody = typeof result.data === "string" ? result.data : "";
+    const cause = new SyntaxError(`${operationKey} returned an empty JSON body (HTTP ${status})`);
+    throw new ResponseDecodeError(cause.message, status, rawBody, { cause });
   }
   if (typeof result.data !== "string") throw new TypeError("Exact responses require the client's text decoder; rounded JSON cannot be repaired");
-  let data = parseExactResponse(result.data, plan);
-  if (rootSpec) {
-    if (data === null) {
-      if (!rootSpec.nullable) throw new TypeError(`${operationKey} expected a JSON ${rootSpec.type} (HTTP ${status})`);
-    } else if (rootSpec.type === "object") {
-      if (typeof data !== "object" || Array.isArray(data) || data instanceof LosslessNumber) {
-        throw new TypeError(`${operationKey} expected a JSON object (HTTP ${status})`);
-      }
-    } else if (rootSpec.type === "array") {
-      if (!Array.isArray(data)) {
-        throw new TypeError(`${operationKey} expected a JSON array (HTTP ${status})`);
+  const rawBody = result.data;
+  let data: unknown;
+  try {
+    data = parseExactResponse(rawBody, plan);
+    if (rootSpec) {
+      if (data === null) {
+        if (!rootSpec.nullable) throw new TypeError(`${operationKey} expected a JSON ${rootSpec.type} (HTTP ${status})`);
+      } else if (rootSpec.type === "object") {
+        if (typeof data !== "object" || Array.isArray(data) || data instanceof LosslessNumber) {
+          throw new TypeError(`${operationKey} expected a JSON object (HTTP ${status})`);
+        }
+      } else if (rootSpec.type === "array") {
+        if (!Array.isArray(data)) {
+          throw new TypeError(`${operationKey} expected a JSON array (HTTP ${status})`);
+        }
       }
     }
+  } catch (cause) {
+    if (cause instanceof ResponseDecodeError) throw cause;
+    const detail = cause instanceof Error ? cause.message : String(cause);
+    throw new ResponseDecodeError(detail, status, rawBody, { cause });
   }
   if (hooks.responseValidator) await hooks.responseValidator(data);
   if (hooks.responseTransformer) data = await hooks.responseTransformer(data);
@@ -2921,7 +2955,7 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         // Some clients return the final error response without reading its body.
         const error = (await errorForClient(result.response, operation, false, effectiveSignal)) || {};
         if (throwOnError) throw error;
-        return { ...result, error };
+        return hideRequest({ ...result, error });
       }
       if (!result.response.ok && throwOnError) throw result.error;
       for (const adapter of installedAdapters.values()) adapter.restore();
@@ -2930,10 +2964,10 @@ export function withExactResponse<C, T, ThrowOnError extends boolean = false>(
         const target = cancelDiscardedResponses(decoded.response, true);
         finalized = true;
         if (target && target !== decoded.response) {
-          return { ...decoded, response: target, data: target.body };
+          return hideRequest({ ...decoded, response: target, data: target.body });
         }
       }
-      return decoded;
+      return hideRequest(decoded);
     } catch (error) {
       selectedResponse = undefined;
       if (!clientDone && !hookFailed && !tailDeferred && latestResponse && !latestResponse.ok && !decodedByAdapter.has(latestResponse) && latestResponse.bodyUsed) {

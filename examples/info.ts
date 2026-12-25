@@ -1,6 +1,5 @@
 // Compile-only example proving the /info response is TYPED as InfoView.
-import { createClient, createConfig } from "@hey-api/client-fetch";
-import { getApiV1AdminInfo } from "../src";
+import { createClient, createConfig, getApiV1AdminInfo } from "../src";
 import type { InfoView, ExactInteger } from "../src";
 
 const client = createClient(

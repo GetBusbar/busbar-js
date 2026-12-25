@@ -2,7 +2,9 @@
 export * from './types.gen';
 export * from './sdk.gen';
 export { getApiV1AdminInfo as getInfo } from './sdk.gen';
+export { createClient, createConfig } from '@hey-api/client-fetch';
+export type { Client, Config } from '@hey-api/client-fetch';
 export type { Count } from './runtime-counts.gen';
 export { countFromDecimal } from './runtime-counts.gen';
 export type { ExactInteger } from './runtime-exact.gen';
-export { DEFAULT_REQUEST_TIMEOUT_MS, EXACT_RESPONSE_INTERCEPTORS, MAX_RESPONSE_BYTES, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';
+export { DEFAULT_REQUEST_TIMEOUT_MS, EXACT_RESPONSE_INTERCEPTORS, MAX_RESPONSE_BYTES, ResponseDecodeError, integerFromDecimal, parseExactJson, stringifyExactJson } from './runtime-exact.gen';

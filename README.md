@@ -6,7 +6,7 @@
 |---|---|
 | **Kind** | SDK (TypeScript / JavaScript) |
 | **Package** | `@busbar/busbar-admin` |
-| **SDK version** | `0.5.0` |
+| **SDK version** | `0.5.0` (unreleased; latest on npm is `0.4.0`) |
 | **Busbar** | 1.6.0 (OpenAPI `info.version` `1.6.0`) |
 | **Runtime** | Node.js ≥ 20.0.0, or any `fetch`-capable runtime |
 | **License** | `Apache-2.0` |
@@ -33,13 +33,15 @@ The SDK is generated from the typed OpenAPI 3.1 schema in [`openapi.json`](./ope
 
 ## Versioning
 
-The SDK has its **own** semantic version, separate from the Busbar server and OpenAPI `info.version` (currently `1.6.0`). The current SDK version is **`0.5.0`**. It targets the frozen, additive-only `/api/v1/admin` surface.
+The SDK has its **own** semantic version, separate from the Busbar server and OpenAPI `info.version` (currently `1.6.0`). This repository is at **`0.5.0` (unreleased)**; the latest published version on npm is `0.4.0`. It targets the frozen, additive-only `/api/v1/admin` surface.
 
 ## Install
 
 ```bash
 npm install @busbar/busbar-admin
 ```
+
+> **Note:** `0.5.0` is not yet published on npm; running `npm install @busbar/busbar-admin` currently installs `0.4.0`. Additions documented below (such as re-exported `createClient` / `createConfig` and `ResponseDecodeError`) ship in `0.5.0`.
 
 In Node.js, the published SDK needs Node.js 20.0.0 or later.
 
@@ -50,8 +52,7 @@ Authenticate with `Authorization: Bearer <admin token>`. The canonical `openapi.
 Create a client with your endpoint and token, then call `GET /info` (see [`examples/info.ts`](./examples/info.ts)). The example uses a local plaintext development endpoint. In production, use an `https://` endpoint with TLS.
 
 ```ts
-import { createClient, createConfig } from "@hey-api/client-fetch";
-import { getApiV1AdminInfo } from "@busbar/busbar-admin";
+import { createClient, createConfig, getApiV1AdminInfo } from "@busbar/busbar-admin";
 import type { InfoView } from "@busbar/busbar-admin";
 
 const client = createClient(
@@ -147,21 +148,21 @@ The generator and TypeScript versions are pinned in `package.json`: `@hey-api/op
 - Keep the generator and the fetch runtime compatible. Newer runtime response generics can silently change inferred response types.
 - After regenerating, the committed client must not drift: `git diff --exit-code` must be clean.
 
-### Packaging
+### Packaging and Publishing
 
 The published package contains compiled JavaScript, TypeScript declarations, `openapi.json`, `README.md` and `LICENSE`.
-- Direct `npm pack` and `npm publish` need exclusive access to the checkout.
+- Releases are published from protected CI with npm provenance (`npm publish --provenance`), verified against the `repository` URL in `package.json`. Do not run manual `npm publish` from a developer workstation.
+- Direct `npm pack` needs exclusive access to the checkout.
 - The `prepack` script builds and smoke-tests the package while holding the generation lock. It releases the lock before npm reads `dist/`.
 - Run `prepack` on a Node.js version that the development dependencies support.
 
-To publish exactly the archive that passed smoke testing, build and verify it in an isolated staging copy, then publish the resulting tarball:
+To build and verify the exact release archive locally in an isolated staging copy:
 
 ```bash
 npm run pack:verified
-npm publish ./busbar-busbar-admin-0.5.0.tgz
 ```
 
-By default, the verified tarball is written to the package directory. To write it somewhere else, pass an existing directory: `npm run pack:verified -- <directory>`.
+By default, the verified tarball (`busbar-busbar-admin-0.5.0.tgz`) is written to the package directory. To write it somewhere else, pass an existing directory: `npm run pack:verified -- <directory>`.
 
 ## License
 
