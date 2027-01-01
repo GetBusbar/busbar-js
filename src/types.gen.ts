@@ -366,7 +366,8 @@ export type AuditData = {
  * One admin audit record. `outcome` is a stable token tooling can branch on. The record is
  * HASH-CHAINED for tamper-EVIDENCE: `hash` is the SHA-256 of bytes fixed by this record's own
  * `scheme` (the recipe is on `hash`), and `prev_hash` is the preceding entry's `hash`. Recomputing
- * the chain detects any altered/reordered/deleted entry (detection, not prevention; a compromised
+ * the chain detects any altered/reordered/deleted entry, except a changed `chain` member, which
+ * `hash` does not cover (see `chain`) (detection, not prevention; a compromised
  * host can still rewrite the whole chain; prevention is shipping the log off-box to a SIEM).
  */
 export type AuditEntry = {
@@ -382,7 +383,8 @@ export type AuditEntry = {
      * The chain this record belongs to: the node id of the node that wrote it (`node_<16 hex>`), or
      * `admin` for the deployment's single chain from before per-node chains (1.5.5 and earlier
      * 1.6 builds; closed, never appended to by a node). Every node writes its own chain; `seq` and
-     * `prev_hash` are positions within this chain only.
+     * `prev_hash` are positions within this chain only. `chain` is not covered by `hash` in schemes 1 to 4;
+     * a verifier takes the chain from the read it made (`?chain=`) and checks that every row carries it.
      */
     chain: string;
     /**
@@ -426,6 +428,9 @@ export type AuditEntry = {
      * `operation_id` and `on_behalf_of` (each framed like `request_id`), then `unconditional` as one
      * byte (0x01 when true, 0x00 when false), then `before_digest` and `after_digest` (framed like
      * `request_id`). A member this record does not serve is absent (a single 0x00 field).
+     *
+     * `chain` is not covered by `hash` in schemes 1 to 4; a verifier takes the chain from the read it made
+     * (`?chain=`) and checks that every row carries it.
      */
     hash: string;
     /**
@@ -532,7 +537,7 @@ export type AuditPageView = {
      */
     chains: Array<AuditChainSpan>;
     /**
-     * Always false: this live filtered inventory does not prove complete audit coverage.
+     * False for `order=desc` (live filtered inventory does not prove complete audit coverage); for `order=asc`, true when caught up to the end of retained rows.
      */
     complete: boolean;
     items: Array<AuditEntry>;
@@ -2309,7 +2314,7 @@ export type GroupBucketUsageView = {
  * `GET /groups/{name}/usage`: one group's DERIVED current-window usage, one row per
  * enforcement bucket (each `(window, set?)` its limits materialise), against that bucket's
  * caps. The dashboard read: spend/tokens/requests per tier vs the budgets, straight off the
- * ledger x the CURRENT rate card (reprice-on-read, nothing stored). A self-service client
+ * ledger's counts, each priced at read time at the rate card in force when it was earned (nothing stored). A self-service client
  * consumes this per group (`user:<sub>` leaf = one person's view) and re-scopes it.
  */
 export type GroupUsageView = {
@@ -5288,9 +5293,9 @@ export type UpdateKeyReq = {
      */
     allow_caller_credential?: Array<string> | null;
     /**
-     * Omitted or null preserves enabled; a boolean sets it.
+     * Omitted preserves enabled; a boolean sets it; null is refused with 400.
      */
-    enabled?: boolean | null;
+    enabled?: boolean;
     /**
      * The key's hard expiry, Unix seconds, in the future; `null` clears it; absent = unchanged.
      * A token never outlives its own signed `exp`.
@@ -5301,7 +5306,7 @@ export type UpdateKeyReq = {
      */
     group?: string | null;
     /**
-     * Replace the key's labels (the whole map), by the mint's label rules.
+     * Replace the key's labels (the whole map), by the mint's label rules; `null` clears them; absent = unchanged.
      */
     labels?: {
         [key: string]: string;
@@ -5589,7 +5594,7 @@ export type PutApiV1AdminAdminAuthData = {
     body: PutAuthBody;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -5616,13 +5621,17 @@ export type PutApiV1AdminAdminAuthErrors = {
      */
     403: _Error;
     /**
-     * `conflict`: the new chain would lock the caller out | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: the new chain would lock the caller out | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -5755,6 +5764,10 @@ export type GetApiV1AdminAuditHeadErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * `not_found`: this node binds no audit chain to read
      */
     404: _Error;
@@ -5808,6 +5821,10 @@ export type GetApiV1AdminAuditKeysErrors = {
      * Missing/invalid admin credential (error code `unauthorized`)
      */
     401: _Error;
+    /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
     /**
      * `not_found`: this node binds no audit chain to read
      */
@@ -5867,6 +5884,10 @@ export type GetApiV1AdminAuditRangeErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * `not_found`: this node binds no audit chain, or retains no sealed records to answer a window from (an absent record set is never rendered as an empty window)
      */
     404: _Error;
@@ -5899,7 +5920,7 @@ export type GetApiV1AdminAuditStreamData = {
     body?: never;
     headers?: {
         /**
-         * The `id` of the last event the caller read; the stream resumes with the event after it, so a reconnect misses nothing. Its chain must be the stream's: an id of another chain is 400 `cursor_mismatch`. An id below what the log retains is 410 `cursor_expired`. A malformed id is 400 `invalid_request`.
+         * The `id` of the last event the caller read; the stream resumes with the event after it, so a reconnect misses nothing. Its chain must be the stream's: an id of another chain is 400 `cursor_mismatch`. An id below what the log retains is 410 `cursor_expired`. A malformed id is 400 `malformed_cursor`. Each name is the `error.reason`; the `error.code` is `invalid_request`.
          */
         'Last-Event-ID'?: string;
     };
@@ -5939,7 +5960,7 @@ export type GetApiV1AdminAuditStreamData = {
 
 export type GetApiV1AdminAuditStreamErrors = {
     /**
-     * `invalid_request`: an unknown, repeated or malformed query parameter, or `wait`; `malformed_cursor`: a `Last-Event-ID` that is no position of this stream; `cursor_mismatch`: a position of another chain or node
+     * `invalid_request` (the `error.code` of every 400 here): an unknown, repeated or malformed query parameter, or `wait`; reason `malformed_cursor`: a `Last-Event-ID` that is no position of this stream; reason `cursor_mismatch`: a position of another chain or node
      */
     400: _Error;
     /**
@@ -6091,7 +6112,7 @@ export type PostApiV1AdminChainBreakData = {
     body?: never;
     headers?: {
         /**
-         * Optional. 1..128 of `A-Z a-z 0-9 . _ : -`; any other value is 400 `invalid_request`. Scoped to the authenticated principal and kept with the answer for the replay window: the same key, path and request bytes answer the first answer with `idempotent-replayed: true` and never act again; another path or other bytes are 409 `idempotency_mismatch`, a request still running 409 `idempotency_in_flight`. A refusal is not kept: nothing was done, and the same key may be sent again.
+         * Accepted and not consulted: this engine refuses every break, so there is no outcome to replay.
          */
         'Idempotency-Key'?: string;
     };
@@ -6106,13 +6127,17 @@ export type PostApiV1AdminChainBreakErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
      * `not_found`: the store names no such resource
      */
     404: _Error;
+    /**
+     * `conflict` (reason `state_conflict`): the audit chain is append-only and this engine serves no operator break; nothing was changed. Every admitted request is answered this
+     */
+    409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
@@ -6165,11 +6190,11 @@ export type PostApiV1AdminCommitUpgradeErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
-     * `conflict`: ``this node runs `<release>`; it cannot commit `<version>` ``, `this Idempotency-Key was already used with a different request body`, or `a request with this Idempotency-Key is already in flight`
+     * `conflict`: ``this node runs `<release>`; it cannot commit `<version>` ``, `idempotency_mismatch` (this `Idempotency-Key` was already used with a different request), or `idempotency_in_flight` (a request with this `Idempotency-Key` is still running; with `Retry-After`)
      */
     409: _Error;
     /**
@@ -6266,7 +6291,7 @@ export type PostApiV1AdminConfigApplyData = {
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -6293,13 +6318,17 @@ export type PostApiV1AdminConfigApplyErrors = {
      */
     403: _Error;
     /**
-     * `conflict`: the operator credential is operator file policy; set or change it in config.yaml and POST /config/reload | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: the operator credential is operator file policy; set or change it in config.yaml and POST /config/reload | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -6389,6 +6418,10 @@ export type PostApiV1AdminConfigReloadData = {
     body?: never;
     headers?: {
         /**
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
+         */
+        'If-Match'?: string;
+        /**
          * Optional replay identity: 1..128 ASCII letters, digits, dot, underscore, colon or hyphen; a malformed value is 400 `invalid_request`, never ignored. The authenticated principal and key bind the exact method, path, query and body bytes in the Store before the write runs. An identical retry answers the original outcome with `idempotent-replayed` and changes nothing, even when its If-Match is stale by then; other bytes are 409 `idempotency_mismatch`; a request still running is 409 `idempotency_in_flight` with Retry-After. No Store: 503, nothing done. A failed response does not prove no effect: retry with the same key and bytes, never a new key.
          */
         'Idempotency-Key'?: string;
@@ -6400,7 +6433,7 @@ export type PostApiV1AdminConfigReloadData = {
 
 export type PostApiV1AdminConfigReloadErrors = {
     /**
-     * `invalid_request`: invalid config; nothing changed, ephemeral busbar: no disk config to read, merge onto, or revert to
+     * `invalid_request`: invalid config; nothing changed, malformed `If-Match` header, ephemeral busbar: no disk config to read, merge onto, or revert to
      */
     400: _Error;
     /**
@@ -6412,9 +6445,17 @@ export type PostApiV1AdminConfigReloadErrors = {
      */
     403: _Error;
     /**
+     * `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
+     */
+    409: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -6448,7 +6489,7 @@ export type PostApiV1AdminConfigRollbackData = {
     body: RollbackReq;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -6479,13 +6520,17 @@ export type PostApiV1AdminConfigRollbackErrors = {
      */
     404: _Error;
     /**
-     * `version_conflict`: stale `If-Match` (re-read and retry)
+     * `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -6686,13 +6731,17 @@ export type PutApiV1AdminConfigSettingsErrors = {
      */
     404: _Error;
     /**
-     * `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: restart-only change on an in-memory Store (set it in config.yaml or configure a durable store), the operator credential is operator file policy; set or change it in config.yaml and POST /config/reload, raising `max_admin_scope` is refused over the admin API; the trust ceiling is operator file policy; lower it here, raise it in config.yaml
+     * `conflict`: restart-only change on an in-memory Store (set it in config.yaml or configure a durable store), the operator credential is operator file policy; set or change it in config.yaml and POST /config/reload, raising `max_admin_scope` is refused over the admin API; the trust ceiling is operator file policy; lower it here, raise it in config.yaml | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -6751,6 +6800,10 @@ export type GetApiV1AdminConfigTreeErrors = {
      * Missing/invalid admin credential (error code `unauthorized`)
      */
     401: _Error;
+    /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
     /**
      * `not_found`: unknown resource
      */
@@ -7037,11 +7090,10 @@ export type PostApiV1AdminGroupsData = {
          * The group name.
          */
         name: string;
-        [key: string]: unknown | ConfigInputGroup | string;
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7068,13 +7120,17 @@ export type PostApiV1AdminGroupsErrors = {
      */
     403: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7112,7 +7168,7 @@ export type DeleteApiV1AdminGroupsByNameData = {
     body?: never;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7145,13 +7201,17 @@ export type DeleteApiV1AdminGroupsByNameErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml), another group still names it as parent, one or more keys are still bound (rebind/delete them first) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml), another group still names it as parent, one or more keys are still bound (rebind/delete them first) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7249,7 +7309,7 @@ export type PatchApiV1AdminGroupsByNameData = {
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7282,13 +7342,17 @@ export type PatchApiV1AdminGroupsByNameErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7325,7 +7389,7 @@ export type PutApiV1AdminGroupsByNameData = {
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7358,13 +7422,17 @@ export type PutApiV1AdminGroupsByNameErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7522,7 +7590,7 @@ export type PostApiV1AdminHooksData = {
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7549,13 +7617,17 @@ export type PostApiV1AdminHooksErrors = {
      */
     403: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml), grant change on an existing definition | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml), grant change on an existing definition | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7593,7 +7665,7 @@ export type DeleteApiV1AdminHooksByNameData = {
     body?: never;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7626,13 +7698,17 @@ export type DeleteApiV1AdminHooksByNameErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7724,7 +7800,7 @@ export type PutApiV1AdminHooksByNameData = {
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7757,13 +7833,17 @@ export type PutApiV1AdminHooksByNameErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml), grant change on an existing definition | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml), grant change on an existing definition | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -7797,7 +7877,7 @@ export type DeleteApiV1AdminHooksByNameAttachmentsByTargetData = {
     body?: never;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7823,7 +7903,7 @@ export type DeleteApiV1AdminHooksByNameAttachmentsByTargetErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -7831,13 +7911,17 @@ export type DeleteApiV1AdminHooksByNameAttachmentsByTargetErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal administrative budget exhausted (rate_limited)
      */
@@ -7867,7 +7951,7 @@ export type PutApiV1AdminHooksByNameAttachmentsByTargetData = {
     body: HookAttachRequest;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -7893,7 +7977,7 @@ export type PutApiV1AdminHooksByNameAttachmentsByTargetErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -7901,13 +7985,17 @@ export type PutApiV1AdminHooksByNameAttachmentsByTargetErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal administrative budget exhausted (rate_limited)
      */
@@ -8063,7 +8151,7 @@ export type PatchApiV1AdminHooksByNameSettingsData = {
     };
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -8096,13 +8184,17 @@ export type PatchApiV1AdminHooksByNameSettingsErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: base-defined (edit config.yaml), a config change landed during the settings push; retry | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: base-defined (edit config.yaml), a config change landed during the settings push; retry | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -8333,7 +8425,7 @@ export type PostApiV1AdminKeysErrors = {
      */
     403: _Error;
     /**
-     * `conflict`: governance is not enabled on this server, no signing key is configured for signed-token minting, an `Idempotency-Key` request is already in flight, the group is at the `limits.max_keys_per_principal` cap, base-defined (edit config.yaml)
+     * `conflict`: governance is not enabled on this server, no signing key is configured for signed-token minting, the group is at the `limits.max_keys_per_principal` cap, base-defined (edit config.yaml) | `conflict`: `idempotency_replayed` (applied before a restart; the secret cannot be shown again), `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
@@ -8373,11 +8465,11 @@ export type DeleteApiV1AdminKeysByIdData = {
     body?: never;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
-         * Optional replay identity: 1..128 ASCII letters, digits, dot, underscore, colon or hyphen; a malformed value is 400 `invalid_request`, never ignored. The authenticated principal and key bind the exact method, path, query and body bytes in the Store before the write runs. An identical retry answers the original outcome with `idempotent-replayed` and changes nothing, even when its If-Match is stale by then; other bytes are 409 `idempotency_mismatch`; a request still running is 409 `idempotency_in_flight` with Retry-After. No Store: 503, nothing done. A failed response does not prove no effect: retry with the same key and bytes, never a new key.
+         * Accepted and not consulted: no replay receipt is kept. Guard a retry with `If-Match`.
          */
         'Idempotency-Key'?: string;
     };
@@ -8413,6 +8505,10 @@ export type DeleteApiV1AdminKeysByIdErrors = {
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -8501,11 +8597,11 @@ export type PatchApiV1AdminKeysByIdData = {
     body: UpdateKeyReq;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
-         * Optional replay identity: 1..128 ASCII letters, digits, dot, underscore, colon or hyphen; a malformed value is 400 `invalid_request`, never ignored. The authenticated principal and key bind the exact method, path, query and body bytes in the Store before the write runs. An identical retry answers the original outcome with `idempotent-replayed` and changes nothing, even when its If-Match is stale by then; other bytes are 409 `idempotency_mismatch`; a request still running is 409 `idempotency_in_flight` with Retry-After. No Store: 503, nothing done. A failed response does not prove no effect: retry with the same key and bytes, never a new key.
+         * Accepted and not consulted: no replay receipt is kept. Guard a retry with `If-Match`.
          */
         'Idempotency-Key'?: string;
     };
@@ -8542,6 +8638,10 @@ export type PatchApiV1AdminKeysByIdErrors = {
      */
     413: _Error;
     /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
+    /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
     429: _Error;
@@ -8563,7 +8663,7 @@ export type PatchApiV1AdminKeysByIdError = PatchApiV1AdminKeysByIdErrors[keyof P
 
 export type PatchApiV1AdminKeysByIdResponses = {
     /**
-     * Updated metadata
+     * Updated metadata (+ the new `ETag` header)
      */
     200: KeyView;
 };
@@ -8574,7 +8674,7 @@ export type PostApiV1AdminKeysByIdRevokeData = {
     body?: never;
     headers?: {
         /**
-         * Optional replay identity: 1..128 ASCII letters, digits, dot, underscore, colon or hyphen; a malformed value is 400 `invalid_request`, never ignored. The authenticated principal and key bind the exact method, path, query and body bytes in the Store before the write runs. An identical retry answers the original outcome with `idempotent-replayed` and changes nothing, even when its If-Match is stale by then; other bytes are 409 `idempotency_mismatch`; a request still running is 409 `idempotency_in_flight` with Retry-After. No Store: 503, nothing done. A failed response does not prove no effect: retry with the same key and bytes, never a new key.
+         * Accepted and not consulted: a revoke is naturally idempotent, so a retry answers the same 200 and leaves the key revoked. No replay receipt is kept.
          */
         'Idempotency-Key'?: string;
     };
@@ -8656,7 +8756,7 @@ export type PostApiV1AdminKeysByIdRotateData = {
 
 export type PostApiV1AdminKeysByIdRotateErrors = {
     /**
-     * `invalid_request`: an id or name exceeds its length cap, bad `expires_in` / `expires_at`, malformed `Idempotency-Key` header (1..128 of `A-Z a-z 0-9 . _ : -`); nothing was done
+     * `invalid_request`: an id or name exceeds its length cap, malformed `Idempotency-Key` header (1..128 of `A-Z a-z 0-9 . _ : -`); nothing was done
      */
     400: _Error;
     /**
@@ -8672,7 +8772,7 @@ export type PostApiV1AdminKeysByIdRotateErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: governance is not enabled on this server, an `Idempotency-Key` request is already in flight
+     * `conflict`: governance is not enabled on this server | `conflict`: `idempotency_replayed` (applied before a restart; the secret cannot be shown again), `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error | MutationAppliedError;
     /**
@@ -8797,6 +8897,10 @@ export type GetApiV1AdminKindsErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
@@ -8849,6 +8953,10 @@ export type GetApiV1AdminKindsByKindInstancesErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * `not_found`: unknown resource
      */
     404: _Error;
@@ -8896,6 +9004,10 @@ export type GetApiV1AdminKindsByKindInstancesByIdErrors = {
      * Missing/invalid admin credential (error code `unauthorized`)
      */
     401: _Error;
+    /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
     /**
      * `not_found`: unknown resource
      */
@@ -8946,7 +9058,7 @@ export type GetApiV1AdminKindsByKindInstancesByIdViewsByViewData = {
          */
         step_s?: number | string;
         /**
-         * `<field>:<value>`, repeatable: an exact match on a dimension or id field.
+         * `<field>:<value>`, repeatable (`filter=a:1&filter=b:2`): an exact match on a dimension or id field; a row must match every one.
          */
         filter?: string | Array<string>;
         /**
@@ -8970,6 +9082,10 @@ export type GetApiV1AdminKindsByKindInstancesByIdViewsByViewErrors = {
      * Missing/invalid admin credential (error code `unauthorized`)
      */
     401: _Error;
+    /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
     /**
      * `not_found`: unknown resource
      */
@@ -9026,7 +9142,7 @@ export type PostApiV1AdminLedgerAmendRateHistoryErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -9034,7 +9150,7 @@ export type PostApiV1AdminLedgerAmendRateHistoryErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: the same correction is already in the history, `this Idempotency-Key was already used with a different request body`, or `a request with this Idempotency-Key is already in flight`
+     * `conflict`: the same correction is already in the history, `idempotency_mismatch` (this `Idempotency-Key` was already used with a different request), or `idempotency_in_flight` (a request with this `Idempotency-Key` is still running; with `Retry-After`)
      */
     409: _Error;
     /**
@@ -9079,6 +9195,10 @@ export type GetApiV1AdminLedgerCheckpointsErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
@@ -9115,6 +9235,10 @@ export type GetApiV1AdminLedgerMigrationErrors = {
      * Missing/invalid admin credential (error code `unauthorized`)
      */
     401: _Error;
+    /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
@@ -9166,6 +9290,10 @@ export type GetApiV1AdminLedgerRateHistoryErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
@@ -9203,6 +9331,10 @@ export type GetApiV1AdminLedgerReconciliationErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
@@ -9239,6 +9371,10 @@ export type GetApiV1AdminLedgerTotalsErrors = {
      * Missing/invalid admin credential (error code `unauthorized`)
      */
     401: _Error;
+    /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
@@ -9371,7 +9507,7 @@ export type DeleteApiV1AdminOverlayBySectionData = {
     body?: never;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -9400,13 +9536,17 @@ export type DeleteApiV1AdminOverlayBySectionErrors = {
      */
     403: _Error;
     /**
-     * `conflict`: another config section still references this definition by bare name (remove the reference first) | `version_conflict`: stale `If-Match` (re-read and retry)
+     * `conflict`: another config section still references this definition by bare name (remove the reference first) | `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -9459,7 +9599,7 @@ export type PostApiV1AdminPlaneRecordWriteErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight, or ``plane `<key>` may not write record kind `<kind>` `` — the named plane does not declare the kind in its `record_kinds`
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), or ``plane `<key>` may not write record kind `<kind>` `` - the named plane does not declare the kind in its `record_kinds`
      */
     403: _Error;
     /**
@@ -9467,7 +9607,7 @@ export type PostApiV1AdminPlaneRecordWriteErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: `this Idempotency-Key was already used with a different request body`, or `a request with this Idempotency-Key is already in flight`
+     * `conflict`: `idempotency_mismatch` (this `Idempotency-Key` was already used with a different request), or `idempotency_in_flight` (a request with this `Idempotency-Key` is still running; with `Retry-After`)
      */
     409: _Error;
     /**
@@ -9981,7 +10121,7 @@ export type PostApiV1AdminPluginsByKindByNameReopenErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -10096,6 +10236,10 @@ export type GetApiV1AdminRecordsErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * `not_found`: this node binds no audit chain to read
      */
     404: _Error;
@@ -10132,7 +10276,7 @@ export type GetApiV1AdminRecordsStreamData = {
     body?: never;
     headers?: {
         /**
-         * The `id` of the last event the caller read; the stream resumes with the event after it, so a reconnect misses nothing. An id of another node is 400 `cursor_mismatch` with `details.cursor_node_id`. A malformed id is 400 `invalid_request`.
+         * The `id` of the last event the caller read; the stream resumes with the event after it, so a reconnect misses nothing. An id of another node is 400 `cursor_mismatch` with `details.cursor_node_id`. A malformed id is 400 `malformed_cursor`. Each name is the `error.reason`; the `error.code` is `invalid_request`.
          */
         'Last-Event-ID'?: string;
     };
@@ -10197,7 +10341,7 @@ export type GetApiV1AdminRecordsStreamData = {
 
 export type GetApiV1AdminRecordsStreamErrors = {
     /**
-     * `invalid_request`: an unknown, repeated or malformed query parameter, or `wait`; `malformed_cursor`: a `Last-Event-ID` that is no position of this stream; `cursor_mismatch`: a position of another chain or node
+     * `invalid_request` (the `error.code` of every 400 here): an unknown, repeated or malformed query parameter, or `wait`; reason `malformed_cursor`: a `Last-Event-ID` that is no position of this stream; reason `cursor_mismatch`: a position of another chain or node
      */
     400: _Error;
     /**
@@ -10245,7 +10389,7 @@ export type PostApiV1AdminRestartData = {
     body?: RestartReq;
     headers?: {
         /**
-         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; absent or `*` = unconditional.
+         * Optimistic concurrency: the resource's ETag from a prior read (or the ETag returned by the previous mutation). Stale = 409 `version_conflict` (re-read and retry), nothing changes; `*` = unconditional; absent = unconditional unless `auth.require_if_match` is true, then 428 `invalid_request` (reason `precondition_required`).
          */
         'If-Match'?: string;
         /**
@@ -10272,13 +10416,17 @@ export type PostApiV1AdminRestartErrors = {
      */
     403: _Error;
     /**
-     * `version_conflict`: stale `If-Match` (re-read and retry) | `conflict`: no process supervisor was detected, so exiting would leave busbar down; re-send with `confirm: true` if a supervisor will restart it, this process has no shutdown channel, so it cannot restart itself
+     * `conflict`: no process supervisor was detected, so exiting would leave busbar down; re-send with `confirm: true` if a supervisor will restart it, this process has no shutdown channel, so it cannot restart itself | `version_conflict`: stale `If-Match` (re-read and retry)
      */
     409: _Error;
     /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
+    /**
+     * `invalid_request` (reason `precondition_required`): the request carried no `If-Match`, and `auth.require_if_match` is true or the operation itself requires one
+     */
+    428: _Error;
     /**
      * Per-principal mutation budget exhausted (error code `rate_limited`; `Retry-After` header)
      */
@@ -10334,6 +10482,10 @@ export type GetApiV1AdminTrustErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
@@ -10381,7 +10533,7 @@ export type PostApiV1AdminTrustApproveErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -10389,7 +10541,7 @@ export type PostApiV1AdminTrustApproveErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: `reviewed_digest_stale` (the review is not current), `decision_in_progress` (another decision on the key holds it), `action_in_flight` (an earlier decision on the key is still settling), `state_conflict` (the key names more than one row, was never sighted, has no authenticity root, or its last sighting failed verification), `outcome_not_applied` (a replay proved the original attempt never applied, with `{operation, decided_at}` in `details`. Read the key with `GET /trust` and review it again before deciding under a new key), `idempotency_mismatch` or `idempotency_in_flight`
+     * `conflict`: `reviewed_digest_stale` (the review is not current), `decision_in_progress` (another decision on the key holds it), `action_in_flight` (an earlier decision on the key is still settling), `state_conflict` (the key names more than one row, was never sighted, has no authenticity root, or its last sighting failed verification), `outcome_not_applied` (a replay proved the original attempt never applied, with `{operation, decided_at}` in `details`. Read the key with `GET /trust` and review it again before deciding under a new key), `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
@@ -10448,7 +10600,7 @@ export type PostApiV1AdminTrustRevokeErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -10456,7 +10608,7 @@ export type PostApiV1AdminTrustRevokeErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: `reviewed_digest_stale` (the review is not current), `decision_in_progress` (another decision on the key holds it), `action_in_flight` (an earlier decision on the key is still settling), `state_conflict` (the key names more than one row, was never sighted, has no authenticity root, or its last sighting failed verification), `outcome_not_applied` (a replay proved the original attempt never applied, with `{operation, decided_at}` in `details`. Read the key with `GET /trust` and review it again before deciding under a new key), `idempotency_mismatch` or `idempotency_in_flight`
+     * `conflict`: `reviewed_digest_stale` (the review is not current), `decision_in_progress` (another decision on the key holds it), `action_in_flight` (an earlier decision on the key is still settling), `state_conflict` (the key names more than one row, was never sighted, has no authenticity root, or its last sighting failed verification), `outcome_not_applied` (a replay proved the original attempt never applied, with `{operation, decided_at}` in `details`. Read the key with `GET /trust` and review it again before deciding under a new key), `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**
@@ -10567,6 +10719,10 @@ export type GetApiV1AdminVerifyErrors = {
      */
     401: _Error;
     /**
+     * Authenticated but not permitted (error code `forbidden`): the operation requires `read-only` and, for a verb-restricted credential, its own verb
+     */
+    403: _Error;
+    /**
      * Admin request exceeds the listener body limit (request_too_large)
      */
     413: _Error;
@@ -10660,7 +10816,7 @@ export type PostApiV1AdminByTermByNameApproveErrors = {
      */
     401: _Error;
     /**
-     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope), the verb's per-principal rate class is exhausted, or an idempotent retry is still in flight
+     * `forbidden`: the credential does not hold `full` (reason `insufficient_scope`, `details.required_scope` and a `WWW-Authenticate` Bearer challenge name the scope)
      */
     403: _Error;
     /**
@@ -10668,7 +10824,7 @@ export type PostApiV1AdminByTermByNameApproveErrors = {
      */
     404: _Error;
     /**
-     * `conflict`: `reviewed_digest_stale` (the item changed since it was reviewed), `decision_in_progress`, `action_in_flight`, `state_conflict` (the name names more than one sighted item key, the item has no authenticity root, or its last sighting failed verification), `outcome_not_applied`, `idempotency_mismatch` or `idempotency_in_flight`
+     * `conflict`: `reviewed_digest_stale` (the item changed since it was reviewed), `decision_in_progress`, `action_in_flight`, `state_conflict` (the name names more than one sighted item key, the item has no authenticity root, or its last sighting failed verification), `outcome_not_applied`, `idempotency_mismatch` or `idempotency_in_flight` (with `Retry-After`)
      */
     409: _Error;
     /**

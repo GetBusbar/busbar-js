@@ -58,9 +58,13 @@ export function clientGeneratorInput(specification) {
       const operation = item[method];
       stripRetiredAuth(operation);
       for (const parameter of operation?.parameters ?? []) {
-        if (parameter?.in === "query" && parameter.schema?.type === "string" && /\brepeatable\b/i.test(parameter.description ?? "")) {
-          // Repeatable query parameters accept a single string or an array of strings at runtime.
-          parameter.schema = { anyOf: [parameter.schema, { type: "array", items: structuredClone(parameter.schema) }] };
+        if (parameter?.in === "query" && /\brepeatable\b/i.test(parameter.description ?? "")) {
+          if (parameter.schema?.type === "string") {
+            // Repeatable query parameters accept a single string or an array of strings at runtime.
+            parameter.schema = { anyOf: [parameter.schema, { type: "array", items: structuredClone(parameter.schema) }] };
+          } else if (parameter.schema?.type === "array" && parameter.schema.items?.type === "string") {
+            parameter.schema = { anyOf: [structuredClone(parameter.schema.items), parameter.schema] };
+          }
         }
       }
       for (const [status, response] of Object.entries(operation?.responses ?? {})) {
