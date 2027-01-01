@@ -47,7 +47,7 @@ In Node.js, the published SDK needs Node.js 20.0.0 or later.
 
 ## Usage
 
-Authenticate with `Authorization: Bearer <admin token>`. The canonical `openapi.json` snapshot pinned to engine revision `9e99db22c8c1e9d02b099f3660a2f9749e42fe30` and the generated SDK both declare `bearerAuth` as the only authentication scheme.
+Authenticate with `Authorization: Bearer <admin token>`. The canonical `openapi.json` snapshot pinned to engine revision `77937db1ec6097faafa3aba884abde658c02cf40` and the generated SDK both declare `bearerAuth` as the only authentication scheme.
 
 Create a client with your endpoint and token, then call `GET /info` (see [`examples/info.ts`](./examples/info.ts)). The example uses a local plaintext development endpoint. In production, use an `https://` endpoint with TLS.
 
@@ -117,7 +117,7 @@ For arbitrary configuration JSON, use `parseExactJson(text)` and `stringifyExact
 
 ### Regenerating the client
 
-The committed client under [`src/`](./src) is generated from `openapi.json`, the Busbar 1.6.0 native schema (SHA-256 `1f0abe465e8866e15467731c88a86ab6fdd9476c7cd61cde5c59bae9570e2554`). Don't edit generated files.
+The committed client under [`src/`](./src) is generated from `openapi.json`, the Busbar 1.6.0 native schema (SHA-256 `d5c56c26409dc06763bf9a9f30f0aab956c542127b3115562392cf4dfa53e1b5`). Don't edit generated files.
 
 - **Operation names** come from HTTP methods and paths, so SDK exports stay the same when schema operation IDs change.
 - **Header merging:** the generation adapter keeps per-request `Headers`, tuple-list and object inputs when it merges in the generated JSON content-type defaults. Its source is in `scripts/generate.mjs` and `runtime/headers.ts`.

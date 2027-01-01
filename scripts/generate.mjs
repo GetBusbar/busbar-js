@@ -265,7 +265,15 @@ type ExclusiveObjectUnion<T, Keys extends PropertyKey = UnionKeys<T>> =
       return ref ? schemas[ref[1]] : branch;
     });
     if (!branches.every(branch => branch?.type === "object" && branch.properties)) return;
-    if (branches.every(branch => branch.additionalProperties === false && !branch.patternProperties)) {
+    const hasCompetingSharedKey = branches.some((branch, index) => {
+      const { required = [], ...constraints } = branch;
+      return branches.some((sibling, otherIndex) => {
+        if (index === otherIndex) return false;
+        const { required: competing = [], ...otherConstraints } = sibling;
+        return competing.length === 1 && !required.includes(competing[0]) && Object.hasOwn(branch.properties, competing[0]) && isDeepStrictEqual(constraints, otherConstraints);
+      });
+    });
+    if (!hasCompetingSharedKey && branches.every(branch => branch.additionalProperties === false && !branch.patternProperties)) {
       assert(type && ts.isUnionTypeNode(type), `oneOf shape changed in ${name}`);
       usesExclusiveObjectUnion = true;
       typeEdits.push({ start: type.getStart(typesSource), end: type.getStart(typesSource), text: "ExclusiveObjectUnion<" });
